@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { DownloadSimple, Eye, FilePdf } from '@phosphor-icons/react'
 import { apiBlob } from '../api'
 import { PdfReader } from './Overlay'
+import { useLoginGate } from '../login-gate'
 
 const fileSize = (bytes) => {
   const size = Number(bytes)
@@ -23,7 +24,10 @@ export default function PdfAttachment({ paperId, filename, size, title }) {
     setUrl(next)
     return next
   }
+  // Papers can be read by members only; guests are asked to log in.
+  const askToLogin = useLoginGate()
   const run = async (kind, action) => {
+    if (askToLogin) return askToLogin('pdf')
     setBusy(kind)
     setError('')
     try { await action(await load()) }

@@ -36,7 +36,8 @@ function readDismissed() {
   try { return JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]').map(String) } catch { return [] }
 }
 
-function FeedPaper({ paper, viewer, onUpdate, onLogout }) {
+// A published paper in the feed. Also used by the public Explore page (with an empty viewer).
+export function FeedPaper({ paper, viewer, onUpdate, onLogout }) {
   const authors = (paper.authors ?? []).map((author) => typeof author === 'string' ? author : author.name).filter(Boolean)
   const tags = paper.tags ?? []
   const shownTags = tags.slice(0, MAX_TAGS)

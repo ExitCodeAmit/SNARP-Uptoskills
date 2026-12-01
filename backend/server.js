@@ -2146,7 +2146,8 @@ app.get('/api/posts', optionalAuth, async (req, res) => {
         NULL::text AS domain, NULL::text[] AS tags, NULL::text AS doi, NULL::text AS publication_date,
         NULL::text AS pdf_filename, NULL::int AS pdf_size
       FROM posts p JOIN users u ON u.id = p.user_id
-      WHERE NOT $4::boolean OR p.user_id IN (SELECT user_id FROM visible)
+      WHERE (NOT $4::boolean OR p.user_id IN (SELECT user_id FROM visible))
+        AND ($3::integer IS NOT NULL OR u.blocked_at IS NULL)
       UNION ALL
       SELECT 'paper'::text AS type, rp.id::text AS id, NULL::text AS body, NULL::text AS image_id,
         COALESCE(rp.published_at, rp.created_at) AS created_at, rp.updated_at, rp.user_id, u.name AS author_name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS author_role,
@@ -2161,6 +2162,7 @@ app.get('/api/posts', optionalAuth, async (req, res) => {
         rp.pdf_filename, rp.pdf_size
       FROM papers rp JOIN users u ON u.id = rp.user_id
       WHERE rp.status = 'published' AND (NOT $4::boolean OR rp.user_id IN (SELECT user_id FROM visible))
+        AND ($3::integer IS NOT NULL OR u.blocked_at IS NULL)
     ) feed ORDER BY created_at DESC, type ASC, id::bigint DESC LIMIT $1 OFFSET $2`,
   [limit + 1, offset, req.userId, followingOnly])
   const hasMore = rows.length > limit
@@ -2178,7 +2180,8 @@ app.get('/api/posts/search', optionalAuth, async (req, res) => {
       EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = $2) AS liked_by_me,
       (SELECT count(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count
      FROM posts p JOIN users u ON u.id = p.user_id
-     WHERE p.body ILIKE $1 OR u.name ILIKE $1
+     WHERE (p.body ILIKE $1 OR u.name ILIKE $1)
+       AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL)
      ORDER BY p.created_at DESC, p.id DESC LIMIT 50`,
     [pattern, req.userId]
   )
@@ -2486,15 +2489,17 @@ app.put('/api/papers/:id/save', auth, async (req, res) => {
 const PAPER_COMMENT_COLUMNS = `c.id, c.paper_id, c.user_id, c.body, c.created_at,
   u.name AS author_name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS author_role, CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS author_avatar_url`
 
-app.get('/api/papers/:id/comments', auth, async (req, res) => {
+// Guests can read comments on published papers, like post comments; writing still needs a login.
+app.get('/api/papers/:id/comments', optionalAuth, async (req, res) => {
   if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Paper not found' })
   if (!await approvedPaperExists(req.params.id)) return res.status(404).json({ error: 'Paper not found' })
   const { rows } = await pool.query(
     `SELECT * FROM (
        SELECT ${PAPER_COMMENT_COLUMNS} FROM paper_comments c JOIN users u ON u.id = c.user_id
-       WHERE c.paper_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT 100
+       WHERE c.paper_id = $1 AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL)
+       ORDER BY c.created_at DESC, c.id DESC LIMIT 100
      ) recent ORDER BY created_at, id`,
-    [req.params.id]
+    [req.params.id, req.userId ?? null]
   )
   res.json(rows)
 })
@@ -3227,9 +3232,10 @@ app.get('/api/posts/:id/comments', optionalAuth, async (req, res) => {
          u.name AS author_name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS author_role,
          CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS author_avatar_url
        FROM comments c JOIN users u ON u.id = c.user_id
-       WHERE c.post_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT 50
+       WHERE c.post_id = $1 AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL)
+       ORDER BY c.created_at DESC, c.id DESC LIMIT 50
      ) recent_comments ORDER BY created_at, id`,
-    [req.params.id]
+    [req.params.id, req.userId ?? null]
   )
   res.json(rows)
 })

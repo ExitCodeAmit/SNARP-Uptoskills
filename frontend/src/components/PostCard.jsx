@@ -7,6 +7,7 @@ import { Overlay } from './Overlay'
 import { ROLE_LABEL, timeAgo } from '../format'
 import { ExpandableText, Linkify } from './RichText'
 import { SaveButton } from '../Saved'
+import { useLoginGate } from '../login-gate'
 
 const MAX = 5000
 const compactViews = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
@@ -41,6 +42,8 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   const [likers, setLikers] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // On public pages, guests can read but are asked to log in before they like, comment, share, save or report.
+  const askToLogin = useLoginGate()
 
   const handleError = (err) => {
     if (err.status === 401 && onLogout) onLogout()
@@ -62,6 +65,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   }, [scrollEnd])
 
   const toggleLike = async () => {
+    if (askToLogin) return askToLogin('like')
     setBusy(true)
     setError('')
     try {
@@ -94,6 +98,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   }
 
   const toggleSave = async () => {
+    if (askToLogin) return askToLogin('save')
     setBusy(true)
     setError('')
     try {
@@ -103,6 +108,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   }
 
   const share = async () => {
+    if (askToLogin) return askToLogin('share')
     const url = endpoints.url(post)
     try {
       if (navigator.share) await navigator.share({ title: endpoints.title, text: post.body ?? post.title, url })
@@ -119,6 +125,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
 
   // Who liked a post (PR #21).
   const openLikers = async () => {
+    if (askToLogin) return askToLogin('likes')
     setLikers([])
     try { setLikers(await api(`/posts/${post.id}/likes`)) } catch (err) { setLikers(null); handleError(err) }
   }
@@ -159,7 +166,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
         )}
         {children}
         {kind === 'post' && String(post.user_id) !== String(viewerId) && (
-          <button className="post-report" onClick={() => setReportOpen(!reportOpen)} disabled={reportSent} title="Report">
+          <button className="post-report" onClick={() => (askToLogin ? askToLogin('report') : setReportOpen(!reportOpen))} disabled={reportSent} title="Report">
             <Flag size={16} /> {reportSent ? 'Reported' : 'Report'}
           </button>
         )}
@@ -234,11 +241,17 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
             ))}
           </div>
           {error && <p className="field-error comments-sheet-error" role="alert">{error}</p>}
-          <form className="comments-sheet-form" onSubmit={addComment}>
-            <label className="sr-only" htmlFor={`comment-${kind}-${post.id}`}>Add a comment</label>
-            <input id={`comment-${kind}-${post.id}`} maxLength={2000} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Add a comment…" autoComplete="off" />
-            <button disabled={busy || !draft.trim()}>Post</button>
-          </form>
+          {askToLogin ? (
+            <div className="comments-sheet-form comments-sheet-guest">
+              <button type="button" onClick={() => { closeComments(); askToLogin('comment') }}>Log in to add a comment…</button>
+            </div>
+          ) : (
+            <form className="comments-sheet-form" onSubmit={addComment}>
+              <label className="sr-only" htmlFor={`comment-${kind}-${post.id}`}>Add a comment</label>
+              <input id={`comment-${kind}-${post.id}`} maxLength={2000} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Add a comment…" autoComplete="off" />
+              <button disabled={busy || !draft.trim()}>Post</button>
+            </form>
+          )}
         </Overlay>
       )}
       {reportOpen && (
@@ -256,6 +269,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
 }
 
 export default function PostCard({ post, viewerId, viewerRole, onUpdate, onRemove, onLogout, as: Tag = 'li' }) {
+  const askToLogin = useLoginGate()
   const [editing, setEditing] = useState(false)
   const [editBody, setEditBody] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -328,7 +342,9 @@ export default function PostCard({ post, viewerId, viewerRole, onUpdate, onRemov
           />
         )}
         <PostActions post={post} viewerId={viewerId} canModerate={canModerate} onUpdate={onUpdate} onLogout={onLogout}>
-          <SaveButton itemType="post" itemId={post.id} isSaved={!!post.saved_item_id} savedFolderId={post.saved_folder_id} savedItemId={post.saved_item_id} />
+          {askToLogin
+            ? <button type="button" onClick={() => askToLogin('save')} title="Save"><BookmarkSimple size={16} /> Save</button>
+            : <SaveButton itemType="post" itemId={post.id} isSaved={!!post.saved_item_id} savedFolderId={post.saved_folder_id} savedItemId={post.saved_item_id} />}
         </PostActions>
       </div>
     </Tag>

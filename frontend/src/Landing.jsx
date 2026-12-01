@@ -520,6 +520,7 @@ export default function Landing() {
           <a href="#how" onClick={(e) => go(e, 'how')}>How it works</a>
         </nav>
         <div className="l-nav-ctas">
+          <Link to="/explore" className="l-login">Explore</Link>
           <Link to="/login" className="l-login">Log in</Link>
           <Link to="/signup" className="btn btn-primary l-pill">Create account</Link>
         </div>
@@ -547,7 +548,7 @@ export default function Landing() {
                 <Link to="/signup" className="btn btn-primary l-btn-xl magnetic">
                   Create account <Icon icon={ArrowRight02Icon} size={20} />
                 </Link>
-                <Link to="/login" className="btn btn-ghost l-btn-xl">Log in</Link>
+                <Link to="/explore" className="btn btn-ghost l-btn-xl">Explore posts</Link>
               </div>
               <div className="hero-visual" data-speed="0.88">
                 <div className="graph-tilt">

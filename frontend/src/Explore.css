@@ -1,0 +1,173 @@
+/* Public Explore page and the login / sign-up popup for guests. */
+
+.explore {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.explore-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.explore-logo img {
+  display: block;
+  height: 30px;
+  width: auto;
+}
+
+.explore-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.explore-auth {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.explore-body {
+  padding: 24px;
+}
+
+.explore-intro {
+  margin-bottom: 16px;
+}
+
+.explore-intro h1 {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+}
+
+.explore-intro p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.explore-rail {
+  position: sticky;
+  top: 76px;
+}
+
+.explore-join ul {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+
+.explore-join li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.explore-join-login {
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: 0.86rem;
+  text-align: center;
+}
+
+@media (max-width: 960px) {
+  .explore-rail {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .explore-top {
+    padding: 8px 14px;
+  }
+
+  .explore-badge {
+    display: none;
+  }
+
+  .explore-body {
+    padding: 14px;
+  }
+}
+
+/* Guest comment box (replaces the comment input until the visitor logs in) */
+.comments-sheet-guest button {
+  flex: 1;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 0.88rem;
+  text-align: left;
+}
+
+.comments-sheet-guest button:hover {
+  color: var(--text);
+}
+
+/* Login / sign-up popup */
+.login-prompt .overlay-panel {
+  position: relative;
+  align-items: center;
+  width: min(400px, 100%);
+  padding: 32px 28px 24px;
+  text-align: center;
+}
+
+.login-prompt-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.login-prompt-logo {
+  height: 34px;
+  width: auto;
+  margin-bottom: 16px;
+}
+
+.login-prompt h2 {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+}
+
+.login-prompt-text {
+  margin: 0 0 20px;
+  color: var(--text-2);
+}
+
+.login-prompt-actions {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
+.login-prompt-actions .btn {
+  justify-content: center;
+  gap: 8px;
+}
+
+.login-prompt-later {
+  margin-top: 14px;
+  color: var(--text-2);
+  font-size: 0.88rem;
+}
