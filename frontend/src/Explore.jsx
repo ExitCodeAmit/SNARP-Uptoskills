@@ -2,12 +2,12 @@
 // liking, commenting, sharing, saving and reporting ask them to log in or sign up.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Compass, SignIn, UserPlus, Users, Article, ChatCircle } from '@phosphor-icons/react'
+import { Users, Article, ChatCircle } from '@phosphor-icons/react'
 import { api } from './api'
 import PostCard from './components/PostCard'
 import { FeedPaper } from './Feed'
 import { LoginGateProvider } from './components/LoginPrompt'
-import logo from './assets/logo.png'
+import PublicHeader from './components/PublicHeader'
 import './Explore.css'
 
 const FILTERS = [
@@ -65,14 +65,7 @@ export default function Explore() {
   return (
     <LoginGateProvider>
       <div className="explore">
-        <header className="explore-top">
-          <Link to="/" className="explore-logo" aria-label="SNARP home"><img src={logo} alt="UptoSkills" /></Link>
-          <span className="explore-badge"><Compass size={16} weight="bold" /> Explore</span>
-          <nav className="explore-auth" aria-label="Account">
-            <Link to="/login?next=%2Fexplore" className="btn btn-ghost btn-sm"><SignIn size={16} /> Log in</Link>
-            <Link to="/signup?next=%2Fexplore" className="btn btn-primary btn-sm"><UserPlus size={16} /> Sign up</Link>
-          </nav>
-        </header>
+        <PublicHeader />
 
         <div className="feed-layout explore-body">
           <main className="feed">

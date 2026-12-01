@@ -17,7 +17,7 @@ const KINDS = {
   post: {
     base: (id) => `/posts/${id}`,
     comment: (id) => `/comments/${id}`,
-    url: (item) => `${location.origin}/users/${item.user_id}?post=${item.id}#post-${item.id}`,
+    url: (item) => `${location.origin}/post/${item.id}`,
     title: 'SNARP post',
   },
   paper: {

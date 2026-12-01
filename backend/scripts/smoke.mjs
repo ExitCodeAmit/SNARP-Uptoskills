@@ -124,6 +124,16 @@ await step('guests can read posts, search and comments', async () => {
   assert.equal((await call('GET', '/api/posts?scope=following')).status, 401)
 })
 
+await step('a shared post link opens for guests and members', async () => {
+  const guest = await call('GET', `/api/posts/${postId}`)
+  assert.equal(guest.status, 200)
+  assert.equal(guest.data.body, 'Smoke test post')
+  assert.equal(guest.data.liked_by_me, false)
+  assert.equal((await call('GET', `/api/posts/${postId}`, { token })).status, 200)
+  assert.equal((await call('GET', '/api/posts/999999999')).status, 404)
+  assert.equal((await call('GET', '/api/posts/not-a-number')).status, 404)
+})
+
 await step('guests cannot like, comment, report or delete', async () => {
   assert.equal((await call('PUT', `/api/posts/${postId}/like`, { json: { liked: true } })).status, 401)
   assert.equal((await call('POST', `/api/posts/${postId}/comments`, { json: { body: 'guest' } })).status, 401)
@@ -223,7 +233,7 @@ await step('delete the account, leaving no test data behind', async () => {
 
 if (EXPECT_FRONTEND) {
   await step('frontend is served with client-side routes', async () => {
-    for (const path of ['/', '/settings', '/explore']) {
+    for (const path of ['/', '/settings', '/explore', '/post/1']) {
       const r = await call('GET', path)
       assert.equal(r.status, 200)
       assert.match(String(r.data), /<div id="root">/)

@@ -62,6 +62,7 @@ function RedirectToLogin() {
 
 const Landing = lazy(() => import('./Landing'))
 const Explore = lazy(() => import('./Explore'))
+const SharedPost = lazy(() => import('./SharedPost'))
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 export default function App() {
@@ -187,6 +188,7 @@ function SiteApp() {
             />
 
             <Route path="/explore" element={<Navigate to="/" replace />} />
+            <Route path="/post/:id" element={<Suspense fallback={null}><SharedPost user={user} onLogout={logout} /></Suspense>} />
             <Route path="/help" element={<Help />} />
             <Route path="/search" element={<Search user={user} onLogout={logout} />} />
             <Route path="/users/:id" element={<UserProfile user={user} onLogout={logout} />} />
@@ -203,6 +205,8 @@ function SiteApp() {
             />
             {/* Public feed: guests can read posts, papers and comments without an account. */}
             <Route path="/explore" element={<Suspense fallback={null}><Explore /></Suspense>} />
+            {/* A shared post link opens for anyone, read-only for guests. */}
+            <Route path="/post/:id" element={<Suspense fallback={null}><SharedPost /></Suspense>} />
           </>
         )}
 

@@ -171,3 +171,57 @@
   color: var(--text-2);
   font-size: 0.88rem;
 }
+
+a.explore-badge {
+  text-decoration: none;
+}
+
+/* Shared post page (/post/:id) */
+.shared-post {
+  display: grid;
+  /* minmax(0, 1fr) keeps long text and images inside the screen on phones. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.shared-post-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.shared-post-back:hover {
+  color: var(--text);
+}
+
+.shared-post-missing {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.shared-post-missing h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.shared-post-missing p {
+  margin: 0 0 8px;
+  color: var(--text-2);
+}
+
+.shared-post-join {
+  max-width: 680px;
+  margin: 18px auto 0;
+  color: var(--text-2);
+  text-align: center;
+}

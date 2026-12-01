@@ -2188,6 +2188,17 @@ app.get('/api/posts/search', optionalAuth, async (req, res) => {
   res.json(rows)
 })
 
+// One post, for shared links (/post/:id). Public like the feed; guests do not see posts of suspended accounts.
+app.get('/api/posts/:id', optionalAuth, async (req, res) => {
+  if (!isPgId(req.params.id)) return res.status(404).json({ error: 'Post not found' })
+  const { rows } = await pool.query(
+    `${POST_SELECT} WHERE p.id = $1 AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL)`,
+    [req.params.id, req.userId ?? null]
+  )
+  if (!rows[0]) return res.status(404).json({ error: 'Post not found' })
+  res.json(rows[0])
+})
+
 app.get('/api/papers/search', auth, async (req, res) => {
   const query = buildPaperDiscovery(req.query)
   const [{ rows: items }, { rows: counts }] = await Promise.all([
