@@ -13,6 +13,12 @@ const MESSAGES = {
   report: 'Log in to report a post.',
   likes: 'Log in to see who liked this.',
   pdf: 'Log in to read and download papers.',
+  scroll: 'You’re exploring a lot! Log in or create a free account to keep reading, follow researchers and join the conversation.',
+  welcome: 'Create a free account to like, comment, follow researchers and share your own research.',
+}
+const TITLES = {
+  scroll: 'Enjoying SNARP?',
+  welcome: 'Welcome to SNARP',
 }
 
 // Login / sign-up popup for guests. After logging in they come back to the page they were on.
@@ -23,7 +29,7 @@ export function LoginPrompt({ action, onClose }) {
     <Overlay className="login-prompt" labelledBy="login-prompt-title" onClose={onClose}>
       <button type="button" className="icon-btn login-prompt-close" onClick={onClose} aria-label="Close and keep browsing"><X size={18} /></button>
       <img className="login-prompt-logo" src={logo} alt="" />
-      <h2 id="login-prompt-title">Join SNARP to take part</h2>
+      <h2 id="login-prompt-title">{TITLES[action] ?? 'Join SNARP to take part'}</h2>
       <p className="login-prompt-text">{MESSAGES[action] ?? 'Log in or create a free account to continue.'}</p>
       <div className="login-prompt-actions">
         <Link to={`/login?next=${next}`} className="btn btn-primary btn-block"><SignIn size={18} /> Log in</Link>

@@ -1,12 +1,13 @@
 // Public feed for visitors who are not logged in. Guests can read posts, papers and comments;
 // liking, commenting, sharing, saving and reporting ask them to log in or sign up.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Users, Article, ChatCircle } from '@phosphor-icons/react'
 import { api } from './api'
 import PostCard from './components/PostCard'
 import { FeedPaper } from './Feed'
 import { LoginGateProvider } from './components/LoginPrompt'
+import { useLoginGate } from './login-gate'
 import PublicHeader from './components/PublicHeader'
 import './Explore.css'
 
@@ -18,12 +19,64 @@ const FILTERS = [
 const GUEST = {}
 const itemKey = (item) => `${item.type}-${item.id}`
 
+// Gentle sign-up nudges for guests, like Instagram or LinkedIn:
+// - after scrolling past SCROLL_FIRST posts the login popup appears; after "Not now" it returns
+//   after SCROLL_AGAIN more posts, so visitors can keep reading;
+// - once per visit, it also appears after WELCOME_MS of reading if it has not been shown yet.
+const SCROLL_FIRST = 5
+const SCROLL_AGAIN = 8
+const WELCOME_MS = 20_000
+const WELCOME_KEY = 'snarp-guest-welcome-shown'
+
+function useGuestNudges(listRef, count) {
+  const askToLogin = useLoginGate()
+  const seen = useRef(new Set())
+  const nextAt = useRef(SCROLL_FIRST)
+  const asked = useRef(false)
+
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || !askToLogin) return undefined
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) if (entry.isIntersecting) seen.current.add(entry.target.id)
+      if (seen.current.size >= nextAt.current) {
+        nextAt.current = seen.current.size + SCROLL_AGAIN
+        asked.current = true
+        askToLogin('scroll')
+      }
+    }, { threshold: 0.6 })
+    list.querySelectorAll(':scope > li[id]').forEach((card) => observer.observe(card))
+    return () => observer.disconnect()
+  }, [listRef, count, askToLogin])
+
+  useEffect(() => {
+    if (!askToLogin) return undefined
+    try { if (sessionStorage.getItem(WELCOME_KEY)) return undefined } catch { /* storage unavailable: still show once */ }
+    const timer = setTimeout(() => {
+      if (asked.current) return
+      asked.current = true
+      try { sessionStorage.setItem(WELCOME_KEY, '1') } catch { /* ignore */ }
+      askToLogin('welcome')
+    }, WELCOME_MS)
+    return () => clearTimeout(timer)
+  }, [askToLogin])
+}
+
 export default function Explore() {
+  return (
+    <LoginGateProvider>
+      <ExploreFeed />
+    </LoginGateProvider>
+  )
+}
+
+function ExploreFeed() {
   const [items, setItems] = useState([])
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
   const [state, setState] = useState({ loading: true, more: false, error: '' })
+  const listRef = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -61,9 +114,10 @@ export default function Explore() {
   const updatePaper = update('paper')
 
   const shown = filter === 'all' ? items : items.filter((item) => item.type === filter)
+  useGuestNudges(listRef, shown.length)
 
   return (
-    <LoginGateProvider>
+    <>
       <div className="explore">
         <PublicHeader />
 
@@ -106,7 +160,7 @@ export default function Explore() {
                 </div>
               )
             ) : (
-              <ul className="post-stack">
+              <ul className="post-stack" ref={listRef}>
                 {shown.map((item) => (item.type === 'paper'
                   ? <FeedPaper key={itemKey(item)} paper={item} viewer={GUEST} onUpdate={updatePaper} />
                   : <PostCard key={itemKey(item)} post={item} viewerId={null} viewerRole={null} onUpdate={updatePost} onRemove={() => {}} />))}
@@ -135,6 +189,6 @@ export default function Explore() {
           </aside>
         </div>
       </div>
-    </LoginGateProvider>
+    </>
   )
 }
