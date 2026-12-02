@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowClockwise, Copy, PencilSimple, PaperPlaneRight, Plus, Trash } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
-import { Avatar, PageHeader } from '../components/ui'
+import { Avatar } from '../components/ui'
 import useChat from '../useChat'
 import './ChatPage.css'
 
@@ -46,6 +46,7 @@ function ChatMessage({ message, onRetry }) {
   )
 }
 
+// AI research assistant chats. Shown as the "AI assistant" tab of the Messages page (see pages/Inbox.jsx).
 export default function ChatPage() {
   const {
     sessions,
@@ -101,8 +102,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="page page-wide pchat-page">
-      <PageHeader title="Chat" sub="Your conversations are saved to your account." />
+    <div className="pchat-page">
       <div className="pchat-layout">
         <aside className="panel pchat-sidebar" aria-label="Chat history">
           <button type="button" className="btn btn-primary pchat-new" onClick={() => createSession().catch((error) => setSendError(error.message))}>

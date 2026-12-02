@@ -456,7 +456,7 @@ function AskAboutPaper({ paperId }) {
     setState({ busy: true, error: '' })
     try {
       await openPaperChat(paperId)
-      navigate('/chat')
+      navigate('/messages?tab=assistant')
     } catch (error) {
       setState({ busy: false, error: error.message })
     }
@@ -675,6 +675,7 @@ export function EventDetail({ user }) {
   </div>
 }
 
+// Person-to-person messages. Shown inside the Messages page (see pages/Inbox.jsx) next to the AI assistant tab.
 export function Messages({ user }) {
   const [convos, setConvos] = useState([])
   const [searchParams] = useSearchParams()
@@ -753,8 +754,7 @@ export function Messages({ user }) {
   }
 
   return (
-    <div className="page page-wide">
-      <PageHeader title="Messages" />
+    <>
       {error && <p className="alert" role="alert">{error}</p>}
       <div className="panel inbox">
         <aside className="inbox-sidebar"><div className="inbox-compose"><label htmlFor="message-user-search" className="sr-only">New message</label><input id="message-user-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="New message: search people" />{matchingUsers.length > 0 && <ul className="message-user-results">{matchingUsers.map((person) => <li key={person.id}><button onClick={() => startConversation(person)}><Avatar name={person.name} src={person.avatar_url} size="sm" /><span>{person.name}<small>{person.institution || person.department || person.role}</small></span></button></li>)}</ul>}</div>
@@ -788,7 +788,7 @@ export function Messages({ user }) {
           </form></> : <div className="thread-empty"><ChatCircle size={24} /><p>Select a conversation</p></div>}
         </section>
       </div>
-    </div>
+    </>
   )
 }
 

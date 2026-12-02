@@ -2110,6 +2110,30 @@ button {
   color: var(--text);
 }
 
+/* Messages page: People / AI assistant tabs */
+.inbox-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .inbox-page > .page-head {
+    flex-wrap: wrap;
+  }
+
+  .inbox-tabs {
+    display: flex;
+    width: 100%;
+  }
+
+  .inbox-tabs button {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
 .inbox {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);

@@ -31,7 +31,17 @@ export async function extractReferenceMatches(pdfBuffer, approvedPapers) {
   });
 
   try {
-    const parsed = await parser.getText();
+    let parsed;
+    try {
+      parsed = await parser.getText();
+    } catch {
+      // A damaged or unsupported PDF: tell the author instead of failing with a server error.
+      return {
+        referenceSectionFound: false,
+        matches: [],
+        message: 'This PDF could not be read. It may be damaged or protected. Try uploading a new copy of the paper.'
+      };
+    }
     const fullText = String(parsed?.text || '').slice(0, 500000);
 
     if (fullText.trim().length < 50) {

@@ -22,7 +22,7 @@ import Leaderboard from './Leaderboard'
 import { Saved as Collections } from './Saved'
 import ResearcherMatching from './ResearcherMatching'
 import { ChatProvider } from './ChatContext'
-import ChatPage from './pages/ChatPage'
+import Inbox from './pages/Inbox'
 
 import {
   Communities,
@@ -30,7 +30,6 @@ import {
   Articles,
   Events,
   EventDetail,
-  Messages,
   Notifications,
   Tools,
   Submit,
@@ -160,7 +159,7 @@ function SiteApp() {
               element={<EventDetail user={user} />}
             />
 
-            <Route path="/messages" element={<Messages user={user} />} />
+            <Route path="/messages" element={<Inbox user={user} />} />
             <Route path="/notifications" element={<Notifications user={user} />} />
             <Route path="/tools" element={<Tools />} />
             <Route path="/submit" element={<Submit user={user} onUserUpdate={setUser} />} />
@@ -170,17 +169,12 @@ function SiteApp() {
             <Route path="/leaderboard" element={<Leaderboard />} />
             <Route path="/collections" element={<Collections />} />
             <Route path="/researchers" element={<ResearcherMatching />} />
-            <Route path="/chat" element={<ChatPage />} />
+            {/* Paper chat is now the "AI assistant" tab of Messages; old links still work. */}
+            <Route path="/chat" element={<Navigate to="/messages?tab=assistant" replace />} />
             <Route path="/my-submissions" element={<MySubmissions />} />
             <Route path="/my-submissions/:id" element={<SubmissionFeedback user={user} />} />
             <Route path="/reviews" element={<ReviewQueue />} />
             <Route path="/reviews/:id" element={<ReviewWorkspace user={user} />} />
-
-            {/* Citation Network */}
-            <Route
-              path="/citation-network"
-              element={<CitationNetwork />}
-            />
 
             <Route
               path="/settings"
