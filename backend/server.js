@@ -150,7 +150,7 @@ const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob:${REEL_ORIGIN}`,
   "font-src 'self' data:",
-  `connect-src 'self'${IMAGEKIT ? ' https://upload.imagekit.io' : ''}`,
+  `connect-src 'self' blob:${IMAGEKIT ? ' https://upload.imagekit.io' : ''}`,
   `media-src 'self' blob:${REEL_ORIGIN}`,
   "frame-src 'self' blob:",
   "object-src 'none'",
@@ -1131,7 +1131,7 @@ const savedItemSelect = `
   SELECT si.id, si.folder_id, sf.name AS folder_name, si.created_at AS saved_at,
     CASE WHEN si.post_id IS NOT NULL THEN 'post' ELSE 'paper' END AS item_type,
     si.post_id, si.paper_id,
-    CASE WHEN si.post_id IS NOT NULL THEN json_build_object('id', p.id, 'body', p.body, 'image_id', p.image_id, 'created_at', p.created_at, 'user_id', p.user_id, 'author_name', pu.name, 'author_role', pu.role)
+    CASE WHEN si.post_id IS NOT NULL THEN json_build_object('id', p.id, 'body', p.body, 'image_id', p.image_id, 'created_at', p.created_at, 'user_id', p.user_id, 'author_name', pu.name, 'author_role', pu.role, 'author_avatar_url', CASE WHEN pu.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || pu.profile_image_id::text END)
       ELSE json_build_object('id', rp.id, 'title', rp.title, 'abstract', rp.abstract, 'authors', rp.authors, 'domain', rp.domain, 'tags', rp.tags, 'doi', rp.doi, 'created_at', rp.created_at, 'reviewed_at', rp.reviewed_at, 'published_at', rp.published_at, 'user_id', rp.user_id, 'author_name', ru.name, 'author_role', ru.role) END AS content
   FROM saved_items si JOIN save_folders sf ON sf.id = si.folder_id
   LEFT JOIN posts p ON p.id = si.post_id LEFT JOIN users pu ON pu.id = p.user_id

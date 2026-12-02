@@ -1,8 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { Suspense, lazy, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowSquareOut, DownloadSimple, FilePdf, X } from '@phosphor-icons/react'
 
 let openCount = 0
+
+const PdfPages = lazy(() => import('./PdfPages'))
+
+const canShowPdfInline = () => typeof navigator !== 'undefined' && navigator.pdfViewerEnabled === true
+  && !window.matchMedia('(pointer: coarse)').matches
 
 // A modal layer rendered inside the app shell so it keeps the theme. Closes on Escape or a click on the backdrop,
 // locks page scrolling while open and gives focus back to whatever opened it.
@@ -49,7 +54,9 @@ export function PdfReader({ url, title, filename = 'paper.pdf', onClose }) {
         <a className="icon-btn" href={url} download={filename} title="Download" aria-label={`Download ${filename}`}><DownloadSimple size={18} /></a>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close PDF" title="Close"><X size={18} /></button>
       </header>
-      <iframe className="pdf-reader-frame" title={`PDF: ${title ?? filename}`} src={url} />
+      {canShowPdfInline()
+        ? <iframe className="pdf-reader-frame" title={`PDF: ${title ?? filename}`} src={url} />
+        : <Suspense fallback={<div className="pdf-pages-wrap"><p className="pdf-pages-note">Opening the PDF…</p></div>}><PdfPages url={url} title={title ?? filename} /></Suspense>}
     </Overlay>
   )
 }
