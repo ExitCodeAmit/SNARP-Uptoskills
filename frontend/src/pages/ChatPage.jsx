@@ -1,3 +1,6 @@
+// Paper chat: the AI research assistant, shown as the pinned "Paper chat" conversation in Messages.
+// It fills the right-hand side of the Messages page. Past chats are kept and can be switched,
+// renamed or deleted from the header.
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -45,8 +48,15 @@ function ChatMessage({ message, onRetry }) {
   )
 }
 
-// AI research assistant chats. Shown as the "AI assistant" tab of the Messages page (see pages/Inbox.jsx).
-export default function ChatPage() {
+export function AiMark({ size = 32 }) {
+  return (
+    <span className="pchat-ai-mark" style={{ width: size, height: size }} aria-hidden="true">
+      <Sparkle size={Math.round(size / 2)} weight="fill" />
+    </span>
+  )
+}
+
+export default function PaperChatThread() {
   const {
     sessions,
     activeSession,
@@ -66,11 +76,13 @@ export default function ChatPage() {
     retryMessage,
   } = useChat()
   const [draft, setDraft] = useState('')
-  const endRef = useRef(null)
+  const bodyRef = useRef(null)
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
   }, [messages, sending])
+
+  const fail = (error) => setSendError(error.message)
 
   const send = async (event) => {
     event.preventDefault()
@@ -81,91 +93,89 @@ export default function ChatPage() {
     await sendMessage(text)
   }
 
-  const rename = async (session) => {
-    const title = window.prompt('Rename chat', session.title)
-    if (title === null || !title.trim()) return
-    try {
-      await renameSession(session.id, title.trim())
-    } catch (error) {
-      setSendError(error.message)
-    }
+  const onKeyDown = (event) => {
+    // Enter sends, Shift+Enter adds a new line.
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event)
   }
 
-  const remove = async (session) => {
-    if (!window.confirm(`Delete “${session.title}” and its messages?`)) return
-    try {
-      await deleteSession(session.id)
-    } catch (error) {
-      setSendError(error.message)
-    }
+  const rename = () => {
+    if (!activeSession) return
+    const title = window.prompt('Rename chat', activeSession.title)
+    if (title === null || !title.trim()) return
+    renameSession(activeSession.id, title.trim()).catch(fail)
+  }
+
+  const remove = () => {
+    if (!activeSession || !window.confirm(`Delete “${activeSession.title}” and its messages?`)) return
+    deleteSession(activeSession.id).catch(fail)
   }
 
   return (
-    <div className="pchat-page">
-      <div className="pchat-layout">
-        <aside className="panel pchat-sidebar" aria-label="Chat history">
-          <button type="button" className="btn btn-primary pchat-new" onClick={() => createSession().catch((error) => setSendError(error.message))}>
-            <Plus size={18} weight="bold" /> New chat
+    <section className="thread pchat-thread" aria-label="Paper chat">
+      <header className="thread-head pchat-head">
+        <AiMark />
+        <div className="pchat-head-title">
+          <strong>Paper chat <span className="pchat-ai-tag">AI</span></strong>
+          <small>{activeSession?.paper_title || activeSession?.title || 'Ask the AI assistant about papers and research'}</small>
+        </div>
+        <div className="pchat-head-actions">
+          {sessions.length > 0 && (
+            <select
+              className="pchat-switch"
+              value={activeSessionId ?? ''}
+              onChange={(event) => event.target.value && openSession(event.target.value).catch(fail)}
+              aria-label="Your past paper chats"
+              disabled={loadingSessions}
+            >
+              {!activeSessionId && <option value="">Past chats</option>}
+              {sessions.map((session) => (
+                <option key={session.id} value={session.id}>{session.title || 'New chat'}</option>
+              ))}
+            </select>
+          )}
+          <button type="button" className="icon-btn" onClick={() => createSession().catch(fail)} aria-label="Start a new chat" title="New chat">
+            <Plus size={18} weight="bold" />
           </button>
-          <div className="pchat-session-list">
-            {loadingSessions && <p className="muted-sm pchat-session-state">Loading chats…</p>}
-            {!loadingSessions && sessions.length === 0 && <p className="muted-sm pchat-session-state">No conversations yet.</p>}
-            {sessions.map((session) => (
-              <div key={session.id} className={`pchat-session ${session.id === activeSessionId ? 'active' : ''}`}>
-                <button type="button" className="pchat-session-open" onClick={() => openSession(session.id).catch((error) => setSendError(error.message))}>
-                  <span>{session.title || 'New chat'}</span>
-                  {session.paper_title && <small>{session.paper_title}</small>}
-                  <time>{new Date(session.updated_at).toLocaleDateString()}</time>
-                </button>
-                <div className="pchat-session-actions">
-                  <button type="button" className="icon-btn" aria-label={`Rename ${session.title}`} title="Rename chat" onClick={() => rename(session)}>
-                    <PencilSimple size={16} />
-                  </button>
-                  <button type="button" className="icon-btn" aria-label={`Delete ${session.title}`} title="Delete chat" onClick={() => remove(session)}>
-                    <Trash size={16} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </aside>
+          {activeSession && (
+            <>
+              <button type="button" className="icon-btn" onClick={rename} aria-label={`Rename ${activeSession.title}`} title="Rename chat"><PencilSimple size={17} /></button>
+              <button type="button" className="icon-btn" onClick={remove} aria-label={`Delete ${activeSession.title}`} title="Delete chat"><Trash size={17} /></button>
+            </>
+          )}
+        </div>
+      </header>
 
-        <section className="panel pchat-workspace" aria-label="Conversation">
-          <header className="thread-head pchat-current-head">
-            <span className="pchat-ai-mark" aria-hidden="true"><Sparkle size={16} weight="fill" /></span>
-            <div>
-              <strong>{activeSession?.title || 'New chat'}</strong>
-              <p className="muted-sm">{activeSession?.paper_title || 'AI research assistant'}</p>
-            </div>
-          </header>
-          <div className="thread-body pchat-transcript" aria-live="polite" aria-busy={loadingMessages || sending}>
-            {loadingMessages && <p className="muted-sm pchat-session-state">Loading conversation…</p>}
-            {!loadingMessages && messages.length === 0 && (
-              <p className="paper-chat-empty">Ask a question to start this conversation.</p>
-            )}
-            {messages.map((message) => <ChatMessage key={message.id} message={message} onRetry={retryMessage} />)}
-            {sending && <p className="muted-sm pchat-loading" role="status">Thinking…</p>}
-            <div ref={endRef} />
+      <div className="thread-body pchat-transcript" ref={bodyRef} aria-live="polite" aria-busy={loadingMessages || sending}>
+        {loadingMessages && <p className="muted-sm pchat-state">Loading conversation…</p>}
+        {!loadingMessages && messages.length === 0 && (
+          <div className="pchat-welcome">
+            <AiMark size={44} />
+            <strong>Ask anything about research papers</strong>
+            <p>For example: “Summarise this paper”, “What methods does it use?” or “Which SNARP papers cover federated learning?”</p>
           </div>
-          {(loadError || sendError) && <p className="alert paper-chat-error" role="alert">{sendError || loadError}</p>}
-          <form className="thread-input paper-chat-input pchat-composer" onSubmit={send}>
-            <label htmlFor="chat-question" className="sr-only">Message</label>
-            <textarea
-              id="chat-question"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Write a message…"
-              maxLength={500}
-              rows={2}
-              disabled={sending}
-            />
-            <span className="muted-sm question-count">{draft.length}/500</span>
-            <button type="submit" className="btn btn-primary" disabled={!draft.trim() || sending} aria-label="Send message">
-              <PaperPlaneRight size={18} />
-            </button>
-          </form>
-        </section>
+        )}
+        {messages.map((message) => <ChatMessage key={message.id} message={message} onRetry={retryMessage} />)}
+        {sending && <p className="muted-sm pchat-loading" role="status">Thinking…</p>}
       </div>
-    </div>
+
+      {(loadError || sendError) && <p className="alert pchat-error" role="alert">{sendError || loadError}</p>}
+
+      <form className="thread-input pchat-composer" onSubmit={send}>
+        <label htmlFor="chat-question" className="sr-only">Message the AI assistant</label>
+        <textarea
+          id="chat-question"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Ask about a paper…"
+          maxLength={500}
+          rows={1}
+          disabled={sending}
+        />
+        <button type="submit" className="btn btn-primary" disabled={!draft.trim() || sending} aria-label="Send">
+          <PaperPlaneRight size={18} />
+        </button>
+      </form>
+    </section>
   )
 }

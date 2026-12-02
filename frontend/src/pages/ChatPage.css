@@ -1,108 +1,109 @@
-/* Paper chat page (from PR #19). */
-.pchat-layout {
+/* Paper chat (AI assistant) inside the Messages page. */
+
+.pchat-thread {
+    min-width: 0;
+}
+
+.pchat-head {
+    gap: 10px;
+}
+
+.pchat-head-title {
     display: grid;
-    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-    align-items: start;
-    gap: 14px;
-}
-
-.pchat-sidebar,
-.pchat-workspace {
-    height: min(720px, calc(100dvh - 205px));
-    min-height: 440px;
-    overflow: hidden;
-}
-
-.pchat-sidebar {
-    display: flex;
-    flex-direction: column;
-}
-
-.pchat-new {
-    flex: none;
-    margin: 12px;
-}
-
-.pchat-session-list {
     flex: 1;
-    overflow-y: auto;
-    padding: 0 8px 8px;
+    min-width: 0;
 }
 
-.pchat-session-state {
-    padding: 14px 10px;
-}
-
-.pchat-session {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+.pchat-head-title strong {
+    display: flex;
     align-items: center;
-    border-radius: var(--radius);
+    gap: 6px;
 }
 
-.pchat-session.active {
-    background: var(--orange-soft);
-}
-
-.pchat-session-open {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    min-width: 0;
-    width: 100%;
-    gap: 2px;
-    padding: 10px;
-    text-align: left;
-}
-
-.pchat-session-open span,
-.pchat-session-open small {
-    width: 100%;
+.pchat-head-title small {
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.pchat-session-open span {
-    font-size: 0.88rem;
-    font-weight: 600;
-}
-
-.pchat-session-open small,
-.pchat-session-open time {
     color: var(--text-3);
-    font-size: 0.75rem;
-}
-
-.pchat-session-actions {
-    display: flex;
-    padding-right: 4px;
-}
-
-.pchat-session-actions .icon-btn {
-    width: 30px;
-    height: 30px;
-}
-
-.pchat-workspace {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.pchat-current-head>div {
-    min-width: 0;
-}
-
-.pchat-current-head strong,
-.pchat-current-head .muted-sm {
-    overflow: hidden;
+    font-size: 0.8rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.pchat-ai-tag {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.pchat-ai-mark {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--b-go, var(--ink));
+    color: #ffffff;
+}
+
+.pchat-head-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+}
+
+.pchat-switch {
+    width: 170px;
+    max-width: 30vw;
+    height: 32px;
+    margin-right: 4px;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.84rem;
+    text-overflow: ellipsis;
 }
 
 .pchat-transcript {
     min-height: 0;
+}
+
+.pchat-state,
+.pchat-loading {
+    color: var(--text-3);
+}
+
+.pchat-welcome {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    max-width: 420px;
+    margin: auto;
+    padding: 24px 12px;
+    color: var(--text-3);
+    text-align: center;
+}
+
+.pchat-welcome strong {
+    color: var(--text);
+    font-size: 1rem;
+}
+
+.pchat-welcome p {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+}
+
+.pchat-error {
+    margin: 0 12px 10px;
 }
 
 .pchat-message {
@@ -234,64 +235,54 @@
     border-color: var(--orange);
 }
 
-@media (max-width: 760px) {
-  .pchat-layout {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-  .pchat-sidebar {
-        height: auto;
-        min-height: 0;
-        max-height: 190px;
-    }
-
-  .pchat-workspace {
-        height: calc(100dvh - 330px);
-        min-height: 340px;
-    }
-
-  .pchat-message-content {
-        max-width: 96%;
-    }
+/* Pinned Paper chat item at the top of the conversation list */
+.inbox-ai {
+    border-bottom: 1px solid var(--line);
 }
 
-.paper-chat-empty,
-.pchat-loading {
+.inbox-ai .inbox-item small {
     color: var(--text-3);
 }
 
-.paper-chat-error {
-    margin: 0 12px 10px;
-}
-
-.paper-chat-input {
-    align-items: center;
-}
-
-.paper-chat-input input {
-    min-width: 0;
-}
-
-@media (max-width: 600px) {
-  .paper-chat-input {
-        gap: 7px;
-        padding: 10px;
+@media (max-width: 760px) {
+    .pchat-message-content {
+        max-width: 96%;
     }
 
-  .paper-chat-input .btn {
-        width: 40px;
-        padding: 0;
+    .pchat-switch {
+        width: 120px;
     }
 }
 
-/* AI assistant mark next to the chat title */
-.pchat-ai-mark {
-    display: grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--b-go, var(--ink));
-    color: #ffffff;
+@media (max-width: 420px) {
+    .pchat-switch {
+        width: 96px;
+        margin-right: 0;
+    }
+}
+
+/* Show which conversation is open (the theme makes the default "selected" colour transparent). */
+.inbox .inbox-item.active {
+    background: var(--raised);
+    box-shadow: inset 3px 0 0 var(--ink);
+}
+
+/* Phones: put the chat switcher and buttons on their own row under the title. */
+@media (max-width: 560px) {
+    .pchat-head {
+        flex-wrap: wrap;
+        height: auto;
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    .pchat-head-actions {
+        width: 100%;
+    }
+
+    .pchat-switch {
+        flex: 1;
+        width: auto;
+        max-width: none;
+    }
 }

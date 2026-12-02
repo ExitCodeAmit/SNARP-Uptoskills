@@ -19,6 +19,7 @@ import { FAQ } from '../content'
 import { api, apiBlob } from '../api'
 import { recordView } from '../views'
 import useChat from '../useChat'
+import PaperChatThread, { AiMark } from './ChatPage'
 import PasswordMeter from '../components/PasswordMeter'
 import { Stars, StatusTag } from './review'
 import { passwordProblem } from '../password'
@@ -456,7 +457,7 @@ function AskAboutPaper({ paperId }) {
     setState({ busy: true, error: '' })
     try {
       await openPaperChat(paperId)
-      navigate('/messages?tab=assistant')
+      navigate('/messages?chat=ai')
     } catch (error) {
       setState({ busy: false, error: error.message })
     }
@@ -675,11 +676,14 @@ export function EventDetail({ user }) {
   </div>
 }
 
-// Person-to-person messages. Shown inside the Messages page (see pages/Inbox.jsx) next to the AI assistant tab.
+// Messages: chats with people, plus "Paper chat" (the AI research assistant) pinned at the top of the list.
+// /messages?chat=ai opens Paper chat.
 export function Messages({ user }) {
   const [convos, setConvos] = useState([])
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [activeId, setActiveId] = useState(searchParams.get('conversation') ?? '')
+  const aiOpen = searchParams.get('chat') === 'ai'
+  const { sessions: aiSessions } = useChat()
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
@@ -735,7 +739,8 @@ export function Messages({ user }) {
     const interval = setInterval(fetchMessages, 5000)
     return () => { activeRequest = false; clearInterval(interval) }
   }, [activeId])
-  const open = (id) => { setActiveId(id); setError('') }
+  const open = (id) => { setActiveId(id); setError(''); if (aiOpen) setSearchParams({}, { replace: true }) }
+  const openAi = () => { setActiveId(''); setError(''); setSearchParams({ chat: 'ai' }, { replace: true }) }
   const startConversation = async (person) => {
     try {
       const result = await api('/messages/conversations', { method: 'POST', body: { userId: person.id } })
@@ -754,10 +759,20 @@ export function Messages({ user }) {
   }
 
   return (
-    <>
+    <div className="page page-wide">
+      <PageHeader title="Messages" sub="Chat with other researchers, or ask Paper chat (AI) about any paper." />
       {error && <p className="alert" role="alert">{error}</p>}
       <div className="panel inbox">
         <aside className="inbox-sidebar"><div className="inbox-compose"><label htmlFor="message-user-search" className="sr-only">New message</label><input id="message-user-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="New message: search people" />{matchingUsers.length > 0 && <ul className="message-user-results">{matchingUsers.map((person) => <li key={person.id}><button onClick={() => startConversation(person)}><Avatar name={person.name} src={person.avatar_url} size="sm" /><span>{person.name}<small>{person.institution || person.department || person.role}</small></span></button></li>)}</ul>}</div>
+        <div className="inbox-ai">
+          <button className={`inbox-item ${aiOpen ? 'active' : ''}`} onClick={openAi} aria-current={aiOpen ? 'true' : undefined}>
+            <AiMark size={40} />
+            <span className="inbox-text">
+              <strong>Paper chat <span className="pchat-ai-tag">AI</span></strong>
+              <small>{aiSessions[0]?.title ? `Last chat: ${aiSessions[0].title}` : 'Ask the AI about any paper'}</small>
+            </span>
+          </button>
+        </div>
         <ul className="inbox-list">
           {convos.map((c) => (
             <li key={c.id}>
@@ -772,7 +787,7 @@ export function Messages({ user }) {
             </li>
           ))}
         </ul>{loading && <p className="muted-sm">Loading conversations…</p>}{!loading && convos.length === 0 && <p className="muted-sm inbox-empty">No conversations yet.</p>}</aside>
-        <section className="thread">
+        {aiOpen ? <PaperChatThread /> : <section className="thread">
           {active ? <><header className="thread-head"><Avatar name={active.name} src={active.avatar_url} size="sm" /><strong>{active.name}</strong></header>
           <div className="thread-body" ref={threadRef}>
             {messages.map((message) => (
@@ -786,9 +801,9 @@ export function Messages({ user }) {
             <input maxLength={5000} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`Message ${active.name}`} aria-label="Message" />
             <button className="btn btn-primary" disabled={!draft.trim() || sending} aria-label="Send"><PaperPlaneRight size={18} /></button>
           </form></> : <div className="thread-empty"><ChatCircle size={24} /><p>Select a conversation</p></div>}
-        </section>
+        </section>}
       </div>
-    </>
+    </div>
   )
 }
 
