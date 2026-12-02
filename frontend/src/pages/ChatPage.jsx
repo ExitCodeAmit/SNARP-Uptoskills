@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowClockwise, Copy, PencilSimple, PaperPlaneRight, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowClockwise, Copy, PencilSimple, PaperPlaneRight, Plus, Sparkle, Trash } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
-import { Avatar } from '../components/ui'
 import useChat from '../useChat'
 import './ChatPage.css'
 
@@ -133,10 +132,10 @@ export default function ChatPage() {
 
         <section className="panel pchat-workspace" aria-label="Conversation">
           <header className="thread-head pchat-current-head">
-            <Avatar name="Helix AI Assistant" size="sm" />
+            <span className="pchat-ai-mark" aria-hidden="true"><Sparkle size={16} weight="fill" /></span>
             <div>
               <strong>{activeSession?.title || 'New chat'}</strong>
-              <p className="muted-sm">{activeSession?.paper_title || 'Research assistant'}</p>
+              <p className="muted-sm">{activeSession?.paper_title || 'AI research assistant'}</p>
             </div>
           </header>
           <div className="thread-body pchat-transcript" aria-live="polite" aria-busy={loadingMessages || sending}>

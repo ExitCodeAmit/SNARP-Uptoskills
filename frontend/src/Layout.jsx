@@ -308,7 +308,8 @@ export default function Layout({ user, onLogout }) {
         </div>
       </div>
 
-      <Assistant user={{ ...user, ...me }} />
+      {/* The floating help button would cover the message box on Messages, which has its own AI assistant tab. */}
+      {!pathname.startsWith('/messages') && <Assistant user={{ ...user, ...me }} />}
     </div>
   )
 }
