@@ -979,7 +979,7 @@ app.delete('/api/communities/:communityId/posts/:postId', auth, async (req, res)
   res.status(204).end()
 })
 
-app.get('/api/users/search', auth, async (req, res) => {
+app.get('/api/users/search', optionalAuth, async (req, res) => {
   const q = String(req.query.q ?? '').trim().slice(0, 100)
   if (!q) return res.json([])
   const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`
@@ -987,10 +987,11 @@ app.get('/api/users/search', auth, async (req, res) => {
     `SELECT u.id, u.name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS role, u.profile_image_id,
       COALESCE(up.institution, '') AS institution, COALESCE(up.department, '') AS department
      FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id
-     WHERE u.name ILIKE $1 OR up.institution ILIKE $1 OR up.department ILIKE $1
-       OR array_to_string(up.research_interests, ' ') ILIKE $1
+     WHERE ($2::integer IS NOT NULL OR u.blocked_at IS NULL)
+       AND (u.name ILIKE $1 OR up.institution ILIKE $1 OR up.department ILIKE $1
+       OR array_to_string(up.research_interests, ' ') ILIKE $1)
      ORDER BY u.name LIMIT 20`,
-    [pattern]
+    [pattern, req.userId ?? null]
   )
   res.json(rows.map(({ profile_image_id, ...user }) => ({
     ...user,
@@ -1770,20 +1771,20 @@ app.put('/api/users/:id/follow', auth, writeLimiter, async (req, res) => {
 })
 
 for (const [path, joinColumn, matchColumn] of [['followers', 'follower_id', 'followee_id'], ['following', 'followee_id', 'follower_id']]) {
-  app.get(`/api/users/:id/${path}`, auth, async (req, res) => {
+  app.get(`/api/users/:id/${path}`, optionalAuth, async (req, res) => {
     if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
     const { rows } = await pool.query(
       `SELECT u.id, u.name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS role, CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS avatar_url, COALESCE(up.institution, '') AS institution,
          EXISTS (SELECT 1 FROM follows mine WHERE mine.follower_id = $2 AND mine.followee_id = u.id) AS followed_by_me
        FROM follows f JOIN users u ON u.id = f.${joinColumn} LEFT JOIN user_profiles up ON up.user_id = u.id
-       WHERE f.${matchColumn} = $1 ORDER BY f.created_at DESC LIMIT 100`,
-      [req.params.id, req.userId]
+       WHERE f.${matchColumn} = $1 AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL) ORDER BY f.created_at DESC LIMIT 100`,
+      [req.params.id, req.userId ?? null]
     )
     res.json(rows)
   })
 }
 
-app.get('/api/users/:id', auth, async (req, res) => {
+app.get('/api/users/:id', optionalAuth, async (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
   const { rows } = await pool.query(
     `SELECT u.id, u.name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS role, u.created_at, u.profile_image_id,
@@ -1795,8 +1796,9 @@ app.get('/api/users/:id', auth, async (req, res) => {
       (SELECT count(*)::int FROM follows WHERE followee_id = u.id) AS follower_count,
       (SELECT count(*)::int FROM follows WHERE follower_id = u.id) AS following_count,
       EXISTS (SELECT 1 FROM follows WHERE follower_id = $2 AND followee_id = u.id) AS followed_by_me
-     FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id WHERE u.id = $1`,
-    [req.params.id, req.userId]
+     FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id
+     WHERE u.id = $1 AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL)`,
+    [req.params.id, req.userId ?? null]
   )
   if (!rows[0]) return res.status(404).json({ error: 'User not found' })
   const user = rows[0]
@@ -1813,7 +1815,7 @@ app.get('/api/users/:id', auth, async (req, res) => {
        )
      )
      ORDER BY CASE WHEN p.id = $3 THEN 0 ELSE 1 END, p.created_at DESC, p.id DESC LIMIT 20`,
-    [user.id, req.userId, pinnedPostId]
+    [user.id, req.userId ?? null, pinnedPostId]
   )
   const papers = await pool.query(
     `SELECT p.id, p.title, p.domain, p.tags, COALESCE(p.published_at, p.created_at) AS published_at,
@@ -2221,7 +2223,7 @@ app.get('/api/posts/:id', optionalAuth, async (req, res) => {
   res.json(rows[0])
 })
 
-app.get('/api/papers/search', auth, async (req, res) => {
+app.get('/api/papers/search', optionalAuth, async (req, res) => {
   const query = buildPaperDiscovery(req.query)
   const [{ rows: items }, { rows: counts }] = await Promise.all([
     pool.query(query.searchSql, query.values),
@@ -2231,7 +2233,7 @@ app.get('/api/papers/search', auth, async (req, res) => {
   res.json({ items, page: query.page, limit: query.limit, total, hasMore: query.page * query.limit < total })
 })
 
-app.get('/api/papers/categories', auth, async (_req, res) => {
+app.get('/api/papers/categories', optionalAuth, async (_req, res) => {
   const { rows } = await pool.query(
     `SELECT domain FROM papers WHERE status = 'published' GROUP BY domain ORDER BY lower(domain), domain`
   )
@@ -2286,11 +2288,11 @@ async function getDailyFeaturedPaper(userId) {
   }
 }
 
-app.get('/api/papers/featured', auth, async (req, res) => {
-  res.json(await getDailyFeaturedPaper(req.userId))
+app.get('/api/papers/featured', optionalAuth, async (req, res) => {
+  res.json(await getDailyFeaturedPaper(req.userId ?? null))
 })
 
-app.get('/api/papers/past-picks', auth, async (_req, res) => {
+app.get('/api/papers/past-picks', optionalAuth, async (_req, res) => {
   const { rows } = await pool.query(
     `SELECT ${FEATURED_COLUMNS}
      FROM paper_of_the_day history
@@ -2302,7 +2304,7 @@ app.get('/api/papers/past-picks', auth, async (_req, res) => {
   res.json(rows)
 })
 
-app.get('/api/papers/trending-tags', auth, async (_req, res) => {
+app.get('/api/papers/trending-tags', optionalAuth, async (_req, res) => {
   const { rows } = await pool.query(
     `SELECT min(tag) AS tag, count(*)::int AS paper_count
      FROM papers p, unnest(p.tags) AS t(tag)
@@ -2362,7 +2364,7 @@ app.get('/api/papers/recommendations', auth, async (req, res) => {
   })
 })
 
-app.get('/api/search/suggest', auth, async (req, res) => {
+app.get('/api/search/suggest', optionalAuth, async (req, res) => {
   const q = String(req.query.q ?? '').trim().slice(0, 100)
   if (q.length < 2) return res.json({ topics: [], papers: [], people: [] })
   const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`
@@ -2377,9 +2379,10 @@ app.get('/api/search/suggest', auth, async (req, res) => {
     pool.query(
       `SELECT u.id, u.name, u.profile_image_id, COALESCE(up.institution, '') AS institution
        FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id
-       WHERE u.email_verified_at IS NOT NULL AND (u.name ILIKE $1 OR array_to_string(up.research_interests, ' ') ILIKE $1)
+       WHERE u.email_verified_at IS NOT NULL AND ($3::integer IS NOT NULL OR u.blocked_at IS NULL)
+         AND (u.name ILIKE $1 OR array_to_string(up.research_interests, ' ') ILIKE $1)
        ORDER BY (u.name ILIKE $2) DESC, u.name LIMIT 4`,
-      [pattern, `${q.replace(/[\\%_]/g, '\\$&')}%`]
+      [pattern, `${q.replace(/[\\%_]/g, '\\$&')}%`, req.userId ?? null]
     ),
   ])
   res.json({
@@ -2389,7 +2392,7 @@ app.get('/api/search/suggest', auth, async (req, res) => {
   })
 })
 
-app.get('/api/papers/:id/related', auth, async (req, res) => {
+app.get('/api/papers/:id/related', optionalAuth, async (req, res) => {
   if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Paper not found' })
   const { rows } = await pool.query(
     `SELECT ${RECOMMEND_COLUMNS} FROM papers p JOIN users u ON u.id = p.user_id WHERE p.id = $1 AND p.status = 'published'`,
@@ -2461,7 +2464,7 @@ app.get('/api/papers/interest-matches', auth, async (req, res) => {
   res.json(rankRecommendations(rows, interests, req.userId))
 })
 
-app.get('/api/papers/:id', auth, async (req, res) => {
+app.get('/api/papers/:id', optionalAuth, async (req, res) => {
   if (!isSafeId(req.params.id)) return res.status(404).json({ error: 'Paper not found' })
   const { rows } = await pool.query(
     `SELECT p.id, p.title, p.abstract, p.doi, p.domain, p.tags, p.authors,
@@ -2474,7 +2477,7 @@ app.get('/api/papers/:id', auth, async (req, res) => {
       EXISTS (SELECT 1 FROM paper_saves ps WHERE ps.paper_id = p.id AND ps.user_id = $2) AS saved_by_me
      FROM papers p JOIN users u ON u.id = p.user_id
      WHERE p.id = $1 AND p.status = 'published'`,
-    [req.params.id, req.userId]
+    [req.params.id, req.userId ?? null]
   )
   if (!rows[0]) return res.status(404).json({ error: 'Paper not found' })
   res.json(rows[0])
@@ -3274,7 +3277,7 @@ app.get('/api/posts/:id/comments', optionalAuth, async (req, res) => {
 })
 
 // Who liked a post (PR #21), newest first.
-app.get('/api/posts/:id/likes', auth, async (req, res) => {
+app.get('/api/posts/:id/likes', optionalAuth, async (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'Post not found' })
   const post = await pool.query('SELECT 1 FROM posts WHERE id = $1', [req.params.id])
   if (!post.rows[0]) return res.status(404).json({ error: 'Post not found' })
@@ -4078,7 +4081,7 @@ app.get('/api/admin/audit-logs', auth, requirePermission('audit.read', 'Super Ad
   res.json({ items: rows, page, limit, total: countResult.rows[0].total })
 })
 
-app.get('/api/papers/:id/pdf', auth, async (req, res) => {
+app.get('/api/papers/:id/pdf', optionalAuth, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'Paper not found' })
   const { rows } = await pool.query(
     'SELECT id, user_id, status, authors, pdf_data, pdf_filename FROM papers WHERE id = $1',
@@ -4093,8 +4096,10 @@ const OPEN_FOR_REVIEW = ['pending', 'under_review']
 const isOpenForReview = (status) => OPEN_FOR_REVIEW.includes(status)
 
 function canReadPaperPdf(paper, req) {
-  return paper.status === 'published' || String(paper.user_id) === String(req.userId) || isModerator(req) ||
-    (paper.authors ?? []).some((a) => String(a.user_id) === String(req.userId)) ||
+  if (paper.status === 'published') return true
+  if (!req.userId) return false
+  return String(paper.user_id) === String(req.userId) || isModerator(req) ||
+    (paper.authors ?? []).some((a) => a.user_id != null && String(a.user_id) === String(req.userId)) ||
     (OPEN_FOR_REVIEW.includes(paper.status) && isReviewer(req))
 }
 

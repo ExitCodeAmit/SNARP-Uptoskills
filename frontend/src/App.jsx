@@ -11,6 +11,7 @@ import {
 import { api, getToken, saveToken, clearToken, isAdminArea } from './api'
 import { clearTheme } from './theme'
 import Auth from './Auth'
+import { LoginGateProvider } from './components/LoginPrompt'
 import VerifyEmail from './VerifyEmail'
 import ResetPassword from './ResetPassword'
 import { safeNext } from './password'
@@ -133,73 +134,78 @@ function SiteApp() {
         <Route path="/signup" element={guest('signup')} />
         <Route path="/verify-email" element={<VerifyEmail onAuth={onAuth} />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route
+          path="/welcome"
+          element={
+            <Suspense fallback={null}>
+              <Landing />
+            </Suspense>
+          }
+        />
 
-        {user ? (
-          <Route element={<Layout user={user} onLogout={logout} />}>
-            <Route
-              path="/"
-              element={<Feed user={user} onLogout={logout} />}
-            />
+        {/* Guests browse the feed, papers, search and profiles inside the app; likes, comments,
+            follows and the like open the login popup (LoginGateProvider). */}
+        <Route element={user ? <Layout user={user} onLogout={logout} /> : <LoginGateProvider><Layout user={null} onLogout={logout} /></LoginGateProvider>}>
+          <Route
+            path="/"
+            element={<Feed user={user} onLogout={logout} />}
+          />
+          <Route path="/articles" element={<Articles user={user} />} />
+          <Route path="/articles/:id" element={<PaperDetail user={user} onLogout={logout} />} />
+          <Route path="/search" element={<Search user={user} onLogout={logout} />} />
+          <Route path="/users/:id" element={<UserProfile user={user} onLogout={logout} />} />
 
-            <Route path="/reels" element={<Reels user={user} />} />
-            <Route path="/docs" element={<Suspense fallback={docsFallback}><DocsHome user={user} /></Suspense>} />
-            <Route path="/docs/:documentId" element={<Suspense fallback={docsFallback}><DocsEditor user={user} /></Suspense>} />
-            <Route path="/communities" element={<Communities />} />
-            <Route
-              path="/communities/:id"
-              element={<CommunityDetail user={user} />}
-            />
+          {user && (
+            <>
+              <Route path="/post/:id" element={<Suspense fallback={null}><SharedPost user={user} onLogout={logout} /></Suspense>} />
+              <Route path="/explore" element={<Navigate to="/" replace />} />
+              <Route path="/reels" element={<Reels user={user} />} />
+              <Route path="/docs" element={<Suspense fallback={docsFallback}><DocsHome user={user} /></Suspense>} />
+              <Route path="/docs/:documentId" element={<Suspense fallback={docsFallback}><DocsEditor user={user} /></Suspense>} />
+              <Route path="/communities" element={<Communities />} />
+              <Route
+                path="/communities/:id"
+                element={<CommunityDetail user={user} />}
+              />
 
-            <Route path="/articles" element={<Articles />} />
-            <Route path="/articles/:id" element={<PaperDetail user={user} onLogout={logout} />} />
-            <Route path="/saved" element={<SavedPapers />} />
-            <Route path="/events" element={<Events user={user} />} />
-            <Route
-              path="/events/:id"
-              element={<EventDetail user={user} />}
-            />
+              <Route path="/saved" element={<SavedPapers />} />
+              <Route path="/events" element={<Events user={user} />} />
+              <Route
+                path="/events/:id"
+                element={<EventDetail user={user} />}
+              />
 
-            <Route path="/messages" element={<Messages user={user} />} />
-            <Route path="/notifications" element={<Notifications user={user} />} />
-            <Route path="/tools" element={<Tools />} />
-            <Route path="/submit" element={<Submit user={user} onUserUpdate={setUser} />} />
-            <Route path="/moderation" element={<Navigate to="/moderator" replace />} />
-            <Route path="/moderator" element={['admin', 'moderator'].includes(user.role) ? <ModeratorDashboard /> : <AccessDenied title="Moderator dashboard" text="This area is only for moderators and the Super Admin." />} />
-            <Route path="/citation-network" element={<CitationNetwork />} />
-            <Route path="/leaderboard" element={<Leaderboard />} />
-            <Route path="/collections" element={<Collections />} />
-            <Route path="/researchers" element={<ResearcherMatching />} />
-            {/* Paper chat now lives in Messages (pinned at the top); old links still work. */}
-            <Route path="/chat" element={<Navigate to="/messages?chat=ai" replace />} />
-            <Route path="/my-submissions" element={<MySubmissions />} />
-            <Route path="/my-submissions/:id" element={<SubmissionFeedback user={user} />} />
-            <Route path="/reviews" element={<ReviewQueue />} />
-            <Route path="/reviews/:id" element={<ReviewWorkspace user={user} />} />
+              <Route path="/messages" element={<Messages user={user} />} />
+              <Route path="/notifications" element={<Notifications user={user} />} />
+              <Route path="/tools" element={<Tools />} />
+              <Route path="/submit" element={<Submit user={user} onUserUpdate={setUser} />} />
+              <Route path="/moderation" element={<Navigate to="/moderator" replace />} />
+              <Route path="/moderator" element={['admin', 'moderator'].includes(user.role) ? <ModeratorDashboard /> : <AccessDenied title="Moderator dashboard" text="This area is only for moderators and the Super Admin." />} />
+              <Route path="/citation-network" element={<CitationNetwork />} />
+              <Route path="/leaderboard" element={<Leaderboard />} />
+              <Route path="/collections" element={<Collections />} />
+              <Route path="/researchers" element={<ResearcherMatching />} />
+              {/* Paper chat now lives in Messages (pinned at the top); old links still work. */}
+              <Route path="/chat" element={<Navigate to="/messages?chat=ai" replace />} />
+              <Route path="/my-submissions" element={<MySubmissions />} />
+              <Route path="/my-submissions/:id" element={<SubmissionFeedback user={user} />} />
+              <Route path="/reviews" element={<ReviewQueue />} />
+              <Route path="/reviews/:id" element={<ReviewWorkspace user={user} />} />
 
-            <Route
-              path="/settings"
-              element={<Settings user={user} onUserUpdate={setUser} onAccountDeleted={accountDeleted} />}
-            />
+              <Route
+                path="/settings"
+                element={<Settings user={user} onUserUpdate={setUser} onAccountDeleted={accountDeleted} />}
+              />
 
-            <Route path="/explore" element={<Navigate to="/" replace />} />
-            <Route path="/post/:id" element={<Suspense fallback={null}><SharedPost user={user} onLogout={logout} /></Suspense>} />
-            <Route path="/help" element={<Help />} />
-            <Route path="/search" element={<Search user={user} onLogout={logout} />} />
-            <Route path="/users/:id" element={<UserProfile user={user} onLogout={logout} />} />
-          </Route>
-        ) : (
+              <Route path="/help" element={<Help />} />
+            </>
+          )}
+        </Route>
+
+        {!user && (
           <>
-            <Route
-              path="/"
-              element={
-                <Suspense fallback={null}>
-                  <Landing />
-                </Suspense>
-              }
-            />
-            {/* Public feed: guests can read posts, papers and comments without an account. */}
+            {/* Public feed page and shared post links for guests, with the public header. */}
             <Route path="/explore" element={<Suspense fallback={null}><Explore /></Suspense>} />
-            {/* A shared post link opens for anyone, read-only for guests. */}
             <Route path="/post/:id" element={<Suspense fallback={null}><SharedPost /></Suspense>} />
           </>
         )}

@@ -11,8 +11,11 @@ const MESSAGES = {
   share: 'Log in to share posts with others.',
   save: 'Log in to save posts and papers to your collections.',
   report: 'Log in to report a post.',
-  likes: 'Log in to see who liked this.',
   pdf: 'Log in to read and download papers.',
+  following: 'Log in to see posts from researchers you follow.',
+  follow: 'Log in to follow researchers.',
+  message: 'Log in to message researchers.',
+  ask: 'Log in to ask Paper chat about this paper.',
   scroll: 'You’re exploring a lot! Log in or create a free account to keep reading, follow researchers and join the conversation.',
   welcome: 'Create a free account to like, comment, follow researchers and share your own research.',
 }

@@ -26,6 +26,7 @@ import { passwordProblem } from '../password'
 import PdfAttachment from '../components/PdfAttachment'
 import { PdfReader } from '../components/Overlay'
 import { QueryTopics, Recommendations, RelatedPapers, SuggestBox } from '../components/Discover'
+import { useLoginGate } from '../login-gate'
 
 function parseDate(value) {
   if (!value) return null
@@ -331,12 +332,12 @@ function PapersTabs() {
   )
 }
 
-export function Articles() {
+export function Articles({ user = null }) {
   const [urlParams] = useSearchParams()
-  return <ArticlesPage key={urlParams.toString()} urlParams={urlParams} />
+  return <ArticlesPage key={urlParams.toString()} urlParams={urlParams} user={user} />
 }
 
-function ArticlesPage({ urlParams }) {
+function ArticlesPage({ urlParams, user }) {
   const [categories, setCategories] = useState([])
   const [filters, setFilters] = useState(() => ({ q: urlParams.get('q') ?? '', author: '', domain: urlParams.get('domain') ?? '', tag: urlParams.get('tag') ?? '', sort: 'newest' }))
   const [applied, setApplied] = useState(filters)
@@ -374,7 +375,7 @@ function ArticlesPage({ urlParams }) {
   return (
     <div className="page papers-page">
       <PageHeader title="Papers" sub="Browse published research, keep a reading list and follow your own submissions." />
-      <PapersTabs />
+      {user && <PapersTabs />}
       <form className="paper-search-form" onSubmit={apply}>
         <div className="paper-search-bar">
           <div className="field"><label htmlFor="paper-query" className="sr-only">Search papers</label><SuggestBox id="paper-query" showPeople={false} value={filters.q} onChange={(value) => update('q', value)} onSubmit={() => { setPage(1); setApplied(filters) }} placeholder="Search by title, abstract, DOI or keyword" inputProps={{ maxLength: 200 }} /></div>
@@ -388,7 +389,7 @@ function ArticlesPage({ urlParams }) {
         </div>
         {categoryError && <p className="field-error" role="status">Categories could not be loaded.</p>}
       </form>
-      {!filtered && page === 1 && <Recommendations />}
+      {user && !filtered && page === 1 && <Recommendations />}
       {filtered && <p className="muted-sm filter-note">Showing {[applied.domain && `category "${applied.domain}"`, applied.tag && `tag "${applied.tag}"`, applied.q && `"${applied.q}"`, applied.author && `author "${applied.author}"`].filter(Boolean).join(', ')}. <Link to="/articles">Clear filters</Link></p>}
       {filtered && <QueryTopics query={applied.q || applied.tag || applied.domain} />}
       {!filtered && page === 1 && <h2 className="section-title">All papers</h2>}
@@ -449,11 +450,13 @@ function PublishedPaperCard({ paper, onRemove }) {
   </article>
 }
 
-function AskAboutPaper({ paperId }) {
+function AskAboutPaper({ paperId, isGuest }) {
   const navigate = useNavigate()
   const { openPaperChat } = useChat()
+  const askToLogin = useLoginGate()
   const [state, setState] = useState({ busy: false, error: '' })
   const ask = async () => {
+    if (isGuest) return askToLogin?.('ask')
     setState({ busy: true, error: '' })
     try {
       await openPaperChat(paperId)
@@ -502,11 +505,11 @@ export function PaperDetail({ user, onLogout }) {
       {paper.tags?.length > 0 && <><h2>Keywords</h2><div className="tag-row">{paper.tags.map((tag) => <span key={tag} className="tag">{tag}</span>)}</div></>}
       <h2>Full paper</h2>
       <PdfAttachment paperId={paper.id} filename={paper.pdf_filename} size={paper.pdf_size} title={paper.title} />
-      <div className="article-actions"><AskAboutPaper paperId={paper.id} /><Link className="btn btn-ghost btn-sm" to="/articles">Back to papers</Link></div>
+      <div className="article-actions"><AskAboutPaper paperId={paper.id} isGuest={!user} /><Link className="btn btn-ghost btn-sm" to="/articles">Back to papers</Link></div>
     </article>
     <section className="panel paper-discussion" aria-label="Discussion">
       <h2>Discussion</h2>
-      <PostActions post={paper} kind="paper" viewerId={user.id} canModerate={['admin', 'moderator'].includes(user.role)} onLogout={onLogout}
+      <PostActions post={paper} kind="paper" viewerId={user?.id ?? null} canModerate={Boolean(user && ['admin', 'moderator'].includes(user.role))} onLogout={onLogout}
         onUpdate={(updated) => setResult((current) => ({ ...current, paper: { ...current.paper, ...updated } }))} />
     </section>
     <RelatedPapers paperId={paper.id} />
@@ -2169,6 +2172,7 @@ export function Search({ user, onLogout }) {
   const [recommendationRequest, setRecommendationRequest] = useState(0)
 
   useEffect(() => {
+    if (!user) return undefined
     let active = true
     api('/papers/interest-matches')
       .then((result) => { if (active) setRecommendations(result) })
@@ -2183,9 +2187,10 @@ export function Search({ user, onLogout }) {
       })
       .finally(() => { if (active) setRecommendationLoading(false) })
     return () => { active = false }
-  }, [recommendationRequest])
+  }, [recommendationRequest, user])
 
   const refreshRecommendations = () => {
+    if (!user) return
     setRecommendationLoading(true)
     setRecommendationError(null)
     setRecommendationRequest((request) => request + 1)
@@ -2197,10 +2202,12 @@ export function Search({ user, onLogout }) {
     api(`/papers/search?q=${encodeURIComponent(query)}`).then((result) => { if (active) setPapers(result.items) }).catch((err) => { if (active) setPaperError(err.message) })
     api(`/users/search?q=${encodeURIComponent(query)}`).then((result) => { if (active) setUsers(result) }).catch((err) => { if (active) setUserError(err.message) })
     api(`/posts/search?q=${encodeURIComponent(query)}`).then((result) => { if (active) setPosts(result) }).catch((err) => { if (active) setPostError(err.message) })
-    api(`/communities?q=${encodeURIComponent(query)}`).then((result) => { if (active) setCommunities(result.items) }).catch((err) => { if (active) setCommunityError(err.message) })
-    api(`/events?q=${encodeURIComponent(query)}`).then((result) => { if (active) setEvents(result.items) }).catch((err) => { if (active) setEventError(err.message) })
+    if (user) {
+      api(`/communities?q=${encodeURIComponent(query)}`).then((result) => { if (active) setCommunities(result.items) }).catch((err) => { if (active) setCommunityError(err.message) })
+      api(`/events?q=${encodeURIComponent(query)}`).then((result) => { if (active) setEvents(result.items) }).catch((err) => { if (active) setEventError(err.message) })
+    }
     return () => { active = false }
-  }, [query])
+  }, [query, user])
   const shownPapers = q ? papers : []
   const total = communities.length + shownPapers.length + events.length + users.length + posts.length
   const updateCommunityMembership = async (community) => {
@@ -2218,28 +2225,30 @@ export function Search({ user, onLogout }) {
   return (
     <div className="page">
       <PageHeader title={`Results for "${params.get('q') ?? ''}"`} sub={`${total} result${total === 1 ? '' : 's'}`} />
-      <section className="recommendations" aria-labelledby="recommendations-title">
-        <div className="recommendation-heading">
-          <div>
-            <h2 className="section-title" id="recommendations-title">Recommended For You</h2>
-            <p className="recommendation-description">Discover research papers selected based on your interests.</p>
+      {user && (
+        <section className="recommendations" aria-labelledby="recommendations-title">
+          <div className="recommendation-heading">
+            <div>
+              <h2 className="section-title" id="recommendations-title">Recommended For You</h2>
+              <p className="recommendation-description">Discover research papers selected based on your interests.</p>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={refreshRecommendations} disabled={recommendationLoading}>
+              {recommendationLoading ? 'Refreshing…' : 'Refresh Recommendations'}
+            </button>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={refreshRecommendations} disabled={recommendationLoading}>
-            {recommendationLoading ? 'Refreshing…' : 'Refresh Recommendations'}
-          </button>
-        </div>
-        {recommendationError && <p className="alert" role="alert">
-          {recommendationError.message}
-          {recommendationError.status ? ` (HTTP ${recommendationError.status})` : ''}
-        </p>}
-        {recommendationLoading
-          ? <p className="muted-sm" role="status">Loading recommendations…</p>
-          : recommendationError
-            ? null
-            : recommendations.length
-              ? <div className="stack">{recommendations.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div>
-              : <div className="panel empty"><h3>No recommendations yet</h3><p>No approved papers match your saved interests yet. Add or update interests in Settings, or check back as more papers are approved.</p></div>}
-      </section>
+          {recommendationError && <p className="alert" role="alert">
+            {recommendationError.message}
+            {recommendationError.status ? ` (HTTP ${recommendationError.status})` : ''}
+          </p>}
+          {recommendationLoading
+            ? <p className="muted-sm" role="status">Loading recommendations…</p>
+            : recommendationError
+              ? null
+              : recommendations.length
+                ? <div className="stack">{recommendations.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div>
+                : <div className="panel empty"><h3>No recommendations yet</h3><p>No approved papers match your saved interests yet. Add or update interests in Settings, or check back as more papers are approved.</p></div>}
+        </section>
+      )}
       {paperError && <p className="alert" role="alert">{paperError}</p>}
       {userError && <p className="alert" role="alert">{userError}</p>}
       {postError && <p className="alert" role="alert">{postError}</p>}
@@ -2247,7 +2256,7 @@ export function Search({ user, onLogout }) {
       {eventError && <p className="alert" role="alert">{eventError}</p>}
       {total === 0 && !paperError && <div className="panel empty"><h3>Nothing found</h3><p>Try a different word, like a topic or an author.</p></div>}
       {users.length > 0 && <><h2 className="section-title">Researchers</h2><div className="card-grid">{users.map((person) => <Link key={person.id} to={`/users/${person.id}`} className="panel researcher-card"><Avatar name={person.name} src={person.avatar_url} /><span><strong>{person.name}</strong><small>{person.institution || person.department || ROLE_LABEL[person.role]}</small></span></Link>)}</div></>}
-      {posts.length > 0 && <><h2 className="section-title">Posts</h2><ul className="post-stack">{posts.map((post) => <PostCard key={post.id} post={post} viewerId={user.id} viewerRole={user.role} onLogout={onLogout}
+      {posts.length > 0 && <><h2 className="section-title">Posts</h2><ul className="post-stack">{posts.map((post) => <PostCard key={post.id} post={post} viewerId={user?.id ?? null} viewerRole={user?.role ?? null} onLogout={onLogout}
         onUpdate={(updated) => setPosts((current) => current.map((item) => String(item.id) === String(updated.id) ? { ...item, ...updated } : item))}
         onRemove={(postId) => setPosts((current) => current.filter((item) => String(item.id) !== String(postId)))} />)}</ul></>}
       <QueryTopics query={query} />
@@ -2262,6 +2271,7 @@ export function Search({ user, onLogout }) {
 export function UserProfile({ user, onLogout }) {
   const { id } = useParams()
   const navigate = useNavigate()
+  const askToLogin = useLoginGate()
   const [profileParams] = useSearchParams()
   const pinnedPost = profileParams.get('post')
   const [result, setResult] = useState({ id: null, profile: null, error: '' })
@@ -2287,7 +2297,7 @@ export function UserProfile({ user, onLogout }) {
   if (result.id === id && result.error) return <div className="page"><p className="alert" role="alert">{result.error}</p><Link to="/">Back to feed</Link></div>
   if (!profile) return <div className="page"><div className="panel empty" aria-busy="true">Loading profile…</div></div>
 
-  const isMe = String(profile.id) === String(user.id)
+  const isMe = Boolean(user) && String(profile.id) === String(user.id)
   const posts = profile.posts.map((post) => ({
     ...post, user_id: profile.id, author_name: profile.name, author_role: profile.role, author_avatar_url: profile.avatar_url,
   }))
@@ -2298,13 +2308,14 @@ export function UserProfile({ user, onLogout }) {
     profile: { ...current.profile, post_count: current.profile.post_count - 1, posts: current.profile.posts.filter((post) => String(post.id) !== String(postId)) },
   }))
   const toggleFollow = async () => {
+    if (!user) return askToLogin?.('follow')
     setFollowing({ busy: true })
     setActionError('')
     try {
       const state = await api(`/users/${profile.id}/follow`, { method: 'PUT', body: { following: !profile.followed_by_me } })
       setResult((current) => ({ ...current, profile: { ...current.profile, ...state } }))
     } catch (err) {
-      if (err.status === 401) onLogout()
+      if (err.status === 401 && onLogout) onLogout()
       else setActionError(err.message)
     } finally { setFollowing({ busy: false }) }
   }
@@ -2317,6 +2328,7 @@ export function UserProfile({ user, onLogout }) {
     catch (err) { setActionError(err.message) }
   }
   const message = async () => {
+    if (!user) return askToLogin?.('message')
     try {
       const conversation = await api('/messages/conversations', { method: 'POST', body: { userId: profile.id } })
       navigate(`/messages?conversation=${conversation.id}`)
@@ -2379,10 +2391,12 @@ export function UserProfile({ user, onLogout }) {
         </div>
       </section>
 
-      <ProfileHighlights key={profile.id} profile={profile} isMe={isMe} backgrounds={BACKGROUNDS}
-        renderViewer={({ groups, onClose, onDeleted }) => (
-          <StoryViewer me={user} groups={groups} start={0} onClose={onClose} onSeen={() => {}} onDeleted={onDeleted} onAudience={() => {}} />
-        )} />
+      {user && (
+        <ProfileHighlights key={profile.id} profile={profile} isMe={isMe} backgrounds={BACKGROUNDS}
+          renderViewer={({ groups, onClose, onDeleted }) => (
+            <StoryViewer me={user} groups={groups} start={0} onClose={onClose} onSeen={() => {}} onDeleted={onDeleted} onAudience={() => {}} />
+          )} />
+      )}
 
       {missing.length > 0 && (
         <Link to="/settings" className="panel profile-nudge">
@@ -2423,7 +2437,7 @@ export function UserProfile({ user, onLogout }) {
             <p>{isMe ? 'Share an update, a question or something you are reading.' : `${profile.name.split(' ')[0]} has not shared anything yet.`}</p>
             {isMe && <Link to="/" className="btn btn-primary btn-sm">Write your first post</Link>}
           </div>
-          : <ul className="post-stack">{posts.map((post) => <PostCard key={post.id} post={post} viewerId={user.id} viewerRole={user.role} onUpdate={updatePost} onRemove={removePost} onLogout={onLogout} />)}</ul>
+          : <ul className="post-stack">{posts.map((post) => <PostCard key={post.id} post={post} viewerId={user?.id ?? null} viewerRole={user?.role ?? null} onUpdate={updatePost} onRemove={removePost} onLogout={onLogout} />)}</ul>
       ) : (
         profile.papers?.length
           ? <ul className="panel profile-paper-list">

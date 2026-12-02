@@ -30,6 +30,7 @@ const KINDS = {
 
 export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpdate, onLogout, children }) {
   const endpoints = KINDS[kind]
+  const isGuest = !viewerId
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [comments, setComments] = useState(null)
   const [scrollEnd, setScrollEnd] = useState(0)
@@ -46,7 +47,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   const askToLogin = useLoginGate()
 
   const handleError = (err) => {
-    if (err.status === 401 && onLogout) onLogout()
+    if (err.status === 401 && onLogout && !isGuest) onLogout()
     else setError(err.message)
   }
 
@@ -76,6 +77,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
 
   const addComment = async (event) => {
     event.preventDefault()
+    if (askToLogin) return askToLogin('comment')
     if (!draft.trim() || busy) return
     setBusy(true)
     setError('')
@@ -125,7 +127,6 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
 
   // Who liked a post (PR #21).
   const openLikers = async () => {
-    if (askToLogin) return askToLogin('likes')
     setLikers([])
     try { setLikers(await api(`/posts/${post.id}/likes`)) } catch (err) { setLikers(null); handleError(err) }
   }
@@ -234,7 +235,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
                   </p>
                   <p><Linkify text={comment.body} /></p>
                 </div>
-                {(String(comment.user_id) === String(viewerId) || String(post.user_id) === String(viewerId) || canModerate) && (
+                {!isGuest && (String(comment.user_id) === String(viewerId) || String(post.user_id) === String(viewerId) || canModerate) && (
                   <button className="link-danger" onClick={() => deleteComment(comment)}>{String(comment.user_id) === String(viewerId) ? 'Delete' : 'Remove'}</button>
                 )}
               </div>
@@ -274,10 +275,10 @@ export default function PostCard({ post, viewerId, viewerRole, onUpdate, onRemov
   const [editBody, setEditBody] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
-  const mine = String(post.user_id) === String(viewerId)
-  const canModerate = MODERATOR_ROLES.includes(viewerRole)
+  const mine = Boolean(viewerId) && String(post.user_id) === String(viewerId)
+  const canModerate = Boolean(viewerRole) && MODERATOR_ROLES.includes(viewerRole)
 
-  const handleError = (err) => (err.status === 401 && onLogout ? onLogout() : setError(err.message))
+  const handleError = (err) => (err.status === 401 && onLogout && viewerId ? onLogout() : setError(err.message))
 
   const saveEdit = async () => {
     setError('')

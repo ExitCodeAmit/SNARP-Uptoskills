@@ -7,6 +7,7 @@ import {
 import { api, apiBlob } from './api'
 import { Avatar, PageHeader } from './components/ui'
 import { timeAgo } from './format'
+import { useLoginGate } from './login-gate'
 import './Saved.css'
 
 const LAST_FOLDER_KEY = 'snarp:last-save-folder'
@@ -17,6 +18,7 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const askToLogin = useLoginGate()
   const ref = useRef(null)
 
   // Keep the control in sync when its parent refreshes feed data.
@@ -49,6 +51,7 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
   }
 
   const toggle = async () => {
+    if (askToLogin) return askToLogin('save')
     if (busy) return
     if (saved.isSaved && saved.itemId) {
       setBusy(true)
@@ -67,6 +70,7 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
 
   const openMenu = async (event) => {
     event.stopPropagation()
+    if (askToLogin) return askToLogin('save')
     try { if (!folders.length) await loadFolders(); setOpen((value) => !value) }
     catch (err) { setMessage(err.message) }
   }

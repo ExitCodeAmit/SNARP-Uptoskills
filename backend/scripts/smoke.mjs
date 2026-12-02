@@ -60,10 +60,18 @@ await step('unknown API route returns JSON 404', async () => {
   assert.equal(typeof r.data.error, 'string')
 })
 
-await step('protected route rejects anonymous requests', async () => {
-  // The post feed is public (guest browsing); account pages are not.
+await step('public posts feed allows anonymous guest reads', async () => {
+  const r = await call('GET', '/api/posts')
+  assert.equal(r.status, 200)
+  assert.ok(Array.isArray(r.data.items))
+})
+
+await step('protected and engagement routes reject anonymous requests', async () => {
   assert.equal((await call('GET', '/api/auth/me')).status, 401)
   assert.equal((await call('GET', '/api/notifications')).status, 401)
+  assert.equal((await call('GET', '/api/posts?scope=following')).status, 401)
+  assert.equal((await call('PUT', '/api/posts/1/like', { json: { liked: true } })).status, 401)
+  assert.equal((await call('POST', '/api/posts/1/comments', { json: { body: 'Guest attempt' } })).status, 401)
 })
 
 await step('sign up', async () => {
@@ -138,7 +146,7 @@ await step('guests cannot like, comment, report or delete', async () => {
   assert.equal((await call('PUT', `/api/posts/${postId}/like`, { json: { liked: true } })).status, 401)
   assert.equal((await call('POST', `/api/posts/${postId}/comments`, { json: { body: 'guest' } })).status, 401)
   assert.equal((await call('POST', `/api/posts/${postId}/report`, { json: { reason: 'guest report' } })).status, 401)
-  assert.equal((await call('GET', `/api/posts/${postId}/likes`)).status, 401)
+  assert.equal((await call('GET', `/api/posts/${postId}/likes`)).status, 200)
   assert.equal((await call('DELETE', `/api/comments/${commentId}`)).status, 401)
   assert.equal((await call('POST', '/api/views', { json: { items: [{ type: 'post', id: String(postId) }] } })).status, 401)
   const bad = await call('PUT', `/api/posts/${postId}/like`, { token: 'not-a-real-token', json: { liked: true } })

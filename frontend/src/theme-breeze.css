@@ -7163,3 +7163,78 @@ button.story-views:focus-visible {
   color: var(--text-3);
   font-size: 0.72rem;
 }
+
+
+/* Guest browsing */
+.side-guest {
+  text-align: left;
+  padding: 12px 14px;
+}
+
+.side-guest strong {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.side-signin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.side-signin:hover {
+  background: var(--blue-soft);
+}
+
+.guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+.guest-banner h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.guest-banner p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-2);
+}
+
+.guest-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.guest-rail-card .rail-empty {
+  margin-bottom: 12px;
+}
+
+.guest-rail-actions {
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .guest-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

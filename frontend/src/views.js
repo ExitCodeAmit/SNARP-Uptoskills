@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { api } from './api'
+import { api, getToken } from './api'
 
 // Counts a view when a post or paper card has been at least half on screen for one second.
 // Each item is sent once per page load; the server counts each person once and never the author.
@@ -16,6 +16,7 @@ function flush() {
 }
 
 export function recordView(type, id) {
+  if (!getToken()) return
   const key = `${type}-${id}`
   if (sent.has(key)) return
   sent.add(key)
