@@ -12,7 +12,7 @@ import PdfAttachment from './components/PdfAttachment'
 import CardMenu from './components/CardMenu'
 import { useViewTracker } from './views'
 import { ROLE_LABEL, timeAgo } from './format'
-import { useLoginGate } from './login-gate'
+import { useLoginGate, useGuestNudges } from './login-gate'
 
 const MAX = 5000
 const MAX_IMAGE = 5 * 1024 * 1024
@@ -387,6 +387,7 @@ export default function Feed({ user, onLogout }) {
   const shown = items.filter((item) => filter === 'all' || (filter === 'paper' ? !isPost(item) : isPost(item)))
   const stackRef = useRef(null)
   useViewTracker(stackRef, shown.map(itemKey).join())
+  useGuestNudges(stackRef, shown.length)
   const requests = followers.filter((person) => !person.followed_by_me && !dismissed.includes(String(person.id)))
 
   return (
@@ -400,7 +401,7 @@ export default function Feed({ user, onLogout }) {
           <section className="panel guest-banner" aria-label="Guest browsing">
             <div>
               <h2>Explore public research and updates</h2>
-              <p>You&apos;re browsing as a guest. Read posts, papers, and comments freely — log in or sign up to like, comment, share, or publish.</p>
+              <p>You&apos;re browsing as a guest. Read posts, papers and comments freely. Log in or sign up to like, comment, share or publish.</p>
             </div>
             <div className="guest-banner-actions">
               <Link to="/login" className="btn btn-ghost btn-sm">Log in</Link>

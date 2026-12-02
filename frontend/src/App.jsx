@@ -143,8 +143,6 @@ function SiteApp() {
           }
         />
 
-        {/* Guests browse the feed, papers, search and profiles inside the app; likes, comments,
-            follows and the like open the login popup (LoginGateProvider). */}
         <Route element={user ? <Layout user={user} onLogout={logout} /> : <LoginGateProvider><Layout user={null} onLogout={logout} /></LoginGateProvider>}>
           <Route
             path="/"
@@ -185,7 +183,6 @@ function SiteApp() {
               <Route path="/leaderboard" element={<Leaderboard />} />
               <Route path="/collections" element={<Collections />} />
               <Route path="/researchers" element={<ResearcherMatching />} />
-              {/* Paper chat now lives in Messages (pinned at the top); old links still work. */}
               <Route path="/chat" element={<Navigate to="/messages?chat=ai" replace />} />
               <Route path="/my-submissions" element={<MySubmissions />} />
               <Route path="/my-submissions/:id" element={<SubmissionFeedback user={user} />} />
@@ -204,7 +201,6 @@ function SiteApp() {
 
         {!user && (
           <>
-            {/* Public feed page and shared post links for guests, with the public header. */}
             <Route path="/explore" element={<Suspense fallback={null}><Explore /></Suspense>} />
             <Route path="/post/:id" element={<Suspense fallback={null}><SharedPost /></Suspense>} />
           </>

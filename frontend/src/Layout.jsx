@@ -165,7 +165,6 @@ export default function Layout({ user, onLogout }) {
   const refreshMe = useCallback(() => setMeTick((value) => value + 1), [])
   const navigate = useNavigate()
   const { pathname, search: locationSearch } = useLocation()
-  // Guests log in or sign up and then come back to the page they were on.
   const next = encodeURIComponent(`${pathname}${locationSearch}`)
   useApplyTheme()
   const close = () => setOpen(false)
@@ -268,7 +267,6 @@ export default function Layout({ user, onLogout }) {
 
         </div>
 
-        {/* User / Guest section */}
         <div className="sidebar-user">
           {user ? (
             <button type="button" className="side-signout" onClick={onLogout}>
