@@ -60,8 +60,17 @@ await step('unknown API route returns JSON 404', async () => {
   assert.equal(typeof r.data.error, 'string')
 })
 
-await step('protected route rejects anonymous requests', async () => {
-  assert.equal((await call('GET', '/api/posts')).status, 401)
+await step('public posts feed allows anonymous guest reads', async () => {
+  const r = await call('GET', '/api/posts')
+  assert.equal(r.status, 200)
+  assert.ok(Array.isArray(r.data.items))
+})
+
+await step('protected and engagement routes reject anonymous requests', async () => {
+  assert.equal((await call('GET', '/api/auth/me')).status, 401)
+  assert.equal((await call('GET', '/api/posts?scope=following')).status, 401)
+  assert.equal((await call('PUT', '/api/posts/1/like', { json: { liked: true } })).status, 401)
+  assert.equal((await call('POST', '/api/posts/1/comments', { json: { body: 'Guest attempt' } })).status, 401)
 })
 
 await step('sign up', async () => {

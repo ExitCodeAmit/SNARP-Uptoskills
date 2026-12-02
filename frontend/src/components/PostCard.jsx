@@ -7,6 +7,7 @@ import { Overlay } from './Overlay'
 import { ROLE_LABEL, timeAgo } from '../format'
 import { ExpandableText, Linkify } from './RichText'
 import { SaveButton } from '../Saved'
+import { useAuthPrompt } from '../auth-prompt'
 
 const MAX = 5000
 const compactViews = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
@@ -29,6 +30,8 @@ const KINDS = {
 
 export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpdate, onLogout, children }) {
   const endpoints = KINDS[kind]
+  const isGuest = !viewerId
+  const { openAuthPrompt } = useAuthPrompt()
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [comments, setComments] = useState(null)
   const [scrollEnd, setScrollEnd] = useState(0)
@@ -43,9 +46,11 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   const [busy, setBusy] = useState(false)
 
   const handleError = (err) => {
-    if (err.status === 401 && onLogout) onLogout()
+    if (err.status === 401 && onLogout && !isGuest) onLogout()
     else setError(err.message)
   }
+
+  const promptAuth = (reason) => openAuthPrompt('login', reason)
 
   const openComments = async () => {
     setCommentsOpen(true)
@@ -62,6 +67,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   }, [scrollEnd])
 
   const toggleLike = async () => {
+    if (isGuest) return promptAuth('Log in or sign up to like posts and papers.')
     setBusy(true)
     setError('')
     try {
@@ -72,6 +78,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
 
   const addComment = async (event) => {
     event.preventDefault()
+    if (isGuest) return promptAuth('Log in or sign up to post a comment.')
     if (!draft.trim() || busy) return
     setBusy(true)
     setError('')
@@ -94,6 +101,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   }
 
   const toggleSave = async () => {
+    if (isGuest) return promptAuth('Log in or sign up to save papers to your reading list.')
     setBusy(true)
     setError('')
     try {
@@ -103,6 +111,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   }
 
   const share = async () => {
+    if (isGuest) return promptAuth('Log in or sign up to share posts and papers.')
     const url = endpoints.url(post)
     try {
       if (navigator.share) await navigator.share({ title: endpoints.title, text: post.body ?? post.title, url })
@@ -158,7 +167,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
           </button>
         )}
         {children}
-        {kind === 'post' && String(post.user_id) !== String(viewerId) && (
+        {kind === 'post' && !isGuest && String(post.user_id) !== String(viewerId) && (
           <button className="post-report" onClick={() => setReportOpen(!reportOpen)} disabled={reportSent} title="Report">
             <Flag size={16} /> {reportSent ? 'Reported' : 'Report'}
           </button>
@@ -227,18 +236,33 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
                   </p>
                   <p><Linkify text={comment.body} /></p>
                 </div>
-                {(String(comment.user_id) === String(viewerId) || String(post.user_id) === String(viewerId) || canModerate) && (
+                {!isGuest && (String(comment.user_id) === String(viewerId) || String(post.user_id) === String(viewerId) || canModerate) && (
                   <button className="link-danger" onClick={() => deleteComment(comment)}>{String(comment.user_id) === String(viewerId) ? 'Delete' : 'Remove'}</button>
                 )}
               </div>
             ))}
           </div>
           {error && <p className="field-error comments-sheet-error" role="alert">{error}</p>}
-          <form className="comments-sheet-form" onSubmit={addComment}>
-            <label className="sr-only" htmlFor={`comment-${kind}-${post.id}`}>Add a comment</label>
-            <input id={`comment-${kind}-${post.id}`} maxLength={2000} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Add a comment…" autoComplete="off" />
-            <button disabled={busy || !draft.trim()}>Post</button>
-          </form>
+          {isGuest ? (
+            <form className="comments-sheet-form" onSubmit={addComment}>
+              <label className="sr-only" htmlFor={`comment-${kind}-${post.id}`}>Log in to add a comment</label>
+              <input
+                id={`comment-${kind}-${post.id}`}
+                readOnly
+                value=""
+                onClick={() => promptAuth('Log in or sign up to post a comment.')}
+                placeholder="Log in or sign up to comment…"
+                aria-label="Log in or sign up to add a comment"
+              />
+              <button type="submit">Post</button>
+            </form>
+          ) : (
+            <form className="comments-sheet-form" onSubmit={addComment}>
+              <label className="sr-only" htmlFor={`comment-${kind}-${post.id}`}>Add a comment</label>
+              <input id={`comment-${kind}-${post.id}`} maxLength={2000} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Add a comment…" autoComplete="off" />
+              <button disabled={busy || !draft.trim()}>Post</button>
+            </form>
+          )}
         </Overlay>
       )}
       {reportOpen && (
@@ -260,10 +284,10 @@ export default function PostCard({ post, viewerId, viewerRole, onUpdate, onRemov
   const [editBody, setEditBody] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
-  const mine = String(post.user_id) === String(viewerId)
-  const canModerate = MODERATOR_ROLES.includes(viewerRole)
+  const mine = Boolean(viewerId) && String(post.user_id) === String(viewerId)
+  const canModerate = Boolean(viewerRole) && MODERATOR_ROLES.includes(viewerRole)
 
-  const handleError = (err) => (err.status === 401 && onLogout ? onLogout() : setError(err.message))
+  const handleError = (err) => (err.status === 401 && onLogout && viewerId ? onLogout() : setError(err.message))
 
   const saveEdit = async () => {
     setError('')

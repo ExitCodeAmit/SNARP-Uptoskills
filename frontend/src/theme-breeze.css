@@ -7163,3 +7163,160 @@ button.story-views:focus-visible {
   color: var(--text-3);
   font-size: 0.72rem;
 }
+
+
+/* Guest browsing & Login/Signup popup */
+.side-guest {
+  text-align: left;
+  padding: 12px 14px;
+}
+
+.side-guest strong {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.side-signin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.side-signin:hover {
+  background: var(--blue-soft);
+}
+
+.guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+.guest-banner h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.guest-banner p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-2);
+}
+
+.guest-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.guest-rail-card .rail-empty {
+  margin-bottom: 12px;
+}
+
+.guest-rail-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.auth-modal .overlay-panel {
+  width: min(460px, 100%);
+  max-height: 90dvh;
+  padding: 0;
+}
+
+.auth-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.auth-modal-brand {
+  display: grid;
+  gap: 8px;
+}
+
+.auth-modal-brand img {
+  height: 24px;
+  width: auto;
+}
+
+.auth-modal-brand p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.auth-modal-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 10px 18px 0;
+  background: var(--surface);
+}
+
+.auth-modal-tabs button {
+  height: 36px;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--raised);
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.auth-modal-tabs button.active {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.auth-modal-body {
+  overflow-y: auto;
+  padding: 16px 18px 8px;
+}
+
+.auth-modal-body .auth-form {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.auth-modal-body .auth-head {
+  display: none;
+}
+
+.auth-modal-body .auth-switch {
+  margin: 12px 0 4px;
+  font-size: 0.84rem;
+}
+
+.auth-modal-foot {
+  display: flex;
+  justify-content: center;
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 640px) {
+  .guest-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

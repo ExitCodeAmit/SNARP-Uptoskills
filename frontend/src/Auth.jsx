@@ -155,7 +155,7 @@ function ForgotPassword({ initialEmail }) {
   )
 }
 
-function CheckEmail({ email, emailSent, onBack, nextQuery }) {
+function CheckEmail({ email, emailSent, onBack, nextQuery, onSwitchToLogin }) {
   return (
     <section className="auth-form auth-card-center" aria-live="polite">
       <span className="auth-big-icon"><EnvelopeOpen size={30} weight="duotone" /></span>
@@ -177,16 +177,18 @@ function CheckEmail({ email, emailSent, onBack, nextQuery }) {
       <ResendButton email={email} />
       <p className="auth-fineprint">
         Wrong address? <button type="button" className="link-btn" onClick={onBack}>Sign up again</button>
-        {' · '}Already confirmed? <Link to={`/login${nextQuery}`}>Log in</Link>
+        {' · '}Already confirmed? {onSwitchToLogin
+          ? <button type="button" className="link-btn" onClick={onSwitchToLogin}>Log in</button>
+          : <Link to={`/login${nextQuery}`}>Log in</Link>}
       </p>
     </section>
   )
 }
 
-export default function Auth({ mode, onAuth }) {
+export function AuthForm({ mode, onAuth, inModal = false, onSwitchMode }) {
   const isSignup = mode === 'signup'
   const [params] = useSearchParams()
-  const next = safeNext(params.get('next'))
+  const next = inModal ? '/' : safeNext(params.get('next'))
   const nextQuery = next !== '/' ? `?next=${encodeURIComponent(next)}` : ''
   const [form, setForm] = useState(() => ({
     name: '', email: isSignup ? '' : readLastEmail(), password: '', confirm: '', role: 'user', remember: true,
@@ -195,8 +197,8 @@ export default function Auth({ mode, onAuth }) {
   const [serverError, setServerError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
-  const [forgotOpen, setForgotOpen] = useState(() => params.get('forgot') === '1')
-  const justReset = !isSignup && params.get('reset') === '1'
+  const [forgotOpen, setForgotOpen] = useState(() => !inModal && params.get('forgot') === '1')
+  const justReset = !inModal && !isSignup && params.get('reset') === '1'
   const [submitting, setSubmitting] = useState(false)
   const [pending, setPending] = useState(null)
   const [unverified, setUnverified] = useState('')
@@ -276,23 +278,27 @@ export default function Auth({ mode, onAuth }) {
   )
 
   if (pending) {
-    return (
-      <AuthShell>
-        <CheckEmail
-          email={pending.email}
-          emailSent={pending.emailSent}
-          nextQuery={nextQuery}
-          onBack={() => { setPending(null); setForm((current) => ({ ...current, password: '', confirm: '' })) }}
-        />
-      </AuthShell>
+    const verificationCard = (
+      <CheckEmail
+        email={pending.email}
+        emailSent={pending.emailSent}
+        nextQuery={nextQuery}
+        onSwitchToLogin={inModal && onSwitchMode ? () => onSwitchMode('login') : undefined}
+        onBack={() => { setPending(null); setForm((current) => ({ ...current, password: '', confirm: '' })) }}
+      />
     )
+    return inModal ? verificationCard : <AuthShell>{verificationCard}</AuthShell>
   }
 
   const confirmMatches = isSignup && form.confirm && form.confirm === form.password
   const context = { email: form.email, name: form.name }
 
-  return (
-    <AuthShell>
+  const switchLink = (label) => (inModal && onSwitchMode
+    ? <button type="button" className="link-btn" onClick={() => onSwitchMode(isSignup ? 'login' : 'signup')}>{label}</button>
+    : <Link to={`${isSignup ? '/login' : '/signup'}${nextQuery}`}>{label}</Link>)
+
+  const formContent = (
+    <>
       <form ref={formRef} className="auth-form" onSubmit={submit} noValidate>
         <header className="auth-head">
           <h1>{isSignup ? 'Create your account' : 'Welcome back'}</h1>
@@ -303,7 +309,9 @@ export default function Auth({ mode, onAuth }) {
         {serverError && (
           <p className="alert" role="alert">
             {serverError}
-            {serverError.includes('already exists') && <> <Link to={`/login${nextQuery}`}>Log in</Link></>}
+            {serverError.includes('already exists') && <> {inModal && onSwitchMode
+              ? <button type="button" className="link-btn" onClick={() => onSwitchMode('login')}>Log in</button>
+              : <Link to={`/login${nextQuery}`}>Log in</Link>}</>}
           </p>
         )}
         {unverified && <ResendButton email={unverified} />}
@@ -394,8 +402,14 @@ export default function Auth({ mode, onAuth }) {
 
       <p className="auth-switch">
         {isSignup ? 'Already have an account? ' : 'New to SNARP? '}
-        <Link to={`${isSignup ? '/login' : '/signup'}${nextQuery}`}>{isSignup ? 'Log in' : 'Create an account'}</Link>
+        {switchLink(isSignup ? 'Log in' : 'Create an account')}
       </p>
-    </AuthShell>
+    </>
   )
+
+  return inModal ? formContent : <AuthShell>{formContent}</AuthShell>
+}
+
+export default function Auth({ mode, onAuth }) {
+  return <AuthForm mode={mode} onAuth={onAuth} />
 }
