@@ -391,7 +391,7 @@ export default function Feed({ user, onLogout }) {
     <div className="feed-layout">
       <main className="feed">
         <h1 className="sr-only">Feed</h1>
-        {me && <Stories me={me} />}
+        {me && <Stories me={me} suggestions={suggestions} onFollow={follow} />}
         {me ? (
           <Composer me={me} onPosted={onPosted} onError={handleError} />
         ) : (
