@@ -264,7 +264,6 @@
 /* Show which conversation is open (the theme makes the default "selected" colour transparent). */
 .inbox .inbox-item.active {
     background: var(--raised);
-    box-shadow: inset 3px 0 0 var(--ink);
 }
 
 /* Phones: put the chat switcher and buttons on their own row under the title. */

@@ -1344,6 +1344,7 @@ app.get('/api/researchers/matches', auth, async (req, res) => {
        u.id,
        u.name,
        u.role,
+       CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS avatar_url,
        COALESCE(rp.institution, '') AS institution,
        COALESCE(rp.research_domain, '') AS research_domain,
        COALESCE(rp.availability, 'open') AS availability,
@@ -1363,6 +1364,7 @@ app.get('/api/researchers/matches', auth, async (req, res) => {
        u.id,
        u.name,
        u.role,
+       u.profile_image_id,
        rp.institution,
        rp.research_domain,
        rp.availability,
@@ -1381,8 +1383,10 @@ app.get('/api/collaborations', auth, async (req, res) => {
        cr.id,
        cr.sender_id,
        sender.name AS sender_name,
+       CASE WHEN sender.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || sender.profile_image_id::text END AS sender_avatar_url,
        cr.receiver_id,
        receiver.name AS receiver_name,
+       CASE WHEN receiver.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || receiver.profile_image_id::text END AS receiver_avatar_url,
        cr.status,
        cr.created_at,
        cr.updated_at
@@ -1436,6 +1440,23 @@ app.post('/api/collaborations', auth, async (req, res) => {
   )
 
   res.status(201).json(rows[0])
+})
+
+// Withdraw a collaboration request you sent that hasn't been answered yet.
+app.delete('/api/collaborations/:id', auth, async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(404).json({ error: 'Collaboration request not found' })
+  }
+  const { rowCount } = await pool.query(
+    `DELETE FROM collaboration_requests
+     WHERE id = $1 AND sender_id = $2 AND status = 'pending'`,
+    [id, req.userId]
+  )
+  if (!rowCount) {
+    return res.status(404).json({ error: 'Pending collaboration request not found' })
+  }
+  res.status(204).end()
 })
 
 app.patch('/api/collaborations/:id', auth, async (req, res) => {
@@ -1575,6 +1596,7 @@ app.get('/api/researchers/:id/profile', auth, async (req, res) => {
        u.id AS user_id,
        u.name,
        u.role,
+       CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS avatar_url,
        COALESCE(rp.bio, '') AS bio,
        COALESCE(rp.institution, '') AS institution,
        COALESCE(rp.research_domain, '') AS research_domain,
