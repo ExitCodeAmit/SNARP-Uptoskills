@@ -824,8 +824,7 @@ export default function Stories({ me }) {
   const openAt = (group) => setViewing(ordered.indexOf(group))
 
   return (
-    <section className="stories" aria-labelledby="stories-title">
-      <h2 id="stories-title" className="stories-title">Stories</h2>
+    <section className="stories" aria-label="Stories">
       <ul className="stories-row">
         <li>
           <div className="story-me">
@@ -852,7 +851,6 @@ export default function Stories({ me }) {
           </li>
         ))}
       </ul>
-      {groups && others.length === 0 && <p className="stories-empty">Stories from people you follow show up here for 24 hours.</p>}
       {notice && <p className="stories-notice" role="status">{notice}</p>}
       {composing && <StoryComposer me={me} onClose={() => setComposing(false)} onShared={shared} />}
       {viewing !== null && ordered[viewing] && (

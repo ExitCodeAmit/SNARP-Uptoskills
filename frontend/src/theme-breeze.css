@@ -928,26 +928,11 @@
   gap: 28px;
 }
 
-.stories {
-  padding: 18px 20px 14px;
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: var(--b-card);
-}
-
-.stories-title {
-  margin-bottom: 14px;
-  color: var(--text);
-  font-size: 1.15rem;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-}
-
 .stories-row {
   display: flex;
   gap: 16px;
-  margin: 0 -20px;
-  padding: 2px 20px 6px;
+  margin: 0;
+  padding: 2px 0 6px;
   overflow-x: auto;
   list-style: none;
   scroll-snap-type: x proximity;
@@ -1038,12 +1023,6 @@
 .story-name.skeleton {
   width: 48px;
   height: 10px;
-}
-
-.stories-empty {
-  margin-top: 6px;
-  color: var(--text-3);
-  font-size: 0.8rem;
 }
 
 .stories .alert {
@@ -1783,15 +1762,6 @@
     padding: 8px 12px 40px;
   }
 
-  .stories {
-    padding: 14px 14px 10px;
-  }
-
-  .stories-title {
-    margin-bottom: 10px;
-    font-size: 1rem;
-  }
-
   .stories-row {
     gap: 12px;
     margin: 0 -14px;
@@ -2225,6 +2195,11 @@
 
 .shell .feed .composer {
   padding: 16px 18px;
+}
+
+.shell .feed .composer.composer-compact {
+  align-items: center;
+  padding: 10px 12px 10px 14px;
 }
 
 .shell .feed .composer textarea {

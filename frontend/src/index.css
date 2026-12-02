@@ -1812,6 +1812,15 @@ button {
   color: var(--text); font-weight: 600; pointer-events: none;
 }
 .composer-tools a.tool-btn { text-decoration: none; }
+.composer-row { display: flex; align-items: flex-end; gap: 6px; }
+.composer-row .btn { flex: none; margin-bottom: 4px; }
+.composer-row .icon-btn { flex: none; margin-bottom: 2px; }
+.composer-row .count { flex: none; margin-bottom: 10px; font-size: 0.8rem; }
+.composer-compact textarea { flex: 1; min-height: 40px; padding: 8px 0; }
+@media (max-width: 560px) {
+  .composer-compact > .avatar { display: none; }
+  .shell .feed .composer-compact textarea { font-size: 0.95rem; }
+}
 
 .feed-tabs {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;

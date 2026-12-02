@@ -190,7 +190,7 @@ function Composer({ me, onPosted, onError }) {
   const remaining = MAX - body.length
   return (
     <form
-      className={`composer panel ${dragging ? 'composer-dragging' : ''}`}
+      className={`composer composer-compact panel ${dragging ? 'composer-dragging' : ''}`}
       onSubmit={submit}
       onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
       onDragLeave={() => setDragging(false)}
@@ -198,21 +198,33 @@ function Composer({ me, onPosted, onError }) {
     >
       <Avatar name={me.name} src={me.avatar_url} />
       <div className="composer-main">
-        <label htmlFor="post-body" className="sr-only">Write a post</label>
-        <textarea
-          id="post-body"
-          ref={textRef}
-          rows={2}
-          maxLength={MAX}
-          placeholder={`What are you working on, ${firstName(me.name)}?`}
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          onKeyDown={(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && submit()}
-          onPaste={(event) => {
-            const file = [...event.clipboardData.files].find((item) => item.type.startsWith('image/'))
-            if (file) { event.preventDefault(); attachFile(file) }
-          }}
-        />
+        <div className="composer-row">
+          <label htmlFor="post-body" className="sr-only">Write a post</label>
+          <textarea
+            id="post-body"
+            ref={textRef}
+            rows={1}
+            maxLength={MAX}
+            placeholder={`What are you working on, ${firstName(me.name)}?`}
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            onKeyDown={(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && submit()}
+            onPaste={(event) => {
+              const file = [...event.clipboardData.files].find((item) => item.type.startsWith('image/'))
+              if (file) { event.preventDefault(); attachFile(file) }
+            }}
+          />
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={(event) => { attachFile(event.target.files[0]); event.target.value = '' }} />
+          <button type="button" className="icon-btn" onClick={() => fileRef.current.click()} title="Add a photo (you can also paste or drop one)" aria-label="Add a photo">
+            <ImageIcon size={20} />
+          </button>
+          {remaining <= 500 && (
+            <span className={`count ${remaining <= 200 ? 'count-warn' : ''}`} aria-live="polite">{remaining} left</span>
+          )}
+          <button type="submit" className="btn btn-primary btn-sm" disabled={posting || (!body.trim() && !image)}>
+            {posting ? 'Posting…' : 'Post'}
+          </button>
+        </div>
         {image && (
           <div className="composer-preview">
             <img src={image.url} alt="Selected upload preview" />
@@ -222,21 +234,6 @@ function Composer({ me, onPosted, onError }) {
           </div>
         )}
         {error && <p className="alert" role="alert">{error}</p>}
-        <div className="composer-foot">
-          <div className="composer-tools">
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={(event) => { attachFile(event.target.files[0]); event.target.value = '' }} />
-            <button type="button" className="tool-btn" onClick={() => fileRef.current.click()} title="Add a photo (you can also paste or drop one)">
-              <ImageIcon size={16} /> Photo
-            </button>
-          </div>
-          {remaining <= 500 && (
-            <span className={`count ${remaining <= 200 ? 'count-warn' : ''}`} aria-live="polite">{remaining} left</span>
-          )}
-          <span className="composer-hint">Ctrl + Enter to post</span>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={posting || (!body.trim() && !image)}>
-            {posting ? 'Posting…' : 'Post'}
-          </button>
-        </div>
       </div>
       {dragging && <div className="composer-drop" aria-hidden="true">Drop the image to attach it</div>}
     </form>
