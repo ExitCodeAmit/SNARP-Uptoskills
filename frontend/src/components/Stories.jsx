@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  At, CaretLeft, CaretRight, ChartBar, Check, Eye, Globe, ImageSquare, MagnifyingGlass, PaperPlaneRight, Plus, ShareFat, Sparkle, SpeakerHigh, SpeakerSlash, Star, TextAa, Trash, UserPlus, UsersThree, X,
+  At, CaretLeft, CaretRight, ChartBar, Check, Eye, Globe, ImageSquare, MagnifyingGlass, PaperPlaneRight, Plus, ShareFat, Sparkle, SpeakerHigh, SpeakerSlash, Star, TextAa, Trash, UsersThree, X,
 } from '@phosphor-icons/react'
 import { api } from '../api'
 import { Avatar } from './ui'
@@ -784,7 +784,7 @@ export default function Stories({ me, suggestions = [], onFollow }) {
   const mine = groups?.find((group) => group.mine)
   const others = groups?.filter((group) => !group.mine) ?? []
   const ordered = mine ? [mine, ...others] : others
-  const suggested = groups && others.length === 0 && me.following_count === 0 && onFollow ? suggestions.slice(0, 10) : []
+  const suggested = groups && others.length === 0 && onFollow ? suggestions.slice(0, 10) : []
 
   // Opening /?story=<user id> (from a mention notification) jumps straight to that person's story.
   useEffect(() => {
@@ -858,7 +858,7 @@ export default function Stories({ me, suggestions = [], onFollow }) {
                 <Avatar name={person.name} src={person.avatar_url} />
               </Link>
               <button type="button" className="story-add" onClick={() => onFollow(person)} aria-label={`Follow ${person.name}`} title="Follow">
-                <UserPlus size={12} weight="bold" />
+                <Plus size={12} weight="bold" />
               </button>
             </div>
             <span className="story-name">{firstName(person.name)}</span>
