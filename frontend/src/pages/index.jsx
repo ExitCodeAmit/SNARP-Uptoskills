@@ -5,7 +5,7 @@ import {
   Heart, ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Sun, Moon, Desktop, Trash, UserPlus, BookmarkSimple, DeviceMobile, SignOut,
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
   Buildings, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
-  ChartBar, ChatCenteredDots, ShareFat,
+  ChartBar, ChatCenteredDots, ShareFat, Crown, UsersThree,
 } from '@phosphor-icons/react'
 import { useTheme } from '../theme'
 import { Avatar, PageHeader } from '../components/ui'
@@ -13,7 +13,7 @@ import PostCard, { PostActions } from '../components/PostCard'
 import { StoryViewer } from '../components/Stories'
 import { BACKGROUNDS } from '../components/story-kit'
 import { ProfileHighlights } from '../components/StoryExtras'
-import { ROLE_LABEL, messagePreview, sharedReelId, shortText, timeAgo } from '../format'
+import { ROLE_LABEL, hueFor, messagePreview, sharedReelId, shortText, timeAgo } from '../format'
 import { apa, bibtex } from '../cite'
 import { FAQ } from '../content'
 import { api, apiBlob } from '../api'
@@ -97,28 +97,61 @@ function CommunityTabs() {
 
 function CommunityCard({ community, hidden, onMembership, onShare, onHide, onRestore }) {
   const owner = community.membership_role === 'owner'
+  const lines = (community.description ?? '').split('\n').filter(Boolean).slice(0, 5)
+  const members = community.members ?? []
+  const extra = Math.max(0, community.member_count - members.length)
+  const posts = community.post_count ?? 0
+  const RoleIcon = owner ? Crown : community.joined ? CheckCircle : UsersThree
   return (
-    <article className={`panel community-card ${hidden ? 'community-hidden' : ''}`}>
-      <span className="community-mark" aria-hidden="true">{community.name.trim()[0]?.toUpperCase()}</span>
-      <div className="community-card-body">
-        <h3><Link to={`/communities/${community.id}`} title={community.name}>{community.name}</Link></h3>
-        <p className="community-card-meta">
-          <span><Users size={13} /> {community.member_count}</span>
-          <span className="community-card-topic">{community.category}</span>
-          {owner && <span className="community-card-owner">Owner</span>}
-        </p>
-        {community.description && <p className="community-card-desc" title={community.description}>{community.description}</p>}
+    <article className={`docs-card community-card ${hidden ? 'community-hidden' : ''}`} style={{ '--doc-hue': hueFor(community.id) }}>
+      <div className="docs-card-media">
+        <Link to={`/communities/${community.id}`} className="docs-card-stage" tabIndex={-1} aria-hidden="true">
+          <span className="docs-sheet">
+            <span className="community-sheet-head">
+              <span className="community-mark">{community.name.trim()[0]?.toUpperCase()}</span>
+              <strong className="docs-sheet-title">{community.name}</strong>
+            </span>
+            {lines.length
+              ? lines.map((line, index) => <span key={index}>{line}</span>)
+              : <span className="docs-sheet-blank"><i /><i /><i /></span>}
+          </span>
+        </Link>
+        <div className="docs-card-overlay">
+          <span className="docs-card-pill"><RoleIcon size={13} weight="bold" /> {owner ? 'Owner' : community.joined ? 'Member' : 'Open to join'}</span>
+          <span className="docs-card-tools">
+            <button type="button" className="docs-glass" onClick={() => onShare(community)} aria-label={`Share ${community.name}`} title="Share">
+              <ShareNetwork size={16} weight="bold" />
+            </button>
+            {hidden
+              ? <button type="button" className="docs-glass" onClick={() => onRestore(community)} aria-label={`Show ${community.name} again`} title="Show again"><ArrowCounterClockwise size={16} weight="bold" /></button>
+              : !owner && <button type="button" className="docs-glass" onClick={() => onHide(community)} aria-label={`Remove ${community.name} from this device`} title="Remove from this device"><EyeSlash size={16} weight="bold" /></button>}
+          </span>
+        </div>
       </div>
-      <div className="community-card-side">
-        {hidden
-          ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRestore(community)}><ArrowCounterClockwise size={14} /> Show</button>
-          : !owner && <button type="button" className={`btn btn-sm ${community.joined ? 'btn-ghost' : 'btn-primary'}`} onClick={() => onMembership(community)}>{community.joined ? 'Leave' : 'Join'}</button>}
-        <span className="community-card-icons">
-          <button type="button" className="icon-btn community-icon" onClick={() => onShare(community)} aria-label={`Share ${community.name}`} title="Share"><ShareNetwork size={16} /></button>
-          {!hidden && !owner && (
-            <button type="button" className="icon-btn community-icon" onClick={() => onHide(community)} aria-label={`Remove ${community.name} from this device`} title="Remove from this device"><EyeSlash size={16} /></button>
-          )}
-        </span>
+
+      <div className="docs-card-body">
+        <div className="docs-card-head">
+          <div className="docs-card-heading">
+            <h2><Link to={`/communities/${community.id}`} className="docs-card-link" title={community.name}>{community.name}</Link></h2>
+            <p className="docs-card-sub">
+              <span>{posts ? `${posts} discussion${posts === 1 ? '' : 's'}` : 'No discussions yet'}</span>
+              {community.category && <span className="docs-card-status community-topic" title={community.category}>{community.category}</span>}
+            </p>
+          </div>
+          <p className="docs-card-count"><strong>{community.member_count}</strong> member{community.member_count === 1 ? '' : 's'}</p>
+        </div>
+        <div className="docs-card-foot">
+          <span className="docs-avatars">
+            {members.map((person) => <Avatar key={person.id} name={person.name} src={person.avatar_url} size="sm" />)}
+            {extra > 0 && <span className="docs-avatars-more">+{extra > 99 ? 99 : extra}</span>}
+          </span>
+          <span className="docs-people-label" title={`Created by ${community.creator_name}`}>By {community.creator_name}</span>
+          {owner || hidden
+            ? <Link to={`/communities/${community.id}`} className="btn btn-primary docs-card-open" tabIndex={-1}><ArrowRight size={14} weight="bold" /> Open</Link>
+            : <button type="button" className={`btn docs-card-open ${community.joined ? 'btn-ghost' : 'btn-primary'}`} onClick={() => onMembership(community)}>
+              {community.joined ? 'Leave' : <><Plus size={14} weight="bold" /> Join</>}
+            </button>}
+        </div>
       </div>
     </article>
   )
@@ -202,7 +235,7 @@ export function Communities() {
           <button type="button" className="link-btn" onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'Back to my list' : 'Show them'}</button>
         </p>
       )}
-      {loading ? <p className="muted-sm">Loading communities…</p> : visible.length ? <div className="card-grid community-grid">{visible.map((community) => <CommunityCard key={community.id} community={community} hidden={isHidden(community)} onMembership={membership} onShare={share} onHide={hide} onRestore={restore} />)}</div> : <div className="panel empty"><h3>{showHidden ? 'Nothing removed on this device' : query ? 'No communities match your search' : 'No communities yet'}</h3></div>}
+      {loading ? <p className="muted-sm">Loading communities…</p> : visible.length ? <div className="docs-grid community-grid">{visible.map((community) => <CommunityCard key={community.id} community={community} hidden={isHidden(community)} onMembership={membership} onShare={share} onHide={hide} onRestore={restore} />)}</div> : <div className="panel empty"><h3>{showHidden ? 'Nothing removed on this device' : query ? 'No communities match your search' : 'No communities yet'}</h3></div>}
       {!loading && (communityPage > 1 || result.hasMore) && <div className="paper-pagination"><button className="btn btn-ghost" onClick={() => setCommunityPage((value) => Math.max(1, value - 1))} disabled={communityPage <= 1}>Previous</button><span className="muted-sm">Page {communityPage}</span><button className="btn btn-ghost" onClick={() => setCommunityPage((value) => value + 1)} disabled={!result.hasMore}>Next</button></div>}
     </div>
   )

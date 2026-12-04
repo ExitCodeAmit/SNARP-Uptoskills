@@ -8,7 +8,7 @@ import { Avatar } from '../components/ui'
 import { Overlay } from '../components/Overlay'
 import CardMenu from '../components/CardMenu'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { timeAgo } from '../format'
+import { hueFor, timeAgo } from '../format'
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -22,9 +22,6 @@ const SORTS = {
   words: { label: 'Longest', compare: (a, b) => (b.word_count ?? 0) - (a.word_count ?? 0) },
 }
 const ACCESS = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' }
-const HUES = [212, 168, 262, 24, 330, 140]
-
-const hueFor = (id) => HUES[[...String(id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % HUES.length]
 const readMinutes = (words) => Math.max(1, Math.round(words / 220))
 const editedToday = (date) => Date.now() - new Date(date) < 86400000
 

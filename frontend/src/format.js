@@ -67,6 +67,10 @@ export const colorFor = (name) => {
 }
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+const HUES = [212, 168, 262, 24, 330, 140]
+
+export const hueFor = (id) => HUES[[...String(id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % HUES.length]
+
 export function timeAgo(iso) {
   const secs = (new Date(iso) - Date.now()) / 1000
   for (const [unit, size] of [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]) {

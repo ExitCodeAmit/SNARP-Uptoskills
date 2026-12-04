@@ -801,7 +801,10 @@ app.get('/api/communities', auth, async (req, res) => {
       (SELECT count(*)::int FROM community_members cm WHERE cm.community_id = c.id) AS member_count,
       EXISTS (SELECT 1 FROM community_members mine WHERE mine.community_id = c.id AND mine.user_id = $4) AS joined,
       (SELECT role FROM community_members mine WHERE mine.community_id = c.id AND mine.user_id = $4) AS membership_role,
-      (SELECT count(*)::int FROM community_posts cp WHERE cp.community_id = c.id) AS post_count
+      (SELECT count(*)::int FROM community_posts cp WHERE cp.community_id = c.id) AS post_count,
+      COALESCE((SELECT json_agg(json_build_object('id', p.id, 'name', p.name, 'avatar_url', p.avatar_url) ORDER BY p.joined_at)
+        FROM (SELECT u.id, u.name, CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS avatar_url, cm.joined_at
+          FROM community_members cm JOIN users u ON u.id = cm.user_id WHERE cm.community_id = c.id ORDER BY cm.joined_at LIMIT 4) p), '[]'::json) AS members
     FROM communities c JOIN users creator ON creator.id = c.created_by
     WHERE $1 = '' OR c.name ILIKE $2 OR c.description ILIKE $2 OR c.category ILIKE $2
     ORDER BY c.created_at DESC, c.id DESC LIMIT $3 OFFSET $5`,
