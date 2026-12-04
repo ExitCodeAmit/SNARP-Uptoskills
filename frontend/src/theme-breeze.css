@@ -1641,6 +1641,44 @@
   font-size: 0.8rem;
 }
 
+.switch-row + .switch-row {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.papers-tabs.settings-segment {
+  margin: 0;
+}
+
+.settings-segment button {
+  gap: 6px;
+}
+
+:root[data-text='small'] {
+  font-size: 13px;
+}
+
+:root[data-text='large'] {
+  font-size: 16px;
+}
+
+:root[data-motion='reduce'] *,
+:root[data-motion='reduce'] *::before,
+:root[data-motion='reduce'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+
 .switch {
   flex: none;
   position: relative;
@@ -2444,7 +2482,7 @@ button.docs-card-open {
   }
 
   .settings-nav {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .community-grid {

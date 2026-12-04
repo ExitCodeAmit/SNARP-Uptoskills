@@ -5,9 +5,9 @@ import {
   Heart, ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Sun, Moon, Desktop, Trash, UserPlus, BookmarkSimple, DeviceMobile, SignOut,
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
   Buildings, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
-  ChartBar, ChatCenteredDots, ShareFat, Crown, UsersThree,
+  ChartBar, ChatCenteredDots, ShareFat, Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, TextAa, UserCheck,
 } from '@phosphor-icons/react'
-import { useTheme } from '../theme'
+import { TEXT_SIZES, useDisplay, useTheme } from '../theme'
 import { Avatar, PageHeader } from '../components/ui'
 import PostCard, { PostActions } from '../components/PostCard'
 import { StoryViewer } from '../components/Stories'
@@ -1708,7 +1708,9 @@ const THEME_OPTIONS = [
 
 const SETTINGS_TABS = [
   { key: 'profile', label: 'Profile', hint: 'Photo, name and research details', icon: UserCircle },
-  { key: 'appearance', label: 'Appearance', hint: 'Theme and dark mode', icon: Palette },
+  { key: 'appearance', label: 'Appearance', hint: 'Theme, text size and motion', icon: Palette },
+  { key: 'notifications', label: 'Notifications', hint: 'Choose which alerts you get', icon: Bell },
+  { key: 'privacy', label: 'Privacy', hint: 'Messages, leaderboard and your data', icon: ShieldCheck },
   { key: 'account', label: 'Account', hint: 'Account type, close friends and deletion', icon: IdentificationCard },
   { key: 'security', label: 'Security', hint: 'Password and devices', icon: LockKey },
   { key: 'help', label: 'Help', hint: 'Questions and contact', icon: Question, mobileOnly: true },
@@ -1799,6 +1801,180 @@ function CloseFriendsSection({ user }) {
         </div>
       </div>
       {open && <CloseFriendsModal isOpen currentUser={user} onUpdated={load} onClose={() => { setOpen(false); load() }} />}
+    </section>
+  )
+}
+
+const NOTIFICATION_GROUPS = [
+  { key: 'likes', label: 'Likes and reactions', text: 'Someone likes your post, paper or reel, or reacts to your story.' },
+  { key: 'comments', label: 'Comments and replies', text: 'Comments on your posts, papers and reels, and replies to your stories.' },
+  { key: 'follows', label: 'New followers', text: 'Someone starts following you.' },
+  { key: 'mentions', label: 'Mentions and tags', text: 'You are tagged in a reel, mentioned in a story or your story is reshared.' },
+  { key: 'stories', label: 'Story activity', text: 'Poll votes, quiz answers and responses to your story questions.' },
+  { key: 'messages', label: 'Message alerts', text: 'A bell alert for new messages. Unread chats still show in Messages.' },
+]
+
+const MESSAGE_AUDIENCES = [
+  { value: 'everyone', title: 'Everyone', icon: UsersThree, text: 'Any SNARP member can start a chat with you.' },
+  { value: 'following', title: 'People you follow', icon: UserCheck, text: 'Only people you follow can start a chat or send you messages.' },
+]
+
+const TEXT_SIZE_LABELS = { small: 'Small', default: 'Default', large: 'Large' }
+
+function usePreferences() {
+  const [prefs, setPrefs] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    api('/settings/preferences').then((data) => { if (active) setPrefs(data) }).catch((err) => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [])
+  const save = async (change) => {
+    const before = prefs
+    setPrefs((current) => ({ ...current, ...change }))
+    setError('')
+    try {
+      setPrefs(await api('/settings/preferences', { method: 'PUT', body: change }))
+      return true
+    } catch (err) {
+      setPrefs(before)
+      setError(err.message)
+      return false
+    }
+  }
+  return { prefs, error, save }
+}
+
+function NotificationsSection() {
+  const { prefs, error, save } = usePreferences()
+  const muted = prefs?.muted_notification_groups ?? []
+  const allOn = muted.length === 0
+  const toggle = (key, on) => save({ muted_notification_groups: on ? muted.filter((item) => item !== key) : [...muted, key] })
+  return (
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>What you hear about</h2>
+        <p>Turn off the alerts you don't need. Paper reviews, co-author requests and document invites always reach you because they need your action.</p>
+      </div>
+      <div className="settings-fields">
+        {error && <p className="alert" role="alert">{error}</p>}
+        {!prefs ? <p className="muted">Loading…</p> : <>
+          {NOTIFICATION_GROUPS.map(({ key, label, text }) => (
+            <label key={key} className="switch-row">
+              <span><strong>{label}</strong><small>{text}</small></span>
+              <input type="checkbox" role="switch" className="switch" checked={!muted.includes(key)} onChange={(e) => toggle(key, e.target.checked)} />
+            </label>
+          ))}
+          <div className="form-actions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => save({ muted_notification_groups: allOn ? NOTIFICATION_GROUPS.map((item) => item.key) : [] })}>
+              {allOn ? <><BellSlash size={15} /> Mute all of these</> : <><Bell size={15} /> Turn all on</>}
+            </button>
+          </div>
+        </>}
+      </div>
+    </section>
+  )
+}
+
+function PrivacySection() {
+  const { prefs, error, save } = usePreferences()
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const download = async () => {
+    setExporting(true)
+    setExportError('')
+    try {
+      const url = URL.createObjectURL(await apiBlob('/settings/export'))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `snarp-data-${new Date().toISOString().slice(0, 10)}.json`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) {
+      setExportError(err.message)
+    } finally {
+      setExporting(false)
+    }
+  }
+  return (
+    <>
+      <section className="panel settings-section">
+        <div className="settings-section-head">
+          <h2>Messages</h2>
+          <p>Choose who can start a chat with you. Chats you already have stay in your inbox.</p>
+        </div>
+        <div className="settings-fields">
+          {error && <p className="alert" role="alert">{error}</p>}
+          {!prefs ? <p className="muted">Loading…</p> : (
+            <fieldset className="account-types">
+              <legend className="sr-only">Who can message you</legend>
+              {MESSAGE_AUDIENCES.map(({ value, title, icon: Icon, text }) => (
+                <label key={value} className={prefs.allow_messages_from === value ? 'active' : ''}>
+                  <input type="radio" name="message-audience" value={value} checked={prefs.allow_messages_from === value} onChange={() => save({ allow_messages_from: value })} />
+                  <span className="account-type-icon"><Icon size={20} /></span>
+                  <span className="account-type-text"><strong>{title}</strong><span>{text}</span></span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+        </div>
+      </section>
+      <section className="panel settings-section">
+        <div className="settings-section-head">
+          <h2>Leaderboard</h2>
+          <p>Your points still count. Turning this off only hides your name from the weekly and monthly rankings.</p>
+        </div>
+        <div className="settings-fields">
+          {prefs && (
+            <label className="switch-row">
+              <span><strong>Show me on the leaderboard</strong><small>{prefs.hide_from_leaderboard ? 'Hidden from other people right now' : 'Visible to everyone on SNARP'}</small></span>
+              <input type="checkbox" role="switch" className="switch" checked={!prefs.hide_from_leaderboard} onChange={(e) => save({ hide_from_leaderboard: !e.target.checked })} />
+            </label>
+          )}
+        </div>
+      </section>
+      <section className="panel settings-section">
+        <div className="settings-section-head">
+          <h2>Your data</h2>
+          <p>Download a copy of your profile, posts, comments, papers, follows, communities and saved items as a JSON file.</p>
+        </div>
+        <div className="settings-fields">
+          {exportError && <p className="alert" role="alert">{exportError}</p>}
+          <div className="form-actions">
+            <button type="button" className="btn btn-secondary" onClick={download} disabled={exporting}>
+              <DownloadSimple size={16} /> {exporting ? 'Preparing…' : 'Download my data'}
+            </button>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}
+
+function DisplaySection() {
+  const { text, motion, setDisplay } = useDisplay()
+  return (
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Display</h2>
+        <p>Make text easier to read and calm the animations on this device.</p>
+      </div>
+      <div className="settings-fields">
+        <div className="field">
+          <span className="settings-label" id="text-size-label">Text size</span>
+          <div className="papers-tabs settings-segment" role="radiogroup" aria-labelledby="text-size-label">
+            {TEXT_SIZES.map((size) => (
+              <button key={size} type="button" role="radio" aria-checked={text === size} className={text === size ? 'active' : ''} onClick={() => setDisplay({ text: size })}>
+                <TextAa size={size === 'small' ? 13 : size === 'large' ? 19 : 16} /> {TEXT_SIZE_LABELS[size]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="switch-row">
+          <span><strong>Reduce motion</strong><small>Turns off sliding, fading and zooming effects.</small></span>
+          <input type="checkbox" role="switch" className="switch" checked={motion === 'reduce'} onChange={(e) => setDisplay({ motion: e.target.checked ? 'reduce' : 'full' })} />
+        </label>
+      </div>
     </section>
   )
 }
@@ -1987,7 +2163,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
 
   return (
     <div className="page page-wide settings-layout">
-      <PageHeader title="Settings" sub="Manage your profile, how SNARP looks, your account and sign-in security." />
+      <PageHeader title="Settings" sub="Manage your profile, how SNARP looks, your alerts, privacy, account and sign-in security." />
       <div className="settings-shell">
         <nav className="settings-nav" aria-label="Settings sections">
           {SETTINGS_TABS.map(({ key, label, hint, icon: Icon, mobileOnly }) => (
@@ -2111,8 +2287,10 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
               </label>
             </div>
           </section>
-
+          <DisplaySection />
           </>}
+          {tab === 'notifications' && <NotificationsSection />}
+          {tab === 'privacy' && <PrivacySection />}
           {tab === 'account' && <>
             <AccountTypeSection user={user} onUserUpdate={onUserUpdate} />
             <CloseFriendsSection user={user} />

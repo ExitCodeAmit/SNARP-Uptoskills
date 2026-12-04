@@ -33,6 +33,7 @@ import { deleteFile, fileDetails, imagekitConfig, isFileId, listReelFiles, parse
 import { assistantConfig, loadGuide, selectGuide, splitGuide, streamAnswer, systemPrompt, validateChat } from './assistant.js'
 import { attachCollaborationWebSocket, backfillDocumentSummaries, createCollaborationServer, flushCollaboration } from './collaboration.js'
 import { createDocumentsRouter } from './documents.js'
+import { createSettingsRouter, messageBlockedReason, mutedKindsFor } from './settings.js'
 import { extractPdfText as extractProfilePdfText } from './pdfExtractor.js'
 import { generateWithGemini } from './gemini.js'
 import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChatTitle, parseChatQuestion } from './chatSession.js'
@@ -1053,7 +1054,7 @@ const leaderboard = (unit) => async (_req, res) => {
        LEFT JOIN like_scores ls ON ls.user_id = u.id
        LEFT JOIN comment_scores cs ON cs.user_id = u.id
        LEFT JOIN paper_scores rs ON rs.user_id = u.id
-       WHERE u.blocked_at IS NULL
+       WHERE u.blocked_at IS NULL AND NOT u.hide_from_leaderboard
      )
      SELECT row_number() OVER (ORDER BY score DESC, research_papers DESC, likes_received DESC, posts DESC, name ASC)::int AS rank,
        id, name, avatar_url, posts, likes_received, comments, research_papers, score
@@ -2053,6 +2054,12 @@ app.post('/api/messages/conversations', auth, writeLimiter, async (req, res) => 
     }
     const userOne = Math.min(Number(req.userId), Number(otherUserId))
     const userTwo = Math.max(Number(req.userId), Number(otherUserId))
+    const existing = await client.query('SELECT 1 FROM conversations WHERE user_one = $1 AND user_two = $2', [userOne, userTwo])
+    const blocked = existing.rows[0] ? null : await messageBlockedReason(client, req.userId, otherUserId)
+    if (blocked) {
+      await client.query('ROLLBACK')
+      return res.status(403).json({ error: blocked })
+    }
     const conversation = await client.query(`INSERT INTO conversations (user_one, user_two) VALUES ($1, $2)
       ON CONFLICT (user_one, user_two) DO UPDATE SET user_one = EXCLUDED.user_one RETURNING id`, [userOne, userTwo])
     await client.query(`INSERT INTO conversation_members (conversation_id, user_id)
@@ -2093,6 +2100,11 @@ app.post('/api/messages/conversations/:id/messages', auth, writeLimiter, async (
   try { body = validateMessageBody(req.body?.body) } catch (err) {
     return res.status(400).json({ error: err.message, field: err.field })
   }
+  const recipient = await pool.query(`SELECT other.user_id FROM conversation_members other
+    WHERE other.conversation_id = $1 AND other.user_id <> $2
+      AND EXISTS (SELECT 1 FROM conversation_members me WHERE me.conversation_id = $1 AND me.user_id = $2)`, [req.params.id, req.userId])
+  const blocked = recipient.rows[0] && await messageBlockedReason(pool, req.userId, recipient.rows[0].user_id)
+  if (blocked) return res.status(403).json({ error: blocked })
   const { rows } = await pool.query(`WITH inserted AS (
       INSERT INTO messages (conversation_id, sender_id, body)
       SELECT cm.conversation_id, cm.user_id, $3 FROM conversation_members cm
@@ -2113,23 +2125,25 @@ app.post('/api/messages/conversations/:id/messages', auth, writeLimiter, async (
 })
 
 app.get('/api/notifications/unread-count', auth, async (req, res) => {
+  const muted = await mutedKindsFor(pool, req.userId)
   const { rows } = await pool.query(`SELECT
-    (SELECT count(*)::int FROM notifications WHERE user_id = $1 AND read_at IS NULL) AS notifications,
+    (SELECT count(*)::int FROM notifications WHERE user_id = $1 AND read_at IS NULL AND NOT (kind = ANY($2::text[]))) AS notifications,
     (SELECT count(*)::int FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $1
-      WHERE m.sender_id <> $1 AND m.created_at > cm.last_read_at) AS messages`, [req.userId])
+      WHERE m.sender_id <> $1 AND m.created_at > cm.last_read_at) AS messages`, [req.userId, muted])
   res.json(rows[0])
 })
 
 app.get('/api/notifications', auth, async (req, res) => {
   const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1))
   const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 30))
+  const muted = await mutedKindsFor(pool, req.userId)
   const [{ rows }, countResult] = await Promise.all([
     pool.query(`SELECT n.id, n.kind, n.entity_type, n.entity_id, n.text, n.created_at, n.read_at,
         actor.id AS actor_id, actor.name AS actor_name
       FROM notifications n LEFT JOIN users actor ON actor.id = n.actor_id
-      WHERE n.user_id = $1 ORDER BY n.created_at DESC, n.id DESC LIMIT $2 OFFSET $3`,
-    [req.userId, limit, (page - 1) * limit]),
-    pool.query('SELECT count(*)::int AS total FROM notifications WHERE user_id = $1', [req.userId]),
+      WHERE n.user_id = $1 AND NOT (n.kind = ANY($4::text[])) ORDER BY n.created_at DESC, n.id DESC LIMIT $2 OFFSET $3`,
+    [req.userId, limit, (page - 1) * limit, muted]),
+    pool.query('SELECT count(*)::int AS total FROM notifications WHERE user_id = $1 AND NOT (kind = ANY($2::text[]))', [req.userId, muted]),
   ])
   res.json({ items: rows, page, limit, total: countResult.rows[0].total, hasMore: page * limit < countResult.rows[0].total })
 })
@@ -3159,6 +3173,7 @@ setInterval(cleanReelFiles, 60 * 60 * 1000).unref()
 // SNARP Docs: collaborative research documents (REST here, live editing over the /collaboration WebSocket).
 const collaboration = createCollaborationServer({ pool, jwtSecret: JWT_SECRET })
 app.use('/api/docs', createDocumentsRouter({ pool, auth, writeLimiter, jwtSecret: JWT_SECRET, collaboration }))
+app.use('/api/settings', createSettingsRouter({ pool, auth, writeLimiter }))
 
 // SNARP Guide: the help assistant. Answers stream back as plain text.
 const ASSISTANT = assistantConfig()
