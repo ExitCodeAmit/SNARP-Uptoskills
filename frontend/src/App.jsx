@@ -181,7 +181,7 @@ function SiteApp() {
               <Route path="/moderation" element={<Navigate to="/moderator" replace />} />
               <Route path="/moderator" element={['admin', 'moderator'].includes(user.role) ? <ModeratorDashboard /> : <AccessDenied title="Moderator dashboard" text="This area is only for moderators and the Super Admin." />} />
               <Route path="/citation-network" element={<CitationNetwork />} />
-              <Route path="/leaderboard" element={<Leaderboard />} />
+              <Route path="/leaderboard" element={<Leaderboard user={user} />} />
               <Route path="/collections" element={<Collections />} />
               <Route path="/researchers" element={<ResearcherMatching />} />
               <Route path="/chat" element={<Navigate to="/messages?chat=ai" replace />} />

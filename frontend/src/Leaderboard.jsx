@@ -1,23 +1,77 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Trophy, Medal, Crown } from '@phosphor-icons/react'
+import { Article, ChatCircle, Crown, FileText, Medal, ThumbsUp, Trophy } from '@phosphor-icons/react'
 import { PageHeader, Avatar } from './components/ui'
 import { api } from './api'
 import './Leaderboard.css'
 
 const PERIODS = {
-  weekly: { title: 'Weekly Leaderboard', endpoint: '/leaderboard', resets: 'Resets every Monday' },
-  monthly: { title: 'Monthly Leaderboard', endpoint: '/leaderboard/monthly', resets: 'Resets on the 1st of every month' },
+  weekly: { label: 'This week', endpoint: '/leaderboard', resets: 'Resets every Monday' },
+  monthly: { label: 'This month', endpoint: '/leaderboard/monthly', resets: 'Resets on the 1st of every month' },
 }
 
-function RankIcon({ rank }) {
-  if (rank === 1) return <Crown size={19} weight="fill" />
-  if (rank === 2) return <Medal size={19} weight="fill" />
-  if (rank === 3) return <Medal size={19} weight="regular" />
-  return <span>{rank}</span>
+const RULES = [
+  { icon: Article, label: 'Publish a post', points: 3 },
+  { icon: ThumbsUp, label: 'Get a like on your post', points: 1 },
+  { icon: ChatCircle, label: "Comment on someone's post", points: 1 },
+  { icon: FileText, label: 'Get a paper published', points: 5 },
+]
+
+const PODIUM_ORDER = [2, 1, 3]
+
+function RankBadge({ rank }) {
+  if (rank === 1) return <span className="lb-badge lb-badge-1" aria-label="First place"><Crown size={16} weight="fill" /></span>
+  if (rank <= 3) return <span className={`lb-badge lb-badge-${rank}`} aria-label={rank === 2 ? 'Second place' : 'Third place'}><Medal size={16} weight="fill" /></span>
+  return <span className="lb-badge">{rank}</span>
 }
 
-export default function Leaderboard() {
+function Stats({ user }) {
+  return (
+    <span className="lb-stats">
+      <span title="Posts"><Article size={13} /> {user.posts || 0}</span>
+      <span title="Likes received"><ThumbsUp size={13} /> {user.likes_received || 0}</span>
+      <span title="Comments"><ChatCircle size={13} /> {user.comments || 0}</span>
+      <span title="Papers published"><FileText size={13} /> {user.research_papers || 0}</span>
+    </span>
+  )
+}
+
+function Podium({ top, meId }) {
+  const places = PODIUM_ORDER.map((rank) => top.find((user) => user.rank === rank)).filter(Boolean)
+  return (
+    <div className={`lb-podium lb-podium-${places.length}`}>
+      {places.map((user) => (
+        <Link key={user.id} to={`/users/${user.id}`} className={`lb-place lb-place-${user.rank} ${String(user.id) === String(meId) ? 'is-me' : ''}`}>
+          <span className="lb-place-avatar">
+            <Avatar name={user.name} src={user.avatar_url} size={user.rank === 1 ? 'xl' : 'lg'} />
+            <RankBadge rank={user.rank} />
+          </span>
+          <strong className="lb-place-name" title={user.name}>{user.name}</strong>
+          {String(user.id) === String(meId) && <span className="lb-you">You</span>}
+          <span className="lb-place-score">{user.score}<small> pts</small></span>
+          <Stats user={user} />
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+function Row({ user, meId }) {
+  const me = String(user.id) === String(meId)
+  return (
+    <Link to={`/users/${user.id}`} className={`lb-row ${me ? 'is-me' : ''}`}>
+      <RankBadge rank={user.rank} />
+      <Avatar name={user.name} src={user.avatar_url} size="md" />
+      <span className="lb-user">
+        <strong title={user.name}>{user.name}{me && <span className="lb-you">You</span>}</strong>
+        <Stats user={user} />
+      </span>
+      <span className="lb-score">{user.score}<small> pts</small></span>
+    </Link>
+  )
+}
+
+export default function Leaderboard({ user: viewer = null }) {
   const [period, setPeriod] = useState('weekly')
   const [result, setResult] = useState({ period: null, rows: [], error: '' })
 
@@ -30,68 +84,84 @@ export default function Leaderboard() {
   }, [period])
 
   const loading = result.period !== period
-  const leaderboard = loading ? [] : result.rows
+  const rows = (loading ? [] : result.rows).map((user, index) => ({ ...user, rank: user.rank || index + 1 }))
+  const top = rows.filter((user) => user.rank <= 3)
+  const rest = rows.filter((user) => user.rank > 3)
+  const mine = viewer ? rows.find((user) => String(user.id) === String(viewer.id)) : null
 
   return (
-    <div className="page simple-leaderboard">
-      <PageHeader title={PERIODS[period].title} sub="Recognizing researchers who contribute and help others." />
+    <div className="page lb-page">
+      <PageHeader title="Leaderboard" sub="Researchers who shared, discussed and published the most." />
 
-      <div className="lb-tabs" role="tablist">
-        {Object.keys(PERIODS).map((key) => (
-          <button key={key} type="button" role="tab" aria-selected={period === key} className={`lb-period-tab ${period === key ? 'active' : ''}`} onClick={() => setPeriod(key)}>
-            {key === 'weekly' ? 'Weekly' : 'Monthly'}
+      <nav className="papers-tabs lb-tabs" aria-label="Leaderboard period">
+        {Object.entries(PERIODS).map(([key, item]) => (
+          <button key={key} type="button" className={period === key ? 'active' : ''} aria-pressed={period === key} onClick={() => setPeriod(key)}>
+            {item.label}
           </button>
         ))}
-      </div>
+      </nav>
 
-      <div className="lb-points panel">
-        <div className="lb-points-title">
-          <Trophy size={18} weight="fill" />
-          <strong>How to earn points</strong>
-          <span>{PERIODS[period].resets}</span>
-        </div>
-        <div className="lb-points-items">
-          <span>Post <b>+3</b></span>
-          <span>Like received <b>+1</b></span>
-          <span>Comment on someone else&apos;s post <b>+1</b></span>
-          <span>Published paper <b>+5</b></span>
-        </div>
-      </div>
+      <div className="lb-layout">
+        <main className="lb-main">
+          {!loading && result.error && <p className="alert" role="alert">{result.error}</p>}
 
-      {!loading && result.error && <p className="alert" role="alert">{result.error}</p>}
-
-      {loading ? (
-        <p className="muted-sm" role="status">Loading leaderboard…</p>
-      ) : leaderboard.length === 0 ? (
-        <div className="panel lb-empty">
-          <Trophy size={30} />
-          <h3>No contributors yet</h3>
-          <p>Start contributing to appear on the leaderboard!</p>
-        </div>
-      ) : (
-        <div className="panel lb-table">
-          <div className="lb-heading">
-            <strong>Contributors</strong>
-            <span>{leaderboard.length} {leaderboard.length === 1 ? 'researcher' : 'researchers'}</span>
-          </div>
-          {leaderboard.map((user, index) => {
-            const rank = user.rank || index + 1
-            return (
-              <Link to={`/users/${user.id}`} className={`lb-row ${rank <= 3 ? `lb-top-${rank}` : ''}`} key={user.id}>
-                <div className={`lb-rank lb-rank-${rank}`}><RankIcon rank={rank} /></div>
-                <Avatar name={user.name} src={user.avatar_url} />
-                <div className="lb-user">
-                  <strong>{user.name}</strong>
-                  <span>
-                    {user.posts || 0} Posts · {user.likes_received || 0} Likes · {user.comments || 0} Comments · {user.research_papers || 0} Papers
-                  </span>
+          {loading ? (
+            <div className="panel lb-list" aria-busy="true" aria-label="Loading leaderboard">
+              {[1, 2, 3, 4, 5].map((key) => (
+                <div className="lb-row lb-row-skeleton" key={key}>
+                  <span className="skeleton lb-skel-badge" />
+                  <span className="skeleton avatar avatar-md" />
+                  <span className="lb-user"><span className="skeleton skeleton-line" /><span className="skeleton skeleton-line short" /></span>
                 </div>
-                <div className="lb-score">{user.score || 0}<small>pts</small></div>
-              </Link>
+              ))}
+            </div>
+          ) : rows.length === 0 ? (
+            !result.error && (
+              <div className="panel lb-empty">
+                <span className="lb-empty-icon"><Trophy size={28} weight="duotone" /></span>
+                <h2>No one has scored yet</h2>
+                <p>Share a post or comment on someone else&apos;s to be the first on the board {period === 'weekly' ? 'this week' : 'this month'}.</p>
+                <Link className="btn btn-primary" to="/">Go to the feed</Link>
+              </div>
             )
-          })}
-        </div>
-      )}
+          ) : (
+            <>
+              <Podium top={top} meId={viewer?.id} />
+              {rest.length > 0 && (
+                <div className="panel lb-list">
+                  {rest.map((user) => <Row key={user.id} user={user} meId={viewer?.id} />)}
+                </div>
+              )}
+            </>
+          )}
+        </main>
+
+        <aside className="lb-side">
+          {viewer && !loading && !result.error && (
+            <section className="panel lb-card lb-mine">
+              <h2>Your standing</h2>
+              {mine ? (
+                <p className="lb-mine-line"><span className="lb-mine-rank">#{mine.rank}</span><span>with <b>{mine.score}</b> points {period === 'weekly' ? 'this week' : 'this month'}</span></p>
+              ) : (
+                <p className="lb-mine-empty">You have no points yet {period === 'weekly' ? 'this week' : 'this month'}. Post or comment to get on the board.</p>
+              )}
+            </section>
+          )}
+          <section className="panel lb-card">
+            <h2>How points work</h2>
+            <ul className="lb-rules">
+              {RULES.map(({ icon: Icon, label, points }) => (
+                <li key={label}>
+                  <span className="lb-rule-icon"><Icon size={16} /></span>
+                  <span>{label}</span>
+                  <b>+{points}</b>
+                </li>
+              ))}
+            </ul>
+            <p className="lb-resets">{PERIODS[period].resets}. Likes and comments on your own posts do not count.</p>
+          </section>
+        </aside>
+      </div>
     </div>
   )
 }
