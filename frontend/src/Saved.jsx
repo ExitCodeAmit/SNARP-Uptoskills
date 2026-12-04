@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowRight, ArrowSquareOut, BookmarkSimple, Check, DotsThree, FilePdf, Folder, FolderOpen,
+  ArrowRight, ArrowSquareOut, BookmarkSimple, Check, DotsThree, FilePdf, Folder,
   FolderSimpleDashed, MagnifyingGlass, PencilSimple, Plus, Trash, X,
 } from '@phosphor-icons/react'
 import { api, apiBlob } from './api'
@@ -271,15 +271,63 @@ export function Saved() {
     catch (err) { setError(err.message) }
   }
 
+  const ownFolders = folders.filter((folder) => !folder.is_default)
+  const counts = { all: items.length, post: items.filter((item) => item.item_type === 'post').length, paper: items.filter((item) => item.item_type === 'paper').length }
+  const filtering = query || type !== 'all'
+
   return <div className="page saved-page">
-    <PageHeader title="Saved" sub="Your personal library for ideas worth returning to."><button className="btn btn-primary" onClick={() => setDialog({ type: 'create' })}><Plus size={18} /> New folder</button></PageHeader>
+    <PageHeader title="Collections" sub="Posts and papers you saved to come back to.">
+      <button className="btn btn-primary" onClick={() => setDialog({ type: 'create' })}><Plus size={18} /> New folder</button>
+    </PageHeader>
     {error && <p className="alert" role="alert">{error}</p>}
-    <div className="saved-layout">
-      <aside className="saved-folders panel"><div className="saved-folders-head"><span>Library</span><BookmarkSimple size={18} weight="fill" /></div><button className={`saved-folder ${!selectedId ? 'active' : ''}`} onClick={() => setParams({})}><FolderOpen size={18} /><span>All saved</span><b>{folders.reduce((sum, folder) => sum + folder.item_count, 0)}</b></button>{folders.filter((folder) => !folder.is_default).map((folder) => <button key={folder.id} className={`saved-folder ${String(folder.id) === selectedId ? 'active' : ''}`} onClick={() => setParams({ folder: folder.id })}><Folder size={18} /><span>{folder.name}</span><b>{folder.item_count}</b></button>)}{selectedFolder && !selectedFolder.is_default && <div className="folder-actions"><button onClick={() => setDialog({ type: 'edit', folder: selectedFolder })}><PencilSimple size={15} /> Rename</button><button onClick={() => setConfirmDelete(true)}><Trash size={15} /> Delete</button></div>}</aside>
-      <main className="saved-main"><div className="saved-toolbar"><label className="saved-search"><MagnifyingGlass size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your saved library" /></label><div className="saved-filters"><button className={type === 'all' ? 'active' : ''} onClick={() => setType('all')}>All</button><button className={type === 'post' ? 'active' : ''} onClick={() => setType('post')}>Posts</button><button className={type === 'paper' ? 'active' : ''} onClick={() => setType('paper')}>Papers</button><select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort saved items"><option value="saved">Recently saved</option><option value="newest">Newest content</option><option value="oldest">Oldest content</option></select></div></div>
-        {loading ? <div className="saved-grid">{[1, 2, 3].map((id) => <div className="panel saved-skeleton" key={id} />)}</div> : visible.length ? <div className="saved-grid">{visible.map((item) => <SavedCard key={item.id} item={item} onRemove={remove} onMove={move} onOpenPdf={openPdf} />)}</div> : <div className="panel saved-empty"><div className="saved-empty-icon"><BookmarkSimple size={30} weight="duotone" /></div><h2>{query || type !== 'all' ? 'Nothing matches yet' : selectedFolder ? `Your ${selectedFolder.name} folder is ready` : 'Build your personal library'}</h2><p>{query || type !== 'all' ? 'Try another search or filter.' : 'Save a post or paper whenever it sparks an idea. It will be waiting here when you are ready.'}</p>{!selectedFolder && <Link className="btn btn-primary" to="/">Browse the feed <ArrowRight size={17} /></Link>}</div>}
-      </main>
+
+    <div className="saved-toolbar">
+      <nav className="papers-tabs saved-types" aria-label="Saved type">
+        {[['all', 'All'], ['post', 'Posts'], ['paper', 'Papers']].map(([key, label]) => (
+          <button key={key} type="button" className={type === key ? 'active' : ''} aria-pressed={type === key} onClick={() => setType(key)}>
+            {label}<b>{counts[key]}</b>
+          </button>
+        ))}
+      </nav>
+      <label className="saved-search"><MagnifyingGlass size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search saved" /></label>
+      <select className="saved-sort" value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort saved items">
+        <option value="saved">Recently saved</option>
+        <option value="newest">Newest content</option>
+        <option value="oldest">Oldest content</option>
+      </select>
     </div>
+
+    {ownFolders.length > 0 && (
+      <div className="saved-folder-bar" role="group" aria-label="Folders">
+        {ownFolders.map((folder) => {
+          const active = String(folder.id) === selectedId
+          return (
+            <button key={folder.id} type="button" className={`saved-chip ${active ? 'active' : ''}`} aria-pressed={active} onClick={() => setParams(active ? {} : { folder: folder.id })}>
+              <Folder size={15} weight={active ? 'fill' : 'regular'} /><span>{folder.name}</span><b>{folder.item_count}</b>
+            </button>
+          )
+        })}
+        {selectedFolder && !selectedFolder.is_default && (
+          <span className="saved-folder-actions">
+            <button type="button" className="icon-btn" onClick={() => setDialog({ type: 'edit', folder: selectedFolder })} aria-label={`Rename ${selectedFolder.name}`} title="Rename folder"><PencilSimple size={16} /></button>
+            <button type="button" className="icon-btn" onClick={() => setConfirmDelete(true)} aria-label={`Delete ${selectedFolder.name}`} title="Delete folder"><Trash size={16} /></button>
+          </span>
+        )}
+      </div>
+    )}
+
+    {loading
+      ? <div className="saved-grid">{[1, 2, 3].map((id) => <div className="panel saved-skeleton" key={id} />)}</div>
+      : visible.length
+        ? <div className="saved-grid">{visible.map((item) => <SavedCard key={item.id} item={item} onRemove={remove} onMove={move} onOpenPdf={openPdf} />)}</div>
+        : (
+          <div className="panel saved-empty">
+            <div className="saved-empty-icon"><BookmarkSimple size={30} weight="duotone" /></div>
+            <h2>{filtering ? 'Nothing matches yet' : selectedFolder ? `${selectedFolder.name} is empty` : 'Nothing saved yet'}</h2>
+            <p>{filtering ? 'Try another search or filter.' : selectedFolder ? 'Use Move on a saved card, or the menu next to Save, to add things here.' : 'Press Save on any post or paper and it will wait for you here.'}</p>
+            {!selectedFolder && !filtering && <Link className="btn btn-primary" to="/">Browse the feed <ArrowRight size={17} /></Link>}
+          </div>
+        )}
     {dialog && <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} onSaved={load} />}
     {moving && <MoveDialog item={moving} folders={folders} onClose={() => setMoving(null)} onMoved={load} />}
     {confirmDelete && selectedFolder && (

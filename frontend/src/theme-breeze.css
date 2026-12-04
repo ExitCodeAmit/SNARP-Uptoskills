@@ -1935,6 +1935,31 @@
   color: #ffffff !important;
 }
 
+.papers-tabs button {
+  flex: none;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.papers-tabs button:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.papers-tabs button.active {
+  background: #4b83f0;
+  color: #ffffff;
+}
+
 .papers-page .page-head {
   margin-bottom: 14px;
 }
