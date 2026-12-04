@@ -52,8 +52,13 @@ export function createDocumentsRouter({ pool, auth, writeLimiter, jwtSecret, col
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : ''
     const { rows } = await pool.query(
       `SELECT d.id, d.title, d.description, d.owner_id, d.created_at, d.updated_at, owner.name AS owner_name,
+         ${AVATAR('owner')} AS owner_avatar_url, d.preview_text, d.word_count,
          CASE WHEN d.owner_id = $1 THEN 'owner' ELSE m.permission END AS permission,
-         (SELECT count(*)::int FROM research_document_members x WHERE x.document_id = d.id) AS member_count
+         (SELECT count(*)::int FROM research_document_members x WHERE x.document_id = d.id) AS member_count,
+         EXISTS (SELECT 1 FROM research_document_stars s WHERE s.document_id = d.id AND s.user_id = $1) AS starred,
+         COALESCE((SELECT json_agg(json_build_object('id', p.id, 'name', p.name, 'avatar_url', p.avatar_url) ORDER BY p.added_at)
+           FROM (SELECT u.id, u.name, ${AVATAR('u')} AS avatar_url, x.added_at FROM research_document_members x
+             JOIN users u ON u.id = x.user_id WHERE x.document_id = d.id ORDER BY x.added_at LIMIT 4) p), '[]'::json) AS members
        FROM research_documents d
        JOIN users owner ON owner.id = d.owner_id
        LEFT JOIN research_document_members m ON m.document_id = d.id AND m.user_id = $1
@@ -257,6 +262,18 @@ export function createDocumentsRouter({ pool, auth, writeLimiter, jwtSecret, col
     if (!rowCount) return res.status(404).json({ error: 'Member not found' })
     closeUserConnections(collaboration, req.params.documentId, memberId)
     res.status(204).end()
+  })
+
+  router.put('/:documentId/star', auth, writeLimiter, validId('documentId'), async (req, res) => {
+    if (typeof req.body?.starred !== 'boolean') return res.status(400).json({ error: 'starred must be true or false' })
+    const document = await getDocumentAccess(pool, req.params.documentId, req.userId)
+    if (!document) return res.status(404).json({ error: 'Document not found' })
+    if (req.body.starred) {
+      await pool.query('INSERT INTO research_document_stars (user_id, document_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.userId, document.id])
+    } else {
+      await pool.query('DELETE FROM research_document_stars WHERE user_id = $1 AND document_id = $2', [req.userId, document.id])
+    }
+    res.json({ starred: req.body.starred })
   })
 
   router.post('/:documentId/ws-ticket', auth, validId('documentId'), async (req, res) => {

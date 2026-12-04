@@ -31,7 +31,7 @@ import { anonymise, average, CRITERIA, RECOMMENDATIONS, validateResubmission, va
 import { blockProblem, can, moderationProblem, nextStatus, overrideProblem, PAPER_STATUSES, requirePermission, roleChangeProblem } from './rbac.js'
 import { deleteFile, fileDetails, imagekitConfig, isFileId, listReelFiles, parseReelOptions, parseReelSettings, REEL_FOLDER, reelCaptionProblem, reelFileProblem, uploadAuth } from './reel.js'
 import { assistantConfig, loadGuide, selectGuide, splitGuide, streamAnswer, systemPrompt, validateChat } from './assistant.js'
-import { attachCollaborationWebSocket, createCollaborationServer, flushCollaboration } from './collaboration.js'
+import { attachCollaborationWebSocket, backfillDocumentSummaries, createCollaborationServer, flushCollaboration } from './collaboration.js'
 import { createDocumentsRouter } from './documents.js'
 import { extractPdfText as extractProfilePdfText } from './pdfExtractor.js'
 import { generateWithGemini } from './gemini.js'
@@ -126,6 +126,8 @@ const pool = await setupDb().catch((err) => {
   console.error('Check DATABASE_URL or PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE')
   process.exit(1)
 })
+
+backfillDocumentSummaries(pool).catch((err) => log('error', 'document_summary_backfill_failed', { message: err.message }))
 
 const app = express()
 // Render (which sets RENDER=true) puts exactly one proxy in front of the app, so its address is

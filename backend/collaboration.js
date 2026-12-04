@@ -2,6 +2,7 @@ import crossws from 'crossws/adapters/node'
 import { Database } from '@hocuspocus/extension-database'
 import { Hocuspocus } from '@hocuspocus/server'
 import jwt from 'jsonwebtoken'
+import * as Y from 'yjs'
 
 // Real-time editing for SNARP Docs (Hocuspocus + Yjs). Browsers connect to /collaboration with a
 // two-minute, single-document ticket from POST /api/docs/:id/ws-ticket; access is checked again here.
@@ -25,6 +26,41 @@ export function readDocTicket({ secret, token, documentId }) {
   const userId = Number(claims?.sub)
   if (claims?.documentId !== documentId || !Number.isSafeInteger(userId) || userId < 1) throw new Error('Document access denied')
   return userId
+}
+
+const BLOCK_END = /<\/(paragraph|heading|listItem|blockquote|codeBlock|horizontalRule|hardBreak)>/g
+
+export function documentSummary(ydoc) {
+  const text = ydoc.getXmlFragment('default').toString()
+    .replace(BLOCK_END, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
+  const words = text.split(/\s+/).filter(Boolean).length
+  return { preview: text.slice(0, 600), words }
+}
+
+export function summaryFromState(state) {
+  const ydoc = new Y.Doc()
+  try {
+    Y.applyUpdate(ydoc, state)
+    return documentSummary(ydoc)
+  } finally {
+    ydoc.destroy()
+  }
+}
+
+export async function backfillDocumentSummaries(pool) {
+  const { rows } = await pool.query('SELECT id, ydoc_state FROM research_documents WHERE ydoc_state IS NOT NULL AND summarized_at IS NULL LIMIT 500')
+  for (const row of rows) {
+    try {
+      const { preview, words } = summaryFromState(row.ydoc_state)
+      await pool.query('UPDATE research_documents SET preview_text = $2, word_count = $3, summarized_at = now() WHERE id = $1', [row.id, preview, words])
+    } catch {
+      await pool.query('UPDATE research_documents SET summarized_at = now() WHERE id = $1', [row.id])
+    }
+  }
+  return rows.length
 }
 
 export function createCollaborationServer({ pool, jwtSecret }) {
@@ -66,7 +102,11 @@ export function createCollaborationServer({ pool, jwtSecret }) {
       return { user: { id: String(userId), name: access.name }, permission: access.permission }
     },
     async onStoreDocument({ document, documentName }) {
-      const { rows } = await pool.query('UPDATE research_documents SET updated_at = now() WHERE id = $1 RETURNING updated_at', [documentName])
+      const { preview, words } = documentSummary(document)
+      const { rows } = await pool.query(
+        'UPDATE research_documents SET updated_at = now(), preview_text = $2, word_count = $3, summarized_at = now() WHERE id = $1 RETURNING updated_at',
+        [documentName, preview, words],
+      )
       if (rows[0]) document.broadcastStateless(JSON.stringify({ type: 'document-saved', savedAt: rows[0].updated_at }))
     },
   })

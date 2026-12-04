@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import jwt from 'jsonwebtoken'
-import { readDocTicket, signDocTicket } from './collaboration.js'
+import * as Y from 'yjs'
+import { documentSummary, readDocTicket, signDocTicket, summaryFromState } from './collaboration.js'
 import { docDetailsProblem } from './documents.js'
 
 const DOC = '0f8fad5b-d9cb-469f-a165-70867728950e'
@@ -31,4 +32,22 @@ test('docDetailsProblem checks title and description', () => {
   assert.equal(docDetailsProblem({ title: 'x'.repeat(301) }).field, 'title')
   assert.equal(docDetailsProblem({ title: 'ok', description: 'x'.repeat(5001) }).field, 'description')
   assert.equal(docDetailsProblem({ title: 'ok', description: 5 }).field, 'description')
+})
+
+test('documentSummary reads the text of a document as lines and counts words', () => {
+  const ydoc = new Y.Doc()
+  const heading = new Y.XmlElement('heading')
+  heading.insert(0, [new Y.XmlText('Results & discussion')])
+  const paragraph = new Y.XmlElement('paragraph')
+  const text = new Y.XmlText('Accuracy rose to 91 percent')
+  text.format(0, 8, { bold: true })
+  paragraph.insert(0, [text])
+  ydoc.getXmlFragment('default').insert(0, [heading, paragraph])
+  const expected = { preview: 'Results & discussion\nAccuracy rose to 91 percent', words: 8 }
+  assert.deepEqual(documentSummary(ydoc), expected)
+  assert.deepEqual(summaryFromState(Y.encodeStateAsUpdate(ydoc)), expected)
+})
+
+test('documentSummary of an empty document is blank', () => {
+  assert.deepEqual(documentSummary(new Y.Doc()), { preview: '', words: 0 })
 })
