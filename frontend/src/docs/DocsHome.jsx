@@ -47,14 +47,14 @@ function DocCard({ doc, onStar, onEdit, onRemove, onCopy }) {
           </span>
         </Link>
         <div className="docs-card-overlay">
-          <span className="docs-card-pill"><AccessIcon size={15} weight="bold" /> {ACCESS[doc.permission]}</span>
+          <span className="docs-card-pill"><AccessIcon size={13} weight="bold" /> {ACCESS[doc.permission]}</span>
           <span className="docs-card-tools">
             <button type="button" className="docs-glass" onClick={() => onCopy(doc)} aria-label={`Copy link to ${doc.title}`} title="Copy link">
-              <LinkSimple size={18} weight="bold" />
+              <LinkSimple size={16} weight="bold" />
             </button>
             <button type="button" className={`docs-glass docs-star ${doc.starred ? 'active' : ''}`} onClick={() => onStar(doc)} aria-pressed={!!doc.starred}
               aria-label={doc.starred ? `Unstar ${doc.title}` : `Star ${doc.title}`} title={doc.starred ? 'Unstar' : 'Star'}>
-              <Star size={18} weight={doc.starred ? 'fill' : 'bold'} />
+              <Star size={16} weight={doc.starred ? 'fill' : 'bold'} />
             </button>
             <CardMenu label={`Options for ${doc.title}`} items={[
               ...(doc.permission === 'owner' ? [
@@ -89,7 +89,7 @@ function DocCard({ doc, onStar, onEdit, onRemove, onCopy }) {
             {doc.permission === 'owner' ? (doc.member_count ? `You + ${doc.member_count}` : 'Only you') : `By ${doc.owner_name}`}
           </span>
           <Link to={`/docs/${doc.id}`} className="btn btn-primary docs-card-open" tabIndex={-1}>
-            <ArrowSquareOut size={16} weight="bold" /> Open
+            <ArrowSquareOut size={14} weight="bold" /> Open
           </Link>
         </div>
       </div>
