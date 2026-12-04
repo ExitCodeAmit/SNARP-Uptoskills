@@ -46,7 +46,7 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
       localStorage.setItem(LAST_FOLDER_KEY, String(folderId))
       const next = { isSaved: true, folderId: result.folder_id, itemId: result.id }
       setSaved(next); onChange?.({ is_saved: true, saved_folder_id: result.folder_id, saved_folder_name: result.folder_name, saved_item_id: result.id })
-      setMessage(`Saved to ${result.folder_name}`)
+      setMessage(result.folder_is_default ? 'Saved' : `Saved to ${result.folder_name}`)
       setOpen(false)
     } catch (err) { setMessage(err.message) }
     finally { setBusy(false) }
@@ -88,7 +88,7 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
     <button type="button" className="save-menu-trigger" onClick={openMenu} aria-label="Choose save folder" aria-expanded={open}><DotsThree size={18} weight="bold" /></button>
     {open && <div className="save-menu" role="menu">
       <strong>Save to folder</strong>
-      {folders.map((folder) => <button type="button" role="menuitem" key={folder.id} onClick={() => saveTo(folder.id)} disabled={busy}><Folder size={16} /> {folder.name}</button>)}
+      {folders.filter((folder) => !folder.is_default).map((folder) => <button type="button" role="menuitem" key={folder.id} onClick={() => saveTo(folder.id)} disabled={busy}><Folder size={16} /> {folder.name}</button>)}
       <button type="button" role="menuitem" className="save-menu-create" onClick={createFolder}><Plus size={16} /> New folder</button>
     </div>}
     {message && <span className="save-message" role="status"><Check size={14} /> {message}</span>}
@@ -96,7 +96,10 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
   </span>
 }
 
-function savedFolderName(id, folders) { return folders.find((folder) => String(folder.id) === String(id))?.name ?? 'your library' }
+function savedFolderName(id, folders) {
+  const folder = folders.find((item) => String(item.id) === String(id))
+  return folder && !folder.is_default ? folder.name : 'your library'
+}
 
 function FolderDialog({ folder, onClose, onSaved }) {
   const [name, setName] = useState(folder?.name ?? '')
@@ -168,8 +171,8 @@ function MoveDialog({ item, folders, onClose, onMoved }) {
           const current = String(folder.id) === String(item.folder_id)
           return (
             <button type="button" key={folder.id} className={`saved-folder ${current ? 'active' : ''}`} onClick={() => move(folder)} disabled={current || busy !== null}>
-              <Folder size={18} />
-              <span>{folder.name}</span>
+              {folder.is_default ? <FolderSimpleDashed size={18} /> : <Folder size={18} />}
+              <span>{folder.is_default ? 'No folder' : folder.name}</span>
               {current ? <small>Current</small> : busy === folder.id ? <small>Moving…</small> : <b>{folder.item_count}</b>}
             </button>
           )
@@ -211,7 +214,9 @@ function SavedCard({ item, onRemove, onMove, onOpenPdf }) {
         )}
       </div>
       <div className="saved-card-foot">
-        <span className="saved-card-folder" title={`In ${item.folder_name}`}><Folder size={15} /> {item.folder_name}</span>
+        {item.folder_is_default
+          ? <span className="saved-card-folder" />
+          : <span className="saved-card-folder" title={`In ${item.folder_name}`}><Folder size={15} /> {item.folder_name}</span>}
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => onMove(item)}><FolderSimpleDashed size={15} /> Move</button>
         {isPost
           ? <Link className="btn btn-secondary btn-sm" to={`/post/${content.id}`}><ArrowSquareOut size={15} /> Open</Link>
@@ -270,7 +275,7 @@ export function Saved() {
     <PageHeader title="Saved" sub="Your personal library for ideas worth returning to."><button className="btn btn-primary" onClick={() => setDialog({ type: 'create' })}><Plus size={18} /> New folder</button></PageHeader>
     {error && <p className="alert" role="alert">{error}</p>}
     <div className="saved-layout">
-      <aside className="saved-folders panel"><div className="saved-folders-head"><span>Library</span><BookmarkSimple size={18} weight="fill" /></div><button className={`saved-folder ${!selectedId ? 'active' : ''}`} onClick={() => setParams({})}><FolderOpen size={18} /><span>All saved</span><b>{folders.reduce((sum, folder) => sum + folder.item_count, 0)}</b></button>{folders.map((folder) => <button key={folder.id} className={`saved-folder ${String(folder.id) === selectedId ? 'active' : ''}`} onClick={() => setParams({ folder: folder.id })}><Folder size={18} /><span>{folder.name}</span><b>{folder.item_count}</b></button>)}{selectedFolder && !selectedFolder.is_default && <div className="folder-actions"><button onClick={() => setDialog({ type: 'edit', folder: selectedFolder })}><PencilSimple size={15} /> Rename</button><button onClick={() => setConfirmDelete(true)}><Trash size={15} /> Delete</button></div>}</aside>
+      <aside className="saved-folders panel"><div className="saved-folders-head"><span>Library</span><BookmarkSimple size={18} weight="fill" /></div><button className={`saved-folder ${!selectedId ? 'active' : ''}`} onClick={() => setParams({})}><FolderOpen size={18} /><span>All saved</span><b>{folders.reduce((sum, folder) => sum + folder.item_count, 0)}</b></button>{folders.filter((folder) => !folder.is_default).map((folder) => <button key={folder.id} className={`saved-folder ${String(folder.id) === selectedId ? 'active' : ''}`} onClick={() => setParams({ folder: folder.id })}><Folder size={18} /><span>{folder.name}</span><b>{folder.item_count}</b></button>)}{selectedFolder && !selectedFolder.is_default && <div className="folder-actions"><button onClick={() => setDialog({ type: 'edit', folder: selectedFolder })}><PencilSimple size={15} /> Rename</button><button onClick={() => setConfirmDelete(true)}><Trash size={15} /> Delete</button></div>}</aside>
       <main className="saved-main"><div className="saved-toolbar"><label className="saved-search"><MagnifyingGlass size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your saved library" /></label><div className="saved-filters"><button className={type === 'all' ? 'active' : ''} onClick={() => setType('all')}>All</button><button className={type === 'post' ? 'active' : ''} onClick={() => setType('post')}>Posts</button><button className={type === 'paper' ? 'active' : ''} onClick={() => setType('paper')}>Papers</button><select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort saved items"><option value="saved">Recently saved</option><option value="newest">Newest content</option><option value="oldest">Oldest content</option></select></div></div>
         {loading ? <div className="saved-grid">{[1, 2, 3].map((id) => <div className="panel saved-skeleton" key={id} />)}</div> : visible.length ? <div className="saved-grid">{visible.map((item) => <SavedCard key={item.id} item={item} onRemove={remove} onMove={move} onOpenPdf={openPdf} />)}</div> : <div className="panel saved-empty"><div className="saved-empty-icon"><BookmarkSimple size={30} weight="duotone" /></div><h2>{query || type !== 'all' ? 'Nothing matches yet' : selectedFolder ? `Your ${selectedFolder.name} folder is ready` : 'Build your personal library'}</h2><p>{query || type !== 'all' ? 'Try another search or filter.' : 'Save a post or paper whenever it sparks an idea. It will be waiting here when you are ready.'}</p>{!selectedFolder && <Link className="btn btn-primary" to="/">Browse the feed <ArrowRight size={17} /></Link>}</div>}
       </main>
@@ -280,7 +285,7 @@ export function Saved() {
     {confirmDelete && selectedFolder && (
       <ConfirmDialog
         title={`Delete ${selectedFolder.name}?`}
-        message="The folder is removed and everything in it moves to Unsorted."
+        message="The folder is removed. Everything in it stays in All saved."
         confirmText="Delete folder"
         onCancel={() => setConfirmDelete(false)}
         onConfirm={deleteFolder}

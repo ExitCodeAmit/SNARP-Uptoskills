@@ -1128,7 +1128,7 @@ app.delete('/api/saved/folders/:id', auth, async (req, res) => {
 })
 
 const savedItemSelect = `
-  SELECT si.id, si.folder_id, sf.name AS folder_name, si.created_at AS saved_at,
+  SELECT si.id, si.folder_id, sf.name AS folder_name, sf.is_default AS folder_is_default, si.created_at AS saved_at,
     CASE WHEN si.post_id IS NOT NULL THEN 'post' ELSE 'paper' END AS item_type,
     si.post_id, si.paper_id,
     CASE WHEN si.post_id IS NOT NULL THEN json_build_object('id', p.id, 'body', p.body, 'image_id', p.image_id, 'created_at', p.created_at, 'user_id', p.user_id, 'author_name', pu.name, 'author_role', pu.role, 'author_avatar_url', CASE WHEN pu.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || pu.profile_image_id::text END)
