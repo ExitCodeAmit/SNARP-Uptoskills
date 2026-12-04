@@ -2235,7 +2235,7 @@ button {
   padding: 0 6px;
 }
 
-.reel-share {
+.chat-reel {
   display: grid;
   width: 220px;
   max-width: 100%;
@@ -2247,14 +2247,14 @@ button {
   text-decoration: none;
 }
 
-.reel-share-cover {
+.chat-reel-cover {
   position: relative;
   display: block;
   aspect-ratio: 4 / 5;
   background: #111418;
 }
 
-.reel-share-cover img {
+.chat-reel-cover img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2262,7 +2262,7 @@ button {
   object-fit: cover;
 }
 
-.reel-share-play {
+.chat-reel-play {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -2277,11 +2277,11 @@ button {
   transition: transform 0.15s var(--ease);
 }
 
-.reel-share:hover .reel-share-play {
+.chat-reel:hover .chat-reel-play {
   transform: translate(-50%, -50%) scale(1.08);
 }
 
-.reel-share-badge {
+.chat-reel-badge {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -2296,13 +2296,13 @@ button {
   font-weight: 600;
 }
 
-.reel-share-info {
+.chat-reel-info {
   display: grid;
   gap: 6px;
   padding: 10px 12px;
 }
 
-.reel-share-author {
+.chat-reel-author {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2310,13 +2310,13 @@ button {
   font-size: 0.84rem;
 }
 
-.reel-share-author strong {
+.chat-reel-author strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.reel-share-caption {
+.chat-reel-caption {
   display: -webkit-box;
   overflow: hidden;
   color: var(--text-2);
@@ -2327,7 +2327,7 @@ button {
   overflow-wrap: anywhere;
 }
 
-.reel-share-missing {
+.chat-reel-missing {
   display: flex;
   align-items: center;
   gap: 8px;

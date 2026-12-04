@@ -3864,8 +3864,14 @@ html.overlay-open {
 
 /* Share reel */
 .reel-share .overlay-panel {
-  width: min(440px, 100%);
-  height: min(560px, 86dvh);
+  width: min(380px, 100%);
+  height: min(480px, 80dvh);
+}
+
+@media (min-width: 961px) {
+  .shell .reel-share {
+    padding-left: 264px;
+  }
 }
 
 .reel-share-search {

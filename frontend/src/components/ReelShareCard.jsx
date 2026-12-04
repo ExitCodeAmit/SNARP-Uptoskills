@@ -20,7 +20,7 @@ export default function ReelShareCard({ id }) {
 
   if (!loading && state.missing) {
     return (
-      <div className="reel-share reel-share-missing">
+      <div className="chat-reel chat-reel-missing">
         <FilmReel size={20} />
         <span>This reel is no longer available</span>
       </div>
@@ -28,22 +28,22 @@ export default function ReelShareCard({ id }) {
   }
 
   return (
-    <Link to={`/reels?reel=${id}`} className="reel-share" aria-label={reel ? `Watch reel by ${reel.author_name}` : 'Watch reel'}>
-      <span className="reel-share-cover">
+    <Link to={`/reels?reel=${id}`} className="chat-reel" aria-label={reel ? `Watch reel by ${reel.author_name}` : 'Watch reel'}>
+      <span className="chat-reel-cover">
         {reel?.thumbnail_url && <img src={reel.thumbnail_url} alt="" loading="lazy" />}
-        <span className="reel-share-play" aria-hidden="true"><Play size={20} weight="fill" /></span>
-        <span className="reel-share-badge"><FilmReel size={13} weight="bold" /> Reel</span>
+        <span className="chat-reel-play" aria-hidden="true"><Play size={20} weight="fill" /></span>
+        <span className="chat-reel-badge"><FilmReel size={13} weight="bold" /> Reel</span>
       </span>
-      <span className="reel-share-info">
+      <span className="chat-reel-info">
         {reel ? (
           <>
-            <span className="reel-share-author">
+            <span className="chat-reel-author">
               <Avatar name={reel.author_name} src={reel.author_avatar_url} size="sm" />
               <strong>{reel.author_name}</strong>
             </span>
-            {reel.caption && <span className="reel-share-caption">{reel.caption}</span>}
+            {reel.caption && <span className="chat-reel-caption">{reel.caption}</span>}
           </>
-        ) : <span className="reel-share-caption">Loading reel…</span>}
+        ) : <span className="chat-reel-caption">Loading reel…</span>}
       </span>
     </Link>
   )
