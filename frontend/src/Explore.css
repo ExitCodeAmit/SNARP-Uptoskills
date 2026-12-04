@@ -108,6 +108,29 @@
   }
 }
 
+@media (max-width: 400px) {
+  .explore-top {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .explore-logo img {
+    height: 24px;
+  }
+
+  .explore-auth {
+    gap: 6px;
+  }
+
+  .explore-auth .btn {
+    padding: 0 10px;
+  }
+
+  .explore-auth .btn svg {
+    display: none;
+  }
+}
+
 a.explore-badge {
   text-decoration: none;
 }

@@ -1550,6 +1550,7 @@ button {
 
 .post-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   margin: 0 0 -6px -8px;
 }
@@ -2811,7 +2812,7 @@ button {
 .paper-filters label { font-size: 0.8rem; color: var(--text-3); }
 .paper-pagination { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; }
 .paper-pagination > div { display: flex; gap: 8px; }
-.paper-detail { display: grid; gap: 16px; padding: 24px; }
+.paper-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 24px; overflow-wrap: anywhere; }
 .paper-detail h2 { font-size: 1.05rem; }
 .paper-detail-abstract { max-width: 90ch; line-height: 1.7; white-space: pre-wrap; }
 
