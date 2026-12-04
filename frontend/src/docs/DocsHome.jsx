@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  ArrowSquareOut, Check, Clock, Eye, FileText, LinkSimple, MagnifyingGlass, NotePencil, PencilSimple, Plus, SignOut, Star, TextAlignLeft, Trash, X,
+  ArrowSquareOut, Check, Crown, Eye, FileText, LinkSimple, MagnifyingGlass, NotePencil, PencilSimple, Plus, SignOut, Star, Trash, X,
 } from '@phosphor-icons/react'
 import { api } from '../api'
 import { Avatar } from '../components/ui'
@@ -26,59 +26,71 @@ const HUES = [212, 168, 262, 24, 330, 140]
 
 const hueFor = (id) => HUES[[...String(id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % HUES.length]
 const readMinutes = (words) => Math.max(1, Math.round(words / 220))
+const editedToday = (date) => Date.now() - new Date(date) < 86400000
 
 function DocCard({ doc, onStar, onEdit, onRemove, onCopy }) {
   const lines = (doc.preview_text ?? '').split('\n').filter(Boolean).slice(0, 7)
   const people = [{ id: doc.owner_id, name: doc.owner_name, avatar_url: doc.owner_avatar_url }, ...(doc.members ?? [])]
   const extra = Math.max(0, (doc.member_count ?? 0) + 1 - people.length)
   const words = doc.word_count ?? 0
+  const fresh = editedToday(doc.updated_at)
+  const AccessIcon = doc.permission === 'owner' ? Crown : doc.permission === 'editor' ? PencilSimple : Eye
   return (
     <article className={`docs-card ${doc.starred ? 'is-starred' : ''}`} style={{ '--doc-hue': hueFor(doc.id) }}>
-      <Link to={`/docs/${doc.id}`} className="docs-card-stage" tabIndex={-1} aria-hidden="true">
-        <span className="docs-sheet">
-          <strong className="docs-sheet-title">{doc.title}</strong>
-          {lines.length
-            ? lines.map((line, index) => <span key={index} className={index === 0 && line.length < 70 ? 'docs-sheet-lead' : ''}>{line}</span>)
-            : <span className="docs-sheet-blank"><i /><i /><i /><i /></span>}
-        </span>
-      </Link>
-      <span className={`docs-badge docs-badge-${doc.permission} docs-card-access`}>
-        {doc.permission === 'editor' ? <PencilSimple size={12} weight="bold" /> : doc.permission === 'viewer' ? <Eye size={12} weight="bold" /> : null}
-        {ACCESS[doc.permission]}
-      </span>
-      <button type="button" className={`docs-star ${doc.starred ? 'active' : ''}`} onClick={() => onStar(doc)} aria-pressed={!!doc.starred}
-        aria-label={doc.starred ? `Unstar ${doc.title}` : `Star ${doc.title}`} title={doc.starred ? 'Unstar' : 'Star'}>
-        <Star size={17} weight={doc.starred ? 'fill' : 'bold'} />
-      </button>
+      <div className="docs-card-media">
+        <Link to={`/docs/${doc.id}`} className="docs-card-stage" tabIndex={-1} aria-hidden="true">
+          <span className="docs-sheet">
+            <strong className="docs-sheet-title">{doc.title}</strong>
+            {lines.length
+              ? lines.map((line, index) => <span key={index} className={index === 0 && line.length < 70 ? 'docs-sheet-lead' : ''}>{line}</span>)
+              : <span className="docs-sheet-blank"><i /><i /><i /><i /></span>}
+          </span>
+        </Link>
+        <div className="docs-card-overlay">
+          <span className="docs-card-pill"><AccessIcon size={15} weight="bold" /> {ACCESS[doc.permission]}</span>
+          <span className="docs-card-tools">
+            <button type="button" className="docs-glass" onClick={() => onCopy(doc)} aria-label={`Copy link to ${doc.title}`} title="Copy link">
+              <LinkSimple size={18} weight="bold" />
+            </button>
+            <button type="button" className={`docs-glass docs-star ${doc.starred ? 'active' : ''}`} onClick={() => onStar(doc)} aria-pressed={!!doc.starred}
+              aria-label={doc.starred ? `Unstar ${doc.title}` : `Star ${doc.title}`} title={doc.starred ? 'Unstar' : 'Star'}>
+              <Star size={18} weight={doc.starred ? 'fill' : 'bold'} />
+            </button>
+            <CardMenu label={`Options for ${doc.title}`} items={[
+              ...(doc.permission === 'owner' ? [
+                { label: 'Rename / describe', icon: NotePencil, onClick: () => onEdit(doc) },
+                { label: 'Delete', icon: Trash, danger: true, onClick: () => onRemove(doc) },
+              ] : [{ label: 'Leave document', icon: SignOut, danger: true, onClick: () => onRemove(doc) }]),
+            ]} />
+          </span>
+        </div>
+      </div>
 
       <div className="docs-card-body">
-        <div className="docs-card-titlebar">
-          <h2><Link to={`/docs/${doc.id}`} className="docs-card-link">{doc.title}</Link></h2>
-          <CardMenu label={`Options for ${doc.title}`} items={[
-            { label: 'Open', icon: ArrowSquareOut, to: `/docs/${doc.id}` },
-            { label: doc.starred ? 'Unstar' : 'Star', icon: Star, onClick: () => onStar(doc) },
-            { label: 'Copy link', icon: LinkSimple, onClick: () => onCopy(doc) },
-            ...(doc.permission === 'owner' ? [
-              { label: 'Rename / describe', icon: NotePencil, onClick: () => onEdit(doc) },
-              { label: 'Delete', icon: Trash, danger: true, onClick: () => onRemove(doc) },
-            ] : [{ label: 'Leave document', icon: SignOut, danger: true, onClick: () => onRemove(doc) }]),
-          ]} />
+        <div className="docs-card-head">
+          <div className="docs-card-heading">
+            <h2><Link to={`/docs/${doc.id}`} className="docs-card-link">{doc.title}</Link></h2>
+            <p className="docs-card-sub">
+              <span>{words ? `${readMinutes(words)} min read` : 'Not started'}</span>
+              <time className={`docs-card-status ${fresh ? 'fresh' : ''}`} dateTime={doc.updated_at} title={new Date(doc.updated_at).toLocaleString()}>
+                Edited {timeAgo(doc.updated_at)}
+              </time>
+            </p>
+          </div>
+          <p className="docs-card-count"><strong>{words.toLocaleString('en')}</strong> words</p>
         </div>
         {doc.description && <p className="docs-card-desc">{doc.description}</p>}
-        <p className="docs-card-stats">
-          <span title={`${words.toLocaleString('en')} words`}><TextAlignLeft size={14} /> {words ? `${words.toLocaleString('en')} words · ${readMinutes(words)} min read` : 'Empty so far'}</span>
-          <time dateTime={doc.updated_at} title={new Date(doc.updated_at).toLocaleString()}><Clock size={14} /> {timeAgo(doc.updated_at)}</time>
-        </p>
-        <div className="docs-card-people">
+        <div className="docs-card-foot">
           <span className="docs-avatars">
             {people.map((person) => <Avatar key={person.id} name={person.name} src={person.avatar_url} size="sm" />)}
             {extra > 0 && <span className="docs-avatars-more">+{extra}</span>}
           </span>
-          <span className="docs-people-label">
-            {doc.permission === 'owner'
-              ? (doc.member_count ? `You and ${doc.member_count} other${doc.member_count === 1 ? '' : 's'}` : 'Only you')
-              : `Owned by ${doc.owner_name}`}
+          <span className="docs-people-label" title={people.map((person) => person.name).join(', ')}>
+            {doc.permission === 'owner' ? (doc.member_count ? `You + ${doc.member_count}` : 'Only you') : `By ${doc.owner_name}`}
           </span>
+          <Link to={`/docs/${doc.id}`} className="btn btn-primary docs-card-open" tabIndex={-1}>
+            <ArrowSquareOut size={16} weight="bold" /> Open
+          </Link>
         </div>
       </div>
     </article>
