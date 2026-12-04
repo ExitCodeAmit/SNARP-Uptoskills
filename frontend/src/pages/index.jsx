@@ -330,7 +330,6 @@ function PapersTabs() {
   return (
     <nav className="papers-tabs" aria-label="Papers">
       <NavLink to="/articles" end>All papers</NavLink>
-      <NavLink to="/saved">Saved</NavLink>
       <NavLink to="/my-submissions">My papers</NavLink>
     </nav>
   )
@@ -517,31 +516,6 @@ export function PaperDetail({ user, onLogout }) {
         onUpdate={(updated) => setResult((current) => ({ ...current, paper: { ...current.paper, ...updated } }))} />
     </section>
     <RelatedPapers paperId={paper.id} />
-  </div>
-}
-
-export function SavedPapers() {
-  const [state, setState] = useState({ loading: true, papers: [], error: '' })
-  useEffect(() => {
-    let active = true
-    api('/papers/saved')
-      .then((papers) => { if (active) setState({ loading: false, papers, error: '' }) })
-      .catch((err) => { if (active) setState({ loading: false, papers: [], error: err.message }) })
-    return () => { active = false }
-  }, [])
-  const unsave = async (paper) => {
-    try {
-      await api(`/papers/${paper.id}/save`, { method: 'PUT', body: { saved: false } })
-      setState((current) => ({ ...current, papers: current.papers.filter((item) => item.id !== paper.id) }))
-    } catch (err) { setState((current) => ({ ...current, error: err.message })) }
-  }
-  return <div className="page papers-page">
-    <PageHeader title="Papers" sub="Your reading list. Save papers from the feed or a paper's page." />
-    <PapersTabs />
-    {state.error && <p className="alert" role="alert">{state.error}</p>}
-    {state.loading ? <p className="muted-sm">Loading saved papers…</p> : state.papers.length === 0
-      ? <div className="panel empty"><h3>No saved papers</h3><p>Press Save on any research paper to keep it here.</p><Link className="btn btn-ghost btn-sm" to="/articles">Browse all papers</Link></div>
-      : <div className="paper-grid">{state.papers.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} onRemove={unsave} />)}</div>}
   </div>
 }
 

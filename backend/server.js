@@ -2474,7 +2474,9 @@ app.get('/api/papers/:id', optionalAuth, async (req, res) => {
       (SELECT count(*)::int FROM paper_likes pl WHERE pl.paper_id = p.id) AS like_count, (SELECT count(*)::int FROM paper_views pw WHERE pw.paper_id = p.id) AS view_count,
       EXISTS (SELECT 1 FROM paper_likes pl WHERE pl.paper_id = p.id AND pl.user_id = $2) AS liked_by_me,
       (SELECT count(*)::int FROM paper_comments pc WHERE pc.paper_id = p.id) AS comment_count,
-      EXISTS (SELECT 1 FROM paper_saves ps WHERE ps.paper_id = p.id AND ps.user_id = $2) AS saved_by_me
+      EXISTS (SELECT 1 FROM paper_saves ps WHERE ps.paper_id = p.id AND ps.user_id = $2) AS saved_by_me,
+      (SELECT si.id FROM saved_items si WHERE si.user_id = $2 AND si.paper_id = p.id ORDER BY si.created_at DESC LIMIT 1) AS saved_item_id,
+      (SELECT si.folder_id FROM saved_items si WHERE si.user_id = $2 AND si.paper_id = p.id ORDER BY si.created_at DESC LIMIT 1) AS saved_folder_id
      FROM papers p JOIN users u ON u.id = p.user_id
      WHERE p.id = $1 AND p.status = 'published'`,
     [req.params.id, req.userId ?? null]
@@ -2515,9 +2517,11 @@ app.put('/api/papers/:id/save', auth, async (req, res) => {
   if (typeof req.body?.saved !== 'boolean') return res.status(400).json({ error: 'saved must be true or false' })
   if (!await approvedPaperExists(req.params.id)) return res.status(404).json({ error: 'Paper not found' })
   if (req.body.saved) {
-    await pool.query('INSERT INTO paper_saves (user_id, paper_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.userId, req.params.id])
+    const folder = await ensureUnsortedFolder(req.userId)
+    await pool.query(`INSERT INTO saved_items (user_id, folder_id, paper_id) SELECT $1, $2, $3
+      WHERE NOT EXISTS (SELECT 1 FROM saved_items WHERE user_id = $1 AND paper_id = $3) ON CONFLICT DO NOTHING`, [req.userId, folder.id, req.params.id])
   } else {
-    await pool.query('DELETE FROM paper_saves WHERE user_id = $1 AND paper_id = $2', [req.userId, req.params.id])
+    await pool.query('DELETE FROM saved_items WHERE user_id = $1 AND paper_id = $2', [req.userId, req.params.id])
   }
   res.json({ saved_by_me: req.body.saved })
 })

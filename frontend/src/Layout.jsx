@@ -17,7 +17,7 @@ import logo from './assets/logo.png'
 const MAIN_NAV = [
   { to: '/', label: 'Feed', icon: Rss, end: true },
   { to: '/reels', label: 'Reels', icon: FilmReel },
-  { to: '/articles', label: 'Papers', icon: Books, also: ['/saved', '/my-submissions'] },
+  { to: '/articles', label: 'Papers', icon: Books, also: ['/my-submissions'] },
   { to: '/docs', label: 'Docs', icon: FileText },
   { to: '/citation-network', label: 'Citation network', icon: Graph },
   { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },

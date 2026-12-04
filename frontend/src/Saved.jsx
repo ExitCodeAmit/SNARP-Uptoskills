@@ -226,7 +226,7 @@ export function Saved() {
   const [folders, setFolders] = useState([])
   const [items, setItems] = useState([])
   const [query, setQuery] = useState('')
-  const [type, setType] = useState('all')
+  const [type, setType] = useState(() => (['post', 'paper'].includes(params.get('type')) ? params.get('type') : 'all'))
   const [sort, setSort] = useState('saved')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

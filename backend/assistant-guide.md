@@ -58,7 +58,7 @@
 - Going back from Crop or closing the studio asks "Discard reel?".
 
 ## Papers: reading
-- [Papers](/articles) has tabs **All papers**, [Saved](/saved) and [My papers](/my-submissions).
+- [Papers](/articles) has tabs **All papers** and [My papers](/my-submissions). Saved papers live in [Collections](/collections?type=paper) together with saved posts.
 - Search by title, abstract, DOI or keyword, filter by **Author**, **Tag**, **Category** and **Sort**, then **Search**. 12 per page.
 - "Recommended for you" suggests papers from your likes, saves, follows and research interests (add interests in [Settings](/settings)).
 - A paper page shows authors, peer-review badge and average stars, DOI, abstract, keywords, the full paper (**Read PDF** opens a reader over the page; **Download** too), Like, Comments, Share, **Save**, and related papers.

@@ -99,16 +99,6 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
     } catch (err) { handleError(err) }
   }
 
-  const toggleSave = async () => {
-    if (askToLogin) return askToLogin('save')
-    setBusy(true)
-    setError('')
-    try {
-      onUpdate({ ...post, ...await api(`${endpoints.base(post.id)}/save`, { method: 'PUT', body: { saved: !post.saved_by_me } }) })
-    } catch (err) { handleError(err) }
-    finally { setBusy(false) }
-  }
-
   const share = async () => {
     if (askToLogin) return askToLogin('share')
     const url = endpoints.url(post)
@@ -160,11 +150,9 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
           <ChatCircle size={16} /> {commentCount} <span className="sr-only">{commentCount === 1 ? 'comment' : 'comments'}</span>
         </button>
         <button onClick={share} title="Share"><ShareFat size={16} /> {notice || 'Share'}</button>
-        {kind === 'paper' && (
-          <button className={post.saved_by_me ? 'active' : ''} onClick={toggleSave} aria-pressed={!!post.saved_by_me} disabled={busy} title={post.saved_by_me ? 'Remove from saved papers' : 'Save to your reading list'}>
-            <BookmarkSimple size={16} weight={post.saved_by_me ? 'fill' : 'regular'} /> {post.saved_by_me ? 'Saved' : 'Save'}
-          </button>
-        )}
+        {kind === 'paper' && (askToLogin
+          ? <button type="button" onClick={() => askToLogin('save')} title="Save"><BookmarkSimple size={16} /> Save</button>
+          : <SaveButton itemType="paper" itemId={post.id} isSaved={!!post.saved_item_id} savedFolderId={post.saved_folder_id} savedItemId={post.saved_item_id} />)}
         {children}
         {kind === 'post' && String(post.user_id) !== String(viewerId) && (
           <button className="post-report" onClick={() => (askToLogin ? askToLogin('report') : setReportOpen(!reportOpen))} disabled={reportSent} title="Report">

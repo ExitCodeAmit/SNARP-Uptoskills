@@ -40,7 +40,6 @@ import {
   Search,
   UserProfile,
   PaperDetail,
-  SavedPapers,
 } from './pages'
 import { ReviewQueue, ReviewWorkspace, SubmissionFeedback } from './pages/review'
 import { AccessDenied, ModeratorDashboard } from './pages/admin'
@@ -168,7 +167,7 @@ function SiteApp() {
                 element={<CommunityDetail user={user} />}
               />
 
-              <Route path="/saved" element={<SavedPapers />} />
+              <Route path="/saved" element={<Navigate to="/collections?type=paper" replace />} />
               <Route path="/events" element={<Events user={user} />} />
               <Route
                 path="/events/:id"
