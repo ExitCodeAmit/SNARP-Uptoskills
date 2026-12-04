@@ -2916,6 +2916,13 @@ app.get('/api/reels', auth, async (req, res) => {
 const reelForm = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 30 } })
 const reelOne = (viewerId, id) => pool.query(`SELECT ${REEL_COLUMNS} FROM reels r JOIN users u ON u.id = r.user_id WHERE r.id = $2`, [viewerId, id])
 
+app.get('/api/reels/:id', auth, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Reel not found' })
+  const { rows } = await pool.query(`SELECT ${REEL_COLUMNS} FROM reels r JOIN users u ON u.id = r.user_id WHERE r.id = $2 AND u.blocked_at IS NULL`, [req.userId, req.params.id])
+  if (!rows[0]) return res.status(404).json({ error: 'Reel not found' })
+  res.json(rows[0])
+})
+
 app.post('/api/reels', auth, writeLimiter, (req, res, next) => reelForm.single('cover')(req, res, (err) => {
   if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'The cover photo must be 2 MB or smaller' : 'The reel could not be read', field: 'cover' })
   next()

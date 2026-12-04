@@ -74,3 +74,16 @@ export function timeAgo(iso) {
   }
   return 'just now'
 }
+
+export const shortText = (text, max = 60) => {
+  const value = String(text ?? '').trim()
+  return value.length > max ? `${value.slice(0, max).trimEnd()}…` : value
+}
+
+export const sharedReelId = (body) => {
+  const text = String(body ?? '')
+  if (!text.startsWith('Shared a reel')) return null
+  return /\/reels\?reel=(\d+)/.exec(text)?.[1] ?? null
+}
+
+export const messagePreview = (body) => (sharedReelId(body) ? 'Shared a reel' : body)

@@ -13,7 +13,7 @@ import PostCard, { PostActions } from '../components/PostCard'
 import { StoryViewer } from '../components/Stories'
 import { BACKGROUNDS } from '../components/story-kit'
 import { ProfileHighlights } from '../components/StoryExtras'
-import { ROLE_LABEL, timeAgo } from '../format'
+import { ROLE_LABEL, messagePreview, sharedReelId, shortText, timeAgo } from '../format'
 import { apa, bibtex } from '../cite'
 import { FAQ } from '../content'
 import { api, apiBlob } from '../api'
@@ -27,6 +27,8 @@ import PdfAttachment from '../components/PdfAttachment'
 import { PdfReader } from '../components/Overlay'
 import { QueryTopics, Recommendations, RelatedPapers, SuggestBox } from '../components/Discover'
 import { useLoginGate } from '../login-gate'
+import ReelShareCard from '../components/ReelShareCard'
+import { Linkify } from '../components/RichText'
 
 function parseDate(value) {
   if (!value) return null
@@ -390,7 +392,7 @@ function ArticlesPage({ urlParams, user }) {
         {categoryError && <p className="field-error" role="status">Categories could not be loaded.</p>}
       </form>
       {user && !filtered && page === 1 && <Recommendations />}
-      {filtered && <p className="muted-sm filter-note">Showing {[applied.domain && `category "${applied.domain}"`, applied.tag && `tag "${applied.tag}"`, applied.q && `"${applied.q}"`, applied.author && `author "${applied.author}"`].filter(Boolean).join(', ')}. <Link to="/articles">Clear filters</Link></p>}
+      {filtered && <p className="muted-sm filter-note">Showing {[applied.domain && `category "${shortText(applied.domain)}"`, applied.tag && `tag "${shortText(applied.tag)}"`, applied.q && `"${shortText(applied.q)}"`, applied.author && `author "${shortText(applied.author)}"`].filter(Boolean).join(', ')}. <Link to="/articles">Clear filters</Link></p>}
       {filtered && <QueryTopics query={applied.q || applied.tag || applied.domain} />}
       {!filtered && page === 1 && <h2 className="section-title">All papers</h2>}
       {error && <p className="alert" role="alert">{error}</p>}
@@ -783,7 +785,7 @@ export function Messages({ user }) {
                 <Avatar name={c.name} src={c.avatar_url} />
                 <span className="inbox-text">
                   <strong>{c.name}</strong>
-                  <small>{c.last_message || 'Start a conversation'}</small>
+                  <small>{c.last_message ? messagePreview(c.last_message) : 'Start a conversation'}</small>
                 </span>
                 {c.unread_count > 0 && <span className="nav-badge">{c.unread_count}</span>}
               </button>
@@ -793,12 +795,15 @@ export function Messages({ user }) {
         {aiOpen ? <PaperChatThread /> : <section className="thread">
           {active ? <><header className="thread-head"><Avatar name={active.name} src={active.avatar_url} size="sm" /><strong>{active.name}</strong></header>
           <div className="thread-body" ref={threadRef}>
-            {messages.map((message) => (
-              <div key={message.id} className={`bubble ${String(message.sender_id) === String(user.id) ? 'mine' : ''}`}>
-                <p>{message.body}</p>
-                <time>{new Date(message.created_at).toLocaleString()}</time>
-              </div>
-            ))}
+            {messages.map((message) => {
+              const reelId = sharedReelId(message.body)
+              return (
+                <div key={message.id} className={`bubble ${String(message.sender_id) === String(user.id) ? 'mine' : ''} ${reelId ? 'bubble-reel' : ''}`}>
+                  {reelId ? <ReelShareCard id={reelId} /> : <p><Linkify text={message.body} /></p>}
+                  <time>{new Date(message.created_at).toLocaleString()}</time>
+                </div>
+              )
+            })}
           </div>
           <form className="thread-input" onSubmit={send}>
             <input maxLength={5000} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`Message ${active.name}`} aria-label="Message" />
@@ -2224,7 +2229,7 @@ export function Search({ user, onLogout }) {
   }
   return (
     <div className="page">
-      <PageHeader title={`Results for "${params.get('q') ?? ''}"`} sub={`${total} result${total === 1 ? '' : 's'}`} />
+      <PageHeader title={`Results for "${shortText(params.get('q'))}"`} sub={`${total} result${total === 1 ? '' : 's'}`} />
       {user && (
         <section className="recommendations" aria-labelledby="recommendations-title">
           <div className="recommendation-heading">

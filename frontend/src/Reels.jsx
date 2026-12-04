@@ -187,8 +187,7 @@ function ReelShare({ reel, viewer, onClose }) {
     setError('')
     try {
       const conversation = await api('/messages/conversations', { method: 'POST', body: { userId: person.id } })
-      const intro = reel.caption ? `“${reel.caption.slice(0, 80)}${reel.caption.length > 80 ? '…' : ''}”\n` : ''
-      await api(`/messages/conversations/${conversation.id}/messages`, { method: 'POST', body: { body: `Shared a reel by ${reel.author_name}\n${intro}${reelLink(reel)}` } })
+      await api(`/messages/conversations/${conversation.id}/messages`, { method: 'POST', body: { body: `Shared a reel by ${reel.author_name}\n${reelLink(reel)}` } })
       setSent((current) => new Set(current).add(person.id))
     } catch (err) { setError(err.message) } finally { setSending(null) }
   }

@@ -2219,6 +2219,124 @@ button {
   opacity: 0.65;
 }
 
+.bubble p {
+  overflow-wrap: anywhere;
+}
+
+.bubble.mine p a {
+  color: inherit;
+}
+
+.bubble-reel {
+  padding: 6px;
+}
+
+.bubble-reel time {
+  padding: 0 6px;
+}
+
+.reel-share {
+  display: grid;
+  width: 220px;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.reel-share-cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  background: #111418;
+}
+
+.reel-share-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.reel-share-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  transform: translate(-50%, -50%);
+  transition: transform 0.15s var(--ease);
+}
+
+.reel-share:hover .reel-share-play {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+.reel-share-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.reel-share-info {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.reel-share-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.reel-share-author strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reel-share-caption {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.reel-share-missing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  padding: 12px;
+  color: var(--text-3);
+  font-size: 0.86rem;
+}
+
 .thread-input {
   display: flex;
   gap: 8px;
@@ -3494,6 +3612,12 @@ details.review-section .review-card + .review-card { padding-top: 14px; border-t
 
 .filter-note {
   margin: 12px 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.page-head h1,
+.page-head p {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 680px) {
