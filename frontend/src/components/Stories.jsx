@@ -7,7 +7,6 @@ import {
 import { api } from '../api'
 import { Avatar } from './ui'
 import { timeAgo } from '../format'
-import CloseFriendsModal from './stories/CloseFriendsModal'
 import { AddToHighlight, StickerChip, StickerEditor, StoryActivity, StoryReplyBar, StoryStickers } from './StoryExtras'
 import { attachSticker, BACKGROUNDS, emptySticker, stickerProblem } from './story-kit'
 
@@ -205,7 +204,6 @@ function StoryComposer({ me, onClose, onShared }) {
   const [mentionOpen, setMentionOpen] = useState(false)
   const [sticker, setSticker] = useState(null)
   const [stickerOpen, setStickerOpen] = useState(false)
-  const [friendsOpen, setFriendsOpen] = useState(false)
   const [drag, setDrag] = useState(null)
   const [state, setState] = useState({ busy: false, loading: false, error: '' })
   const frameRef = useRef(null)
@@ -235,7 +233,6 @@ function StoryComposer({ me, onClose, onShared }) {
   useEffect(() => {
     const key = (e) => {
       if (e.key !== 'Escape') return
-      if (friendsOpen) return
       if (mentionOpen) setMentionOpen(false)
       else if (stickerOpen) setStickerOpen(false)
       else if (selected) finish()
@@ -243,7 +240,7 @@ function StoryComposer({ me, onClose, onShared }) {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [mentionOpen, stickerOpen, friendsOpen, selected, finish, close])
+  }, [mentionOpen, stickerOpen, selected, finish, close])
 
   const patch = (change) => setLayers((list) => list.map((layer) => (layer.id === selected ? { ...layer, ...change } : layer)))
 
@@ -495,7 +492,6 @@ function StoryComposer({ me, onClose, onShared }) {
         )}
         {state.error && <p className="story-error" role="alert">{state.error}</p>}
         <div className="story-compose-foot">
-          <span className="story-compose-note">Shown for 24 hours. <strong>Your story</strong>: all followers. <strong>Friends</strong>: only followers you follow back. <strong>Close friends</strong>: <button type="button" className="link-btn" onClick={() => setFriendsOpen(true)}>your list</button>.</span>
           <div className="story-share-row">
             <button type="button" className="story-share" onClick={() => share('followers')} disabled={!!state.busy || state.loading} title="Share with everyone who follows you">
               <Avatar name={me.name} src={me.avatar_url} size="sm" />
@@ -513,7 +509,6 @@ function StoryComposer({ me, onClose, onShared }) {
           </div>
         </div>
       </div>
-      {friendsOpen && <CloseFriendsModal isOpen onClose={() => setFriendsOpen(false)} currentUser={me} />}
     </div>,
     document.body,
   )

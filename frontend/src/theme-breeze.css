@@ -3289,11 +3289,6 @@ html.overlay-open {
   gap: 12px;
 }
 
-.story-compose-note {
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 0.76rem;
-}
-
 .story-share {
   display: inline-flex;
   align-items: center;
@@ -5303,16 +5298,7 @@ html.overlay-open {
 /* ---------- Story audience: share buttons, badge, viewers sheet ---------- */
 .story-compose-foot {
   flex-wrap: wrap;
-}
-
-.story-compose-note {
-  flex: 1 1 220px;
-  line-height: 1.45;
-}
-
-.story-compose-note strong {
-  color: rgba(255, 255, 255, 0.85);
-  font-weight: 600;
+  justify-content: flex-end;
 }
 
 .story-share-row {

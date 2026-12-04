@@ -156,11 +156,6 @@
   background: rgba(255, 255, 255, 0.22);
 }
 
-.story-compose-note .link-btn {
-  color: #ffffff;
-  text-decoration: underline;
-}
-
 /* Viewer */
 .story-close-badge {
   background: #16a34a;

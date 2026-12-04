@@ -28,6 +28,7 @@ import { PdfReader } from '../components/Overlay'
 import { QueryTopics, Recommendations, RelatedPapers, SuggestBox } from '../components/Discover'
 import { useLoginGate } from '../login-gate'
 import ReelShareCard from '../components/ReelShareCard'
+import CloseFriendsModal from '../components/stories/CloseFriendsModal'
 import { Linkify } from '../components/RichText'
 
 function parseDate(value) {
@@ -1684,7 +1685,7 @@ const THEME_OPTIONS = [
 const SETTINGS_TABS = [
   { key: 'profile', label: 'Profile', hint: 'Photo, name and research details', icon: UserCircle },
   { key: 'appearance', label: 'Appearance', hint: 'Theme and dark mode', icon: Palette },
-  { key: 'account', label: 'Account', hint: 'Account type and deletion', icon: IdentificationCard },
+  { key: 'account', label: 'Account', hint: 'Account type, close friends and deletion', icon: IdentificationCard },
   { key: 'security', label: 'Security', hint: 'Password and devices', icon: LockKey },
   { key: 'help', label: 'Help', hint: 'Questions and contact', icon: Question, mobileOnly: true },
 ]
@@ -1748,6 +1749,33 @@ function AccountTypeSection({ user, onUserUpdate }) {
         )}
       </div>
     </form>
+  )
+}
+
+function CloseFriendsSection({ user }) {
+  const [count, setCount] = useState(null)
+  const [open, setOpen] = useState(false)
+  const load = () => api('/stories/close-friends')
+    .then((data) => setCount(Array.isArray(data?.closeFriends) ? data.closeFriends.length : 0))
+    .catch(() => setCount(null))
+  useEffect(() => { load() }, [])
+  return (
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Close friends</h2>
+        <p>Stories you share to Close friends are shown only to the people on this list.</p>
+      </div>
+      <div className="settings-fields">
+        <div className="switch-row">
+          <span>
+            <strong>Your list</strong>
+            <small>{count === null ? 'Loading…' : count === 0 ? 'No one added yet' : `${count} ${count === 1 ? 'person' : 'people'}`}</small>
+          </span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>Edit list</button>
+        </div>
+      </div>
+      {open && <CloseFriendsModal isOpen currentUser={user} onUpdated={load} onClose={() => { setOpen(false); load() }} />}
+    </section>
   )
 }
 
@@ -2063,6 +2091,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           </>}
           {tab === 'account' && <>
             <AccountTypeSection user={user} onUserUpdate={onUserUpdate} />
+            <CloseFriendsSection user={user} />
           <form className="panel settings-section" onSubmit={deleteAccount}>
             <div className="settings-section-head">
               <h2>Delete account</h2>
