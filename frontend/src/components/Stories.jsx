@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  At, CaretLeft, CaretRight, ChartBar, Check, Eye, Globe, ImageSquare, MagnifyingGlass, PaperPlaneRight, Plus, ShareFat, Sparkle, SpeakerHigh, SpeakerSlash, Star, TextAa, Trash, UsersThree, X,
+  ArrowCounterClockwise, At, CaretLeft, CaretRight, ChartBar, Check, Eye, Globe, ImageSquare, MagnifyingGlass, PaperPlaneRight, Plus, ShareFat, Sparkle, SpeakerHigh, SpeakerSlash, Star, TextAa, Trash, UsersThree, X,
 } from '@phosphor-icons/react'
 import { api } from '../api'
 import { Avatar } from './ui'
 import { timeAgo } from '../format'
+import { askConfirm, showNotice } from './confirm'
 import { AddToHighlight, StickerChip, StickerEditor, StoryActivity, StoryReplyBar, StoryStickers } from './StoryExtras'
 import { attachSticker, BACKGROUNDS, emptySticker, stickerProblem } from './story-kit'
 
@@ -17,6 +18,9 @@ const PART_SECONDS = 15
 const MAX_VIDEO_SECONDS = 60
 const TEXT_MAX = 150
 const MAX_EDGE = 1920
+const NO_FIT = { zoom: 1, x: 0, y: 0 }
+const MIN_ZOOM = 0.5
+const MAX_ZOOM = 4
 const IMAGE_TYPES = /^image\/(jpeg|png|gif|webp)$/
 const VIDEO_TYPES = /^video\/(mp4|webm|quicktime)$/
 
@@ -88,13 +92,36 @@ function readVideo(file) {
 }
 
 // Photos over 5 MB (or very large ones) are scaled down to 1920 px and saved as JPEG.
-async function prepareImage(media) {
-  if (media.file.size <= MAX_IMAGE && Math.max(media.width, media.height) <= MAX_EDGE * 2) return media.file
-  const scale = Math.min(1, MAX_EDGE / Math.max(media.width, media.height))
+const isFitted = (fit) => fit.zoom !== 1 || fit.x !== 0 || fit.y !== 0
+
+function drawFitted(canvas, media, fit) {
+  canvas.width = 1080
+  canvas.height = 1920
+  const { width, height } = canvas
+  const ctx = canvas.getContext('2d')
+  const cover = Math.max(width / media.width, height / media.height) * 1.15
+  ctx.fillStyle = '#000000'
+  ctx.fillRect(0, 0, width, height)
+  ctx.filter = 'blur(48px) brightness(0.7)'
+  ctx.drawImage(media.element, (width - media.width * cover) / 2, (height - media.height * cover) / 2, media.width * cover, media.height * cover)
+  ctx.filter = 'none'
+  const scale = Math.min(width / media.width, height / media.height) * fit.zoom
+  const w = media.width * scale
+  const h = media.height * scale
+  ctx.drawImage(media.element, width / 2 + fit.x * width - w / 2, height / 2 + fit.y * height - h / 2, w, h)
+}
+
+async function prepareImage(media, fit = NO_FIT) {
+  const fitted = isFitted(fit)
+  if (!fitted && media.file.size <= MAX_IMAGE && Math.max(media.width, media.height) <= MAX_EDGE * 2) return media.file
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(media.width * scale)
-  canvas.height = Math.round(media.height * scale)
-  canvas.getContext('2d').drawImage(media.element, 0, 0, canvas.width, canvas.height)
+  if (fitted) drawFitted(canvas, media, fit)
+  else {
+    const scale = Math.min(1, MAX_EDGE / Math.max(media.width, media.height))
+    canvas.width = Math.round(media.width * scale)
+    canvas.height = Math.round(media.height * scale)
+    canvas.getContext('2d').drawImage(media.element, 0, 0, canvas.width, canvas.height)
+  }
   const encode = (quality) => new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
   let blob = await encode(0.88)
   if (blob && blob.size > MAX_IMAGE) blob = await encode(0.7)
@@ -206,7 +233,10 @@ function StoryComposer({ me, onClose, onShared }) {
   const [stickerOpen, setStickerOpen] = useState(false)
   const [drag, setDrag] = useState(null)
   const [state, setState] = useState({ busy: false, loading: false, error: '' })
+  const [fit, setFit] = useState(NO_FIT)
   const frameRef = useRef(null)
+  const fitRef = useRef(NO_FIT)
+  const pinchRef = useRef({ points: new Map(), start: null, moved: false })
   const fileRef = useRef(null)
   const dragRef = useRef(null)
   const mediaRef = useRef(null)
@@ -224,9 +254,10 @@ function StoryComposer({ me, onClose, onShared }) {
     setLayers((list) => list.filter((layer) => layer.type !== 'text' || layer.text.trim()))
   }, [])
 
-  const close = useCallback(() => {
+  const close = useCallback(async () => {
     if (state.busy) return
-    if ((media || layers.some((layer) => layer.type === 'mention' || layer.text.trim())) && !window.confirm('Discard this story?')) return
+    if ((media || layers.some((layer) => layer.type === 'mention' || layer.text.trim()))
+      && !(await askConfirm({ title: 'Discard this story?', message: 'What you have added so far will be lost.', confirmText: 'Discard' }))) return
     onClose()
   }, [state.busy, media, layers, onClose])
 
@@ -284,6 +315,7 @@ function StoryComposer({ me, onClose, onShared }) {
       if (mediaRef.current?.kind === 'video') URL.revokeObjectURL(mediaRef.current.src)
       mediaRef.current = next
       setMedia(next)
+      applyFit(NO_FIT)
       setState({ busy: false, loading: false, error: '' })
     } catch (err) {
       setState({ busy: false, loading: false, error: err.message })
@@ -295,9 +327,67 @@ function StoryComposer({ me, onClose, onShared }) {
     if (mediaRef.current?.kind === 'video') URL.revokeObjectURL(mediaRef.current.src)
     mediaRef.current = null
     setMedia(null)
+    applyFit(NO_FIT)
+  }
+
+  const applyFit = (next) => {
+    fitRef.current = next
+    setFit(next)
+  }
+
+  const onPhoto = (e) => media?.kind === 'image'
+    && (e.target === frameRef.current || e.target.classList.contains('story-media') || e.target.classList.contains('story-media-blur'))
+
+  const beginFit = () => {
+    const [a, b] = [...pinchRef.current.points.values()]
+    pinchRef.current.start = { fit: fitRef.current, a, b, dist: b ? Math.hypot(b.x - a.x, b.y - a.y) : 0 }
+  }
+
+  const fitDown = (e) => {
+    if (!onPhoto(e)) return
+    const pinch = pinchRef.current
+    if (!pinch.points.size) pinch.moved = false
+    pinch.points.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    e.currentTarget.setPointerCapture(e.pointerId)
+    beginFit()
+  }
+
+  const fitMove = (e) => {
+    const pinch = pinchRef.current
+    if (!pinch.start || !pinch.points.has(e.pointerId)) return
+    pinch.points.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const rect = frameRef.current.getBoundingClientRect()
+    const [a, b] = [...pinch.points.values()]
+    const { start } = pinch
+    if (b && start.b) {
+      const zoom = clamp(start.fit.zoom * (Math.hypot(b.x - a.x, b.y - a.y) / (start.dist || 1)), MIN_ZOOM, MAX_ZOOM)
+      const dx = (a.x + b.x - start.a.x - start.b.x) / 2 / rect.width
+      const dy = (a.y + b.y - start.a.y - start.b.y) / 2 / rect.height
+      pinch.moved = true
+      applyFit({ zoom, x: clamp(start.fit.x + dx, -1, 1), y: clamp(start.fit.y + dy, -1, 1) })
+      return
+    }
+    const dx = a.x - start.a.x
+    const dy = a.y - start.a.y
+    if (!pinch.moved && Math.hypot(dx, dy) < 5) return
+    pinch.moved = true
+    applyFit({ ...start.fit, x: clamp(start.fit.x + dx / rect.width, -1, 1), y: clamp(start.fit.y + dy / rect.height, -1, 1) })
+  }
+
+  const fitUp = (e) => {
+    const pinch = pinchRef.current
+    if (!pinch.points.delete(e.pointerId)) return
+    if (pinch.points.size) beginFit()
+    else pinch.start = null
+  }
+
+  const fitWheel = (e) => {
+    if (!onPhoto(e)) return
+    applyFit({ ...fitRef.current, zoom: clamp(fitRef.current.zoom * Math.exp(-e.deltaY * 0.0015), MIN_ZOOM, MAX_ZOOM) })
   }
 
   const stageClick = (e) => {
+    if (pinchRef.current.moved) { pinchRef.current.moved = false; return }
     if (e.target.closest('.story-layer, .story-tool, .story-colors, .story-size, .story-mention-pick, .story-gallery, .story-sticker-editor, .story-sticker-chip')) return
     if (mentionOpen) { setMentionOpen(false); return }
     if (stickerOpen) { setStickerOpen(false); return }
@@ -388,7 +478,7 @@ function StoryComposer({ me, onClose, onShared }) {
       form.append('audience', audience)
       form.append('overlay', JSON.stringify(overlay))
       if (!media) form.append('background', background)
-      if (media?.kind === 'image') form.append('media', await prepareImage(media))
+      if (media?.kind === 'image') form.append('media', await prepareImage(media, fit))
       if (media?.kind === 'video') {
         form.append('duration', String(media.duration))
         form.append('media', media.file)
@@ -399,7 +489,7 @@ function StoryComposer({ me, onClose, onShared }) {
       }
       onShared(result?.items?.length ?? 1)
     } catch (err) {
-      if (err.shared) { window.alert(err.message); onShared(1); return }
+      if (err.shared) { onShared(1); showNotice(err.message, 'Story shared'); return }
       setState({ busy: false, loading: false, error: err.status === 404 ? 'Stories are not switched on in the server yet. Restart the SNARP backend and try again.' : err.message })
     }
   }
@@ -412,10 +502,12 @@ function StoryComposer({ me, onClose, onShared }) {
       <div className={`story-compose ${state.busy ? 'is-busy' : ''}`}>
         <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime" hidden onChange={pick} />
         <div className="story-frame-box">
-          <div ref={frameRef} className={`story-frame ${media ? `has-${media.kind}` : 'has-text'}`} style={!media ? { background: BACKGROUNDS[background] } : undefined} onClick={stageClick}>
+          <div ref={frameRef} className={`story-frame ${media ? `has-${media.kind}` : 'has-text'}`} style={!media ? { background: BACKGROUNDS[background] } : undefined} onClick={stageClick}
+            onPointerDown={fitDown} onPointerMove={fitMove} onPointerUp={fitUp} onPointerCancel={fitUp} onWheel={fitWheel}>
             {media?.kind === 'image' && <>
               <img className="story-media-blur" src={media.src} alt="" aria-hidden="true" draggable={false} />
-              <img className="story-media" src={media.src} alt="Your story" draggable={false} />
+              <img className="story-media" src={media.src} alt="Your story" draggable={false}
+                style={isFitted(fit) ? { transform: `translate(${fit.x * 100}%, ${fit.y * 100}%) scale(${fit.zoom})` } : undefined} />
             </>}
             {media?.kind === 'video' && <video className="story-media" src={media.src} autoPlay muted loop playsInline aria-label="Your story video" />}
             {empty && !state.loading && <p className="story-placeholder">Tap to type</p>}
@@ -449,6 +541,9 @@ function StoryComposer({ me, onClose, onShared }) {
                 {!media && (
                   <button type="button" className="story-tool story-tool-bg" style={{ '--bg': BACKGROUNDS[background] }} title="Change background" aria-label="Change background"
                     onClick={() => setBackground((key) => BACKGROUND_KEYS[(BACKGROUND_KEYS.indexOf(key) + 1) % BACKGROUND_KEYS.length])} />
+                )}
+                {media?.kind === 'image' && isFitted(fit) && (
+                  <button type="button" className="story-tool" onClick={() => applyFit(NO_FIT)} aria-label="Reset photo size" title="Reset photo size"><ArrowCounterClockwise size={18} /></button>
                 )}
                 {media && <button type="button" className="story-tool" onClick={removeMedia} aria-label={`Remove ${media.kind === 'video' ? 'video' : 'photo'}`} title={`Remove ${media.kind === 'video' ? 'video' : 'photo'}`}><Trash size={18} /></button>}
               </>}
@@ -598,7 +693,8 @@ export function StoryViewer({ me, groups, start, onClose, onSeen, onDeleted, onA
   const [sheet, setSheet] = useState(false)
   const [typing, setTyping] = useState(false)
   const [highlight, setHighlight] = useState(false)
-  const paused = held || sheet || typing || highlight
+  const [asking, setAsking] = useState(false)
+  const paused = held || sheet || typing || highlight || asking
   const [progress, setProgress] = useState(0)
   const [muted, setMuted] = useState(false)
   const group = groups[at.group]
@@ -688,12 +784,16 @@ export function StoryViewer({ me, groups, start, onClose, onSeen, onDeleted, onA
 
   const remove = async () => {
     const what = story.parts > 1 ? `this part (${story.part} of ${story.parts})` : 'this story'
-    if (!window.confirm(`Delete ${what}?`)) return
+    setAsking(true)
+    const ok = await askConfirm({ title: `Delete ${what}?`, message: 'It will be removed for everyone who can see it.', confirmText: 'Delete' })
+    if (!ok) { setAsking(false); return }
     try {
       await api(`/stories/${story.id}`, { method: 'DELETE' })
+      setAsking(false)
       onDeleted(story.id)
     } catch (err) {
-      window.alert(err.message)
+      await showNotice(err.message, 'Could not delete')
+      setAsking(false)
     }
   }
 

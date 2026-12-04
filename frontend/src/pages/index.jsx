@@ -17,6 +17,7 @@ import { ROLE_LABEL, messagePreview, sharedReelId, shortText, timeAgo } from '..
 import { apa, bibtex } from '../cite'
 import { FAQ } from '../content'
 import { api, apiBlob } from '../api'
+import { askConfirm } from '../components/confirm'
 import { recordView } from '../views'
 import useChat from '../useChat'
 import PaperChatThread, { AiMark } from './ChatPage'
@@ -147,7 +148,7 @@ export function Communities() {
   const loading = result.key !== requestKey
   const error = actionError || (result.key === requestKey ? result.error : '')
   const membership = async (community) => {
-    if (community.joined && !window.confirm(`Leave ${community.name}? You can join again at any time.`)) return
+    if (community.joined && !(await askConfirm({ title: `Leave ${community.name}?`, message: 'You can join again at any time.', confirmText: 'Leave' }))) return
     try {
       await api(`/communities/${community.id}/membership`, { method: 'PUT', body: { joined: !community.joined } })
       setActionError('')
@@ -239,7 +240,7 @@ export function CommunityDetail({ user }) {
     return () => { active = false }
   }, [id, page])
   const join = async () => {
-    if (community.membership_role && !window.confirm(`Leave ${community.name}? You can join again at any time.`)) return
+    if (community.membership_role && !(await askConfirm({ title: `Leave ${community.name}?`, message: 'You can join again at any time.', confirmText: 'Leave' }))) return
     try {
       await api(`/communities/${id}/membership`, { method: 'PUT', body: { joined: !community.membership_role } })
       await load()
@@ -250,7 +251,7 @@ export function CommunityDetail({ user }) {
     if (message) setFlash(message)
   }
   const disband = async () => {
-    if (!window.confirm(`Disband ${community.name}? This deletes the community, its discussions and its member list for everyone. It cannot be undone.`)) return
+    if (!(await askConfirm({ title: `Disband ${community.name}?`, message: 'This deletes the community, its discussions and its member list for everyone. It cannot be undone.', confirmText: 'Disband' }))) return
     try {
       await api(`/communities/${id}`, { method: 'DELETE' })
       navigate('/communities', { replace: true })
@@ -665,7 +666,7 @@ export function EventDetail({ user }) {
     finally { setSaving(false) }
   }
   const cancel = async () => {
-    if (!window.confirm(`Cancel “${event.title}”? Registrations will remain recorded.`)) return
+    if (!(await askConfirm({ title: `Cancel “${event.title}”?`, message: 'Registrations will remain recorded.', confirmText: 'Cancel event', cancelText: 'Keep event' }))) return
     try { await api(`/events/${id}/cancel`, { method: 'PATCH' }); await load() }
     catch (err) { setError(err.message) }
   }
@@ -1650,7 +1651,7 @@ export function MySubmissions() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const withdraw = async (paper) => {
-    if (!window.confirm(`Withdraw "${paper.title}"? It is removed from peer review together with its reviews and earlier versions. This cannot be undone.`)) return
+    if (!(await askConfirm({ title: `Withdraw "${paper.title}"?`, message: 'It is removed from peer review together with its reviews and earlier versions. This cannot be undone.', confirmText: 'Withdraw' }))) return
     setError(''); setNotice('')
     try {
       await api(`/papers/${paper.id}`, { method: 'DELETE' })
@@ -1703,7 +1704,7 @@ function AccountTypeSection({ user, onUserUpdate }) {
   const save = async (event) => {
     event.preventDefault()
     if (choice === user.role) return
-    if (choice === 'user' && !window.confirm('Switch to a Member account? You will no longer be able to submit new papers or review other papers. Your papers stay published or under review, and you can still revise them.')) return
+    if (choice === 'user' && !(await askConfirm({ title: 'Switch to a Member account?', message: 'You will no longer be able to submit new papers or review other papers. Your papers stay published or under review, and you can still revise them.', confirmText: 'Switch', tone: 'primary' }))) return
     setState({ saving: true, error: '', done: '' })
     try {
       const { role } = await api('/auth/me/role', { method: 'PUT', body: { role: choice } })

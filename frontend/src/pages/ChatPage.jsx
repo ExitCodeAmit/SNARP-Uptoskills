@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm'
 import { ArrowClockwise, Copy, PencilSimple, PaperPlaneRight, Plus, Sparkle, Trash } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
 import useChat from '../useChat'
+import { askConfirm } from '../components/confirm'
 import './ChatPage.css'
 
 function ChatMessage({ message, onRetry }) {
@@ -98,15 +99,16 @@ export default function PaperChatThread() {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event)
   }
 
-  const rename = () => {
+  const rename = async () => {
     if (!activeSession) return
-    const title = window.prompt('Rename chat', activeSession.title)
+    const title = await askConfirm({ title: 'Rename chat', input: activeSession.title, confirmText: 'Save', tone: 'primary' })
     if (title === null || !title.trim()) return
     renameSession(activeSession.id, title.trim()).catch(fail)
   }
 
-  const remove = () => {
-    if (!activeSession || !window.confirm(`Delete “${activeSession.title}” and its messages?`)) return
+  const remove = async () => {
+    if (!activeSession) return
+    if (!(await askConfirm({ title: `Delete “${activeSession.title}”?`, message: 'Its messages will be deleted too.', confirmText: 'Delete' }))) return
     deleteSession(activeSession.id).catch(fail)
   }
 

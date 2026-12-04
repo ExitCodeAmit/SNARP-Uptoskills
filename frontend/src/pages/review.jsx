@@ -8,6 +8,7 @@ import { PageHeader } from '../components/ui'
 import { PdfReader } from '../components/Overlay'
 import { ExpandableText } from '../components/RichText'
 import { timeAgo } from '../format'
+import { askConfirm } from '../components/confirm'
 
 const STATUS = {
   coauthor_check: { label: 'Co-author check', className: 'tag-blue' },
@@ -240,7 +241,7 @@ function PaperInfo({ paper, showEmail }) {
 function QuickPublish({ paper, onDone }) {
   const [state, setState] = useState({ saving: false, error: '' })
   const publish = async () => {
-    if (!window.confirm(`Publish "${paper.title}" for everyone? It will appear under Papers and in the feed, and can no longer be withdrawn.`)) return
+    if (!(await askConfirm({ title: `Publish "${paper.title}"?`, message: 'It will appear under Papers and in the feed for everyone, and can no longer be withdrawn.', confirmText: 'Publish', tone: 'primary' }))) return
     setState({ saving: true, error: '' })
     try {
       await api(`/papers/${paper.id}/publish`, { method: 'POST' })
@@ -656,7 +657,7 @@ function CoauthorChecks({ paper, viewerId, editable, onSaved }) {
 function PublishPanel({ paper, onDone }) {
   const [state, setState] = useState({ saving: false, error: '' })
   const publish = async () => {
-    if (!window.confirm(`Publish "${paper.title}" for everyone? It will appear under Papers and in the feed, and can no longer be withdrawn.`)) return
+    if (!(await askConfirm({ title: `Publish "${paper.title}"?`, message: 'It will appear under Papers and in the feed for everyone, and can no longer be withdrawn.', confirmText: 'Publish', tone: 'primary' }))) return
     setState({ saving: true, error: '' })
     try {
       await api(`/papers/${paper.id}/publish`, { method: 'POST' })
@@ -846,7 +847,7 @@ export function SubmissionFeedback({ user }) {
 
   const rounds = [...new Set(paper.reviews.map((r) => r.round))].sort((a, b) => b - a)
   const withdraw = async () => {
-    if (!window.confirm(`Withdraw "${paper.title}"? It is removed from peer review together with its reviews and earlier versions. This cannot be undone.`)) return
+    if (!(await askConfirm({ title: `Withdraw "${paper.title}"?`, message: 'It is removed from peer review together with its reviews and earlier versions. This cannot be undone.', confirmText: 'Withdraw' }))) return
     setWithdrawing('busy')
     try {
       await api(`/papers/${paper.id}`, { method: 'DELETE' })

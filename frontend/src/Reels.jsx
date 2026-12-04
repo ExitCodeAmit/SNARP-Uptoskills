@@ -11,6 +11,7 @@ import { Overlay } from './components/Overlay'
 import { Linkify } from './components/RichText'
 import ReelStudio, { ReelFrame } from './components/ReelStudio'
 import { timeAgo } from './format'
+import { askConfirm } from './components/confirm'
 
 const MODERATOR_ROLES = ['admin', 'moderator']
 const CAPTION_MAX = 2200
@@ -321,7 +322,9 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
 
   const remove = async () => {
     setMenu(false)
-    if (!window.confirm(mine ? 'Delete this reel? This cannot be undone.' : 'Remove this reel for everyone?')) return
+    if (!(await askConfirm(mine
+      ? { title: 'Delete this reel?', message: 'This cannot be undone.', confirmText: 'Delete' }
+      : { title: 'Remove this reel?', message: 'It will be removed for everyone.', confirmText: 'Remove' }))) return
     try {
       await api(`/reels/${reel.id}`, { method: 'DELETE' })
       onRemove(reel.id)

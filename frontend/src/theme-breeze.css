@@ -6533,6 +6533,32 @@ button.story-views:focus-visible {
   background: #3a1c22;
 }
 
+.overlay.confirm-dialog {
+  z-index: 1100;
+}
+
+.confirm-dialog-icon.is-info {
+  background: color-mix(in srgb, #12c3e6 16%, transparent);
+  color: #12c3e6;
+}
+
+.confirm-dialog-input {
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+.confirm-dialog-input:focus {
+  outline: 2px solid color-mix(in srgb, #12c3e6 60%, transparent);
+  outline-offset: 1px;
+}
+
 .confirm-dialog h2 {
   margin: 0 0 6px;
   font-size: 1.1rem;

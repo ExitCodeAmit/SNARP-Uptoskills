@@ -6,6 +6,7 @@ import { ChartBar, ChatCenteredDots, Question, X, Plus, Trash, PaperPlaneRight, 
 import { api } from '../api'
 import { Avatar } from './ui'
 import { timeAgo } from '../format'
+import { askConfirm } from './confirm'
 import StoryPollCard from './stories/StoryPollCard'
 import StoryQuestionCard from './stories/StoryQuestionCard'
 import StoryQuizCard from './stories/StoryQuizCard'
@@ -338,7 +339,7 @@ export function ProfileHighlights({ profile, isMe, backgrounds, renderViewer }) 
   }
 
   const remove = async (item) => {
-    if (!window.confirm(`Delete the highlight "${item.title}"? The stories in it are not deleted.`)) return
+    if (!(await askConfirm({ title: `Delete the highlight "${item.title}"?`, message: 'The stories in it are not deleted.', confirmText: 'Delete' }))) return
     try {
       await api(`/stories/highlights/${item.id}`, { method: 'DELETE' })
       setHighlights((list) => list.filter((entry) => entry.id !== item.id))

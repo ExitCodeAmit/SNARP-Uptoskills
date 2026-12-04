@@ -26,7 +26,7 @@ export function Overlay({ className = '', label, labelledBy, onClose, children }
     return () => {
       document.removeEventListener('keydown', key)
       openCount -= 1
-      if (openCount === 0) document.documentElement.classList.remove('overlay-open')
+      if (openCount === 0 && !document.querySelector('.story-overlay')) document.documentElement.classList.remove('overlay-open')
       if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus({ preventScroll: true })
     }
   }, [])

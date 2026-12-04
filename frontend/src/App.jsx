@@ -44,6 +44,7 @@ import {
 } from './pages'
 import { ReviewQueue, ReviewWorkspace, SubmissionFeedback } from './pages/review'
 import { AccessDenied, ModeratorDashboard } from './pages/admin'
+import { ConfirmHost } from './components/ConfirmDialog'
 
 const DocsHome = lazy(() => import('./docs/DocsHome'))
 const DocsEditor = lazy(() => import('./docs/DocsEditor'))
@@ -129,6 +130,7 @@ function SiteApp() {
   return (
     <ChatProvider user={user}>
     <BrowserRouter>
+      <ConfirmHost />
       <Routes>
         <Route path="/login" element={guest('login')} />
         <Route path="/signup" element={guest('signup')} />
