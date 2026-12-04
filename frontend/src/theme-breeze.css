@@ -7284,3 +7284,103 @@ button.story-views:focus-visible {
     align-items: flex-start;
   }
 }
+
+.thread-back {
+  display: none;
+}
+
+.thread-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  text-decoration: none !important;
+}
+
+.thread-person strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .messages-page.in-thread {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .messages-page.in-thread .page-head {
+    display: none;
+  }
+
+  .messages-page .inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .messages-page .inbox.is-list {
+    height: auto;
+    min-height: 0;
+  }
+
+  .messages-page .inbox.is-list > .thread {
+    display: none;
+  }
+
+  .messages-page .inbox.is-list .inbox-sidebar {
+    max-height: none;
+    border-bottom: 0;
+  }
+
+  .messages-page .inbox.is-list .inbox-list {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .messages-page .inbox.is-list .inbox-item {
+    gap: 12px;
+    padding: 10px 8px;
+  }
+
+  .messages-page .inbox.is-list .inbox-item .avatar {
+    width: 52px;
+    height: 52px;
+    font-size: 1rem;
+  }
+
+  .messages-page .inbox.is-list .inbox-text strong {
+    font-size: 0.95rem;
+  }
+
+  .messages-page .inbox.is-list .inbox-text small {
+    font-size: 0.82rem;
+  }
+
+  .messages-page .inbox.is-thread {
+    height: calc(100dvh - 92px);
+    min-height: 0;
+  }
+
+  .messages-page .inbox.is-thread .inbox-sidebar {
+    display: none;
+  }
+
+  .messages-page .inbox.is-thread .thread-head:not(.pchat-head) {
+    gap: 6px;
+    height: 56px;
+    padding: 0 10px 0 4px;
+  }
+
+  .messages-page .thread-back {
+    display: inline-grid;
+    flex: none;
+  }
+
+  .messages-page .inbox.is-thread .thread-body {
+    min-height: 0;
+  }
+
+  .messages-page .inbox.is-thread .bubble {
+    max-width: 82%;
+  }
+}

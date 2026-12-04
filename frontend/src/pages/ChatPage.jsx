@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowClockwise, Copy, PencilSimple, PaperPlaneRight, Plus, Sparkle, Trash } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowLeft, Copy, PencilSimple, PaperPlaneRight, Plus, Sparkle, Trash } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
 import useChat from '../useChat'
 import { askConfirm } from '../components/confirm'
@@ -57,7 +57,7 @@ export function AiMark({ size = 32 }) {
   )
 }
 
-export default function PaperChatThread() {
+export default function PaperChatThread({ onBack }) {
   const {
     sessions,
     activeSession,
@@ -115,6 +115,7 @@ export default function PaperChatThread() {
   return (
     <section className="thread pchat-thread" aria-label="Paper chat">
       <header className="thread-head pchat-head">
+        {onBack && <button type="button" className="icon-btn thread-back" onClick={onBack} aria-label="Back to all messages" title="Back"><ArrowLeft size={20} /></button>}
         <AiMark />
         <div className="pchat-head-title">
           <strong>Paper chat <span className="pchat-ai-tag">AI</span></strong>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
   Heart, ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Sun, Moon, Desktop, Trash, UserPlus, BookmarkSimple, DeviceMobile, SignOut,
@@ -662,8 +662,11 @@ export function EventDetail({ user }) {
 export function Messages({ user }) {
   const [convos, setConvos] = useState([])
   const [searchParams, setSearchParams] = useSearchParams()
-  const [activeId, setActiveId] = useState(searchParams.get('conversation') ?? '')
+  const location = useLocation()
+  const navigate = useNavigate()
+  const activeId = searchParams.get('conversation') ?? ''
   const aiOpen = searchParams.get('chat') === 'ai'
+  const inThread = Boolean(activeId) || aiOpen
   const { sessions: aiSessions } = useChat()
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
@@ -720,8 +723,16 @@ export function Messages({ user }) {
     const interval = setInterval(fetchMessages, 5000)
     return () => { activeRequest = false; clearInterval(interval) }
   }, [activeId])
-  const open = (id) => { setActiveId(id); setError(''); if (aiOpen) setSearchParams({}, { replace: true }) }
-  const openAi = () => { setActiveId(''); setError(''); setSearchParams({ chat: 'ai' }, { replace: true }) }
+  const go = (next) => {
+    setError('')
+    setSearchParams(next, inThread ? { replace: true, state: location.state } : { state: { fromList: true } })
+  }
+  const open = (id) => go({ conversation: String(id) })
+  const openAi = () => go({ chat: 'ai' })
+  const back = () => {
+    if (location.state?.fromList) navigate(-1)
+    else setSearchParams({}, { replace: true })
+  }
   const startConversation = async (person) => {
     try {
       const result = await api('/messages/conversations', { method: 'POST', body: { userId: person.id } })
@@ -740,10 +751,10 @@ export function Messages({ user }) {
   }
 
   return (
-    <div className="page page-wide">
+    <div className={`page page-wide messages-page ${inThread ? 'in-thread' : ''}`}>
       <PageHeader title="Messages" sub="Chat with other researchers, or ask Paper chat (AI) about any paper." />
       {error && <p className="alert" role="alert">{error}</p>}
-      <div className="panel inbox">
+      <div className={`panel inbox ${inThread ? 'is-thread' : 'is-list'}`}>
         <aside className="inbox-sidebar"><div className="inbox-compose"><label htmlFor="message-user-search" className="sr-only">New message</label><input id="message-user-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="New message: search people" />{matchingUsers.length > 0 && <ul className="message-user-results">{matchingUsers.map((person) => <li key={person.id}><button onClick={() => startConversation(person)}><Avatar name={person.name} src={person.avatar_url} size="sm" /><span>{person.name}<small>{person.institution || person.department || person.role}</small></span></button></li>)}</ul>}</div>
         <div className="inbox-ai">
           <button className={`inbox-item ${aiOpen ? 'active' : ''}`} onClick={openAi} aria-current={aiOpen ? 'true' : undefined}>
@@ -768,8 +779,13 @@ export function Messages({ user }) {
             </li>
           ))}
         </ul>{loading && <p className="muted-sm">Loading conversations…</p>}{!loading && convos.length === 0 && <p className="muted-sm inbox-empty">No conversations yet.</p>}</aside>
-        {aiOpen ? <PaperChatThread /> : <section className="thread">
-          {active ? <><header className="thread-head"><Avatar name={active.name} src={active.avatar_url} size="sm" /><strong>{active.name}</strong></header>
+        {aiOpen ? <PaperChatThread onBack={back} /> : <section className="thread">
+          {active ? <><header className="thread-head">
+            <button type="button" className="icon-btn thread-back" onClick={back} aria-label="Back to all messages" title="Back"><ArrowLeft size={20} /></button>
+            <Link className="thread-person" to={`/users/${active.other_user_id}`}>
+              <Avatar name={active.name} src={active.avatar_url} size="sm" /><strong>{active.name}</strong>
+            </Link>
+          </header>
           <div className="thread-body" ref={threadRef}>
             {messages.map((message) => {
               const reelId = sharedReelId(message.body)
