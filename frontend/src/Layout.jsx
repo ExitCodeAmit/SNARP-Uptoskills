@@ -326,8 +326,8 @@ export default function Layout({ user, onLogout }) {
               </>
             ) : (
               <>
-                <Link to={`/login?next=${next}`} className="btn btn-ghost">Log in</Link>
-                <Link to={`/signup?next=${next}`} className="btn btn-primary">Sign up</Link>
+                <Link to={`/login?next=${next}`} className="btn btn-ghost topbar-guest-btn">Log in</Link>
+                <Link to={`/signup?next=${next}`} className="btn btn-primary topbar-guest-btn">Sign up</Link>
               </>
             )}
           </div>

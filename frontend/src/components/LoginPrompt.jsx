@@ -4,6 +4,7 @@ import { X, SignIn, UserPlus } from '@phosphor-icons/react'
 import { Overlay } from './Overlay'
 import { LoginGateContext } from '../login-gate'
 import logo from '../assets/logo.png'
+import './LoginPrompt.css'
 
 const MESSAGES = {
   like: 'Log in to like posts and papers.',
