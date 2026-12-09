@@ -4205,7 +4205,7 @@ details.review-section .review-card + .review-card { padding-top: 14px; border-t
 .console-paper-head h2 { margin: 8px 0 4px; font-family: var(--k-serif); font-size: 1.6rem; font-weight: 500; line-height: 1.2; }
 .console-paper-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .console-paper-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
-.console-paper-main, .console-paper-side { display: grid; gap: 16px; min-width: 0; }
+.console-paper-main, .console-paper-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .console-paper h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 1.02rem; }
 .console-paper .review-section > h3:not(:first-child) { margin-top: 18px; }
 .console-paper .review-abstract { font-family: var(--k-serif); font-size: 1rem; line-height: 1.6; color: var(--k-fg); }
