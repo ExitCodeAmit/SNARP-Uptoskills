@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight, ArrowSquareOut, BookmarkSimple, Check, DotsThree, FilePdf, Folder,
-  FolderSimpleDashed, MagnifyingGlass, PencilSimple, Plus, Trash, X,
+  FolderSimpleDashed, MagnifyingGlass, PencilSimple, Plus, Trash, Warning, X,
 } from '@phosphor-icons/react'
 import { api, apiBlob } from './api'
 import { Avatar, PageHeader } from './components/ui'
@@ -54,7 +55,7 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
       setSaved(next); onChange?.({ is_saved: true, saved_folder_id: result.folder_id, saved_folder_name: result.folder_name, saved_item_id: result.id })
       setMessage(result.folder_is_default ? 'Saved' : `Saved to ${result.folder_name}`)
       setOpen(false)
-    } catch (err) { setMessage(err.message) }
+    } catch (err) { setMessage({ text: err.message, error: true }) }
     finally { setBusy(false) }
   }
 
@@ -64,7 +65,7 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
     if (saved.isSaved && saved.itemId) {
       setBusy(true)
       try { await api(`/saved/items/${saved.itemId}`, { method: 'DELETE' }); setSaved({ isSaved: false, folderId: null, itemId: null }); onChange?.({ is_saved: false, saved_item_id: null }); setMessage('Removed from saved') }
-      catch (err) { setMessage(err.message) }
+      catch (err) { setMessage({ text: err.message, error: true }) }
       finally { setBusy(false) }
       return
     }
@@ -73,14 +74,14 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
       const remembered = localStorage.getItem(LAST_FOLDER_KEY)
       const target = available.find((folder) => String(folder.id) === remembered) ?? available.find((folder) => folder.is_default)
       if (target) await saveTo(target.id)
-    } catch (err) { setMessage(err.message) }
+    } catch (err) { setMessage({ text: err.message, error: true }) }
   }
 
   const openMenu = async (event) => {
     event.stopPropagation()
     if (askToLogin) return askToLogin('save')
     try { if (!folders.length) await loadFolders(); setOpen((value) => !value) }
-    catch (err) { setMessage(err.message) }
+    catch (err) { setMessage({ text: err.message, error: true }) }
   }
 
   const [creating, setCreating] = useState(false)
@@ -97,7 +98,10 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
       {folders.filter((folder) => !folder.is_default).map((folder) => <button type="button" role="menuitem" key={folder.id} onClick={() => saveTo(folder.id)} disabled={busy}><Folder size={16} /> {folder.name}</button>)}
       <button type="button" role="menuitem" className="save-menu-create" onClick={createFolder}><Plus size={16} /> New folder</button>
     </div>}
-    {message && <span className="save-message" role="status"><Check size={14} /> {message}</span>}
+    {message && createPortal(
+      <div className={`save-toast ${message.error ? 'error' : ''}`} role="status">
+        {message.error ? <Warning size={16} weight="bold" /> : <Check size={16} weight="bold" />} {message.text ?? message}
+      </div>, document.body)}
     {creating && <FolderDialog onClose={() => setCreating(false)} onSaved={created} />}
   </span>
 }

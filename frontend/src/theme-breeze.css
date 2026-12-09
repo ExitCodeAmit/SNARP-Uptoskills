@@ -1327,6 +1327,18 @@
   margin-top: 16px;
 }
 
+.rail-more {
+  margin-top: 14px;
+  padding: 0;
+  color: var(--blue);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.rail-more:hover {
+  text-decoration: underline;
+}
+
 .request .avatar {
   width: 44px;
   height: 44px;

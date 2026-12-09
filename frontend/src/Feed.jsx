@@ -250,6 +250,7 @@ export default function Feed({ user, onLogout }) {
   const [scope, setScope] = useState('everyone')
   const [suggestions, setSuggestions] = useState([])
   const [followers, setFollowers] = useState([])
+  const [showAllRequests, setShowAllRequests] = useState(false)
   const [dismissed, setDismissed] = useState(readDismissed)
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
@@ -480,7 +481,7 @@ export default function Feed({ user, onLogout }) {
             <section className="rail-sec" aria-labelledby="rail-requests">
               <h3 id="rail-requests" className="rail-title">Requests {requests.length > 0 && <span className="rail-count">{requests.length}</span>}</h3>
               {requests.length === 0 && <p className="rail-empty">No new requests. When someone follows you, you can accept them as a contact here.</p>}
-              {requests.slice(0, 3).map((person) => (
+              {(showAllRequests ? requests : requests.slice(0, 3)).map((person) => (
                 <div key={person.id} className="request">
                   <Link to={`/users/${person.id}`} tabIndex={-1} aria-hidden="true">
                     <Avatar name={person.name} src={person.avatar_url} size="lg" />
@@ -494,6 +495,11 @@ export default function Feed({ user, onLogout }) {
                   </div>
                 </div>
               ))}
+              {requests.length > 3 && (
+                <button type="button" className="rail-more" onClick={() => setShowAllRequests((value) => !value)} aria-expanded={showAllRequests}>
+                  {showAllRequests ? 'Show less' : `See all ${requests.length} requests`}
+                </button>
+              )}
             </section>
 
             <section className="rail-sec" aria-labelledby="rail-suggest">

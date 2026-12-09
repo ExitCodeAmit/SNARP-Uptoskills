@@ -47,7 +47,19 @@
 
 .save-menu-create { border-top: 1px solid var(--border); margin-top: 4px; color: var(--orange-ink); }
 
-.save-message { position: absolute; left: 0; top: calc(100% + 7px); z-index: 12; display: flex; align-items: center; gap: 5px; width: max-content; max-width: 230px; padding: 7px 10px; border-radius: 7px; background: var(--text); color: #fff; font-size: .77rem; box-shadow: var(--shadow); }
+.save-toast { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); z-index: 300; display: flex; align-items: center; gap: 8px; max-width: min(420px, calc(100vw - 32px)); padding: 11px 18px; border-radius: 999px; background: #17212f; color: #ffffff; font-size: .88rem; font-weight: 600; line-height: 1.35; box-shadow: 0 12px 32px rgba(10, 16, 26, .32), 0 0 0 1px rgba(255, 255, 255, .08); transform: translateX(-50%); animation: save-toast-in .22s var(--ease); pointer-events: none; }
+
+.save-toast svg { flex: none; color: #34d399; }
+
+.save-toast.error svg { color: #fca5a5; }
+
+:root[data-theme='dark'] .save-toast { background: #f4f6fa; color: #17212f; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+
+:root[data-theme='dark'] .save-toast svg { color: #059669; }
+
+:root[data-theme='dark'] .save-toast.error svg { color: #dc2626; }
+
+@keyframes save-toast-in { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translateX(-50%); } }
 
 .saved-folder { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px; border-radius: 8px; color: var(--text-2); text-align: left; font-size: .9rem; }
 
