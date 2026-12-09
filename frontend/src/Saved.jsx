@@ -33,6 +33,12 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
     return () => document.removeEventListener('pointerdown', close)
   }, [])
 
+  useEffect(() => {
+    if (!message) return undefined
+    const timer = setTimeout(() => setMessage(''), 2600)
+    return () => clearTimeout(timer)
+  }, [message])
+
   const loadFolders = async () => {
     const result = await api('/saved/folders')
     setFolders(result)

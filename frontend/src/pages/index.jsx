@@ -407,6 +407,14 @@ function ArticlesPage({ urlParams, user }) {
     setPage(1)
     setApplied(filters)
   }
+  const navigate = useNavigate()
+  const clearFilters = () => {
+    const cleared = { q: '', author: '', domain: '', tag: '', sort: filters.sort }
+    setFilters(cleared)
+    setApplied(cleared)
+    setPage(1)
+    if (urlParams.toString()) navigate('/articles', { replace: true })
+  }
 
   return (
     <div className="page papers-page">
@@ -426,7 +434,7 @@ function ArticlesPage({ urlParams, user }) {
         {categoryError && <p className="field-error" role="status">Categories could not be loaded.</p>}
       </form>
       {user && !filtered && page === 1 && <Recommendations />}
-      {filtered && <p className="muted-sm filter-note">Showing {[applied.domain && `category "${shortText(applied.domain)}"`, applied.tag && `tag "${shortText(applied.tag)}"`, applied.q && `"${shortText(applied.q)}"`, applied.author && `author "${shortText(applied.author)}"`].filter(Boolean).join(', ')}. <Link to="/articles">Clear filters</Link></p>}
+      {filtered && <p className="muted-sm filter-note">Showing {[applied.domain && `category "${shortText(applied.domain)}"`, applied.tag && `tag "${shortText(applied.tag)}"`, applied.q && `"${shortText(applied.q)}"`, applied.author && `author "${shortText(applied.author)}"`].filter(Boolean).join(', ')}. <button type="button" className="link-btn" onClick={clearFilters}>Clear filters</button></p>}
       {filtered && <QueryTopics query={applied.q || applied.tag || applied.domain} />}
       {!filtered && page === 1 && <h2 className="section-title">All papers</h2>}
       {error && <p className="alert" role="alert">{error}</p>}
