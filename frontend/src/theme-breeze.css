@@ -1571,14 +1571,68 @@
 }
 
 .shell .settings-section {
-  grid-template-columns: 220px minmax(0, 1fr);
-  padding: 22px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 18px;
   border-color: transparent;
 }
 
-.settings-hint {
-  color: var(--text-3);
-  font-size: 0.82rem;
+.shell .settings-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.shell .settings-section-head p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.shell .settings-fields {
+  gap: 10px;
+}
+
+.settings-fields .account-types label {
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.settings-fields .account-type-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.settings-row {
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.settings-switch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+}
+
+.settings-switch-grid .switch-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.settings-switch-grid .switch-row:nth-child(-n+2) {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@container settings-pane (max-width: 640px) {
+  .settings-switch-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-switch-grid .switch-row:nth-child(2) {
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
 }
 
 .shell .theme-options {
@@ -1597,7 +1651,7 @@
 
 .shell .theme-swatch {
   position: relative;
-  height: 72px;
+  height: 46px;
   overflow: hidden;
   border-radius: 6px;
 }
@@ -1619,7 +1673,7 @@
 }
 
 .shell .theme-swatch i:nth-child(3) {
-  inset: 30px 30% auto 34%;
+  inset: 26px 30% auto 34%;
   height: 8px;
 }
 
@@ -1650,20 +1704,12 @@
 
 .switch-row small {
   color: var(--text-3);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 
 .switch-row + .switch-row {
-  padding-top: 14px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
-}
-
-.settings-label {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--text);
-  font-size: 0.92rem;
-  font-weight: 600;
 }
 
 .papers-tabs.settings-segment {
@@ -1866,7 +1912,7 @@
   }
 
   .shell .theme-swatch {
-    height: 54px;
+    height: 40px;
   }
 }
 
@@ -7692,8 +7738,8 @@ button.story-views:focus-visible {
 @container settings-pane (max-width: 680px) {
   .shell .settings-section {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-    padding: 18px;
+    gap: 12px;
+    padding: 14px;
   }
 }
 
@@ -7707,7 +7753,8 @@ button.story-views:focus-visible {
     flex-wrap: wrap;
   }
 
-  .shell .theme-options {
-    grid-template-columns: minmax(0, 1fr);
+  .shell .theme-option {
+    padding: 6px;
+    font-size: 0.85rem;
   }
 }

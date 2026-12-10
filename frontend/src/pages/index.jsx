@@ -1764,8 +1764,8 @@ const SETTINGS_TABS = [
 ]
 
 const ACCOUNT_TYPES = [
-  { role: 'user', title: 'Member', icon: BookOpenText, text: 'Read and discuss research: post, comment, follow researchers, join communities and events.' },
-  { role: 'author', title: 'Author', icon: PenNib, text: 'Everything a member can do, plus submit papers for publication and peer-review other researchers\' papers.' },
+  { role: 'user', title: 'Member', icon: BookOpenText, text: 'Post, comment, follow and join communities.' },
+  { role: 'author', title: 'Author', icon: PenNib, text: 'Member features plus submitting and reviewing papers.' },
 ]
 
 function AccountTypeSection({ user, onUserUpdate }) {
@@ -1791,7 +1791,7 @@ function AccountTypeSection({ user, onUserUpdate }) {
     <form className="panel settings-section" onSubmit={save}>
       <div className="settings-section-head">
         <h2>Account type</h2>
-        <p>{switchable ? 'Switch between Member and Author at any time.' : 'Your role is assigned by an administrator.'}</p>
+        <p>{switchable ? 'Switch any time.' : 'Set by an administrator.'}</p>
       </div>
       <div className="settings-fields">
         {state.done && <p className="notice" role="status">{state.done}</p>}
@@ -1836,7 +1836,7 @@ function CloseFriendsSection({ user }) {
     <section className="panel settings-section">
       <div className="settings-section-head">
         <h2>Close friends</h2>
-        <p>Stories you share to Close friends are shown only to the people on this list.</p>
+        <p>Who sees your Close friends stories.</p>
       </div>
       <div className="settings-fields">
         <div className="switch-row">
@@ -1853,17 +1853,17 @@ function CloseFriendsSection({ user }) {
 }
 
 const NOTIFICATION_GROUPS = [
-  { key: 'likes', label: 'Likes and reactions', text: 'Someone likes your post, paper or reel, or reacts to your story.' },
-  { key: 'comments', label: 'Comments and replies', text: 'Comments on your posts, papers and reels, and replies to your stories.' },
-  { key: 'follows', label: 'New followers', text: 'Someone starts following you.' },
-  { key: 'mentions', label: 'Mentions and tags', text: 'You are tagged in a reel, mentioned in a story or your story is reshared.' },
-  { key: 'stories', label: 'Story activity', text: 'Poll votes, quiz answers and responses to your story questions.' },
-  { key: 'messages', label: 'Message alerts', text: 'A bell alert for new messages. Unread chats still show in Messages.' },
+  { key: 'likes', label: 'Likes and reactions', text: 'On your posts, papers, reels and stories' },
+  { key: 'comments', label: 'Comments and replies', text: 'On your posts, papers, reels and stories' },
+  { key: 'follows', label: 'New followers', text: 'When someone follows you' },
+  { key: 'mentions', label: 'Mentions and tags', text: 'Tags, mentions and story reshares' },
+  { key: 'stories', label: 'Story activity', text: 'Poll, quiz and question replies' },
+  { key: 'messages', label: 'Message alerts', text: 'Bell alerts for new messages' },
 ]
 
 const MESSAGE_AUDIENCES = [
-  { value: 'everyone', title: 'Everyone', icon: UsersThree, text: 'Any SNARP member can start a chat with you.' },
-  { value: 'following', title: 'People you follow', icon: UserCheck, text: 'Only people you follow can start a chat or send you messages.' },
+  { value: 'everyone', title: 'Everyone', icon: UsersThree, text: 'Any SNARP member' },
+  { value: 'following', title: 'People you follow', icon: UserCheck, text: 'Only people you follow' },
 ]
 
 const TEXT_SIZE_LABELS = { small: 'Small', default: 'Default', large: 'Large' }
@@ -1901,20 +1901,22 @@ function NotificationsSection() {
     <section className="panel settings-section">
       <div className="settings-section-head">
         <h2>What you hear about</h2>
-        <p>Turn off the alerts you don't need. Paper reviews, co-author requests and document invites always reach you because they need your action.</p>
+        <p>Reviews, co-author requests and invites always come through.</p>
       </div>
       <div className="settings-fields">
         {error && <p className="alert" role="alert">{error}</p>}
         {!prefs ? <p className="muted">Loading…</p> : <>
-          {NOTIFICATION_GROUPS.map(({ key, label, text }) => (
-            <label key={key} className="switch-row">
-              <span><strong>{label}</strong><small>{text}</small></span>
-              <input type="checkbox" role="switch" className="switch" checked={!muted.includes(key)} onChange={(e) => toggle(key, e.target.checked)} />
-            </label>
-          ))}
+          <div className="settings-switch-grid">
+            {NOTIFICATION_GROUPS.map(({ key, label, text }) => (
+              <label key={key} className="switch-row">
+                <span><strong>{label}</strong><small>{text}</small></span>
+                <input type="checkbox" role="switch" className="switch" checked={!muted.includes(key)} onChange={(e) => toggle(key, e.target.checked)} />
+              </label>
+            ))}
+          </div>
           <div className="form-actions">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => save({ muted_notification_groups: allOn ? NOTIFICATION_GROUPS.map((item) => item.key) : [] })}>
-              {allOn ? <><BellSlash size={15} /> Mute all of these</> : <><Bell size={15} /> Turn all on</>}
+              {allOn ? <><BellSlash size={15} /> Mute all</> : <><Bell size={15} /> Turn all on</>}
             </button>
           </div>
         </>}
@@ -1947,8 +1949,8 @@ function PrivacySection() {
     <>
       <section className="panel settings-section">
         <div className="settings-section-head">
-          <h2>Messages</h2>
-          <p>Choose who can start a chat with you. Chats you already have stay in your inbox.</p>
+          <h2>Who can message you</h2>
+          <p>Existing chats stay.</p>
         </div>
         <div className="settings-fields">
           {error && <p className="alert" role="alert">{error}</p>}
@@ -1969,12 +1971,12 @@ function PrivacySection() {
       <section className="panel settings-section">
         <div className="settings-section-head">
           <h2>Leaderboard</h2>
-          <p>Your points still count. Turning this off only hides your name from the weekly and monthly rankings.</p>
+          <p>Points still count when hidden.</p>
         </div>
         <div className="settings-fields">
           {prefs && (
             <label className="switch-row">
-              <span><strong>Show me on the leaderboard</strong><small>{prefs.hide_from_leaderboard ? 'Hidden from other people right now' : 'Visible to everyone on SNARP'}</small></span>
+              <span><strong>Show me on the leaderboard</strong><small>{prefs.hide_from_leaderboard ? 'Hidden' : 'Visible to everyone'}</small></span>
               <input type="checkbox" role="switch" className="switch" checked={!prefs.hide_from_leaderboard} onChange={(e) => save({ hide_from_leaderboard: !e.target.checked })} />
             </label>
           )}
@@ -1983,7 +1985,7 @@ function PrivacySection() {
       <section className="panel settings-section">
         <div className="settings-section-head">
           <h2>Your data</h2>
-          <p>Download a copy of your profile, posts, comments, papers, follows, communities and saved items as a JSON file.</p>
+          <p>A JSON copy of everything you've added.</p>
         </div>
         <div className="settings-fields">
           {exportError && <p className="alert" role="alert">{exportError}</p>}
@@ -2004,11 +2006,11 @@ function DisplaySection() {
     <section className="panel settings-section">
       <div className="settings-section-head">
         <h2>Display</h2>
-        <p>Make text easier to read and calm the animations on this device.</p>
+        <p>On this device.</p>
       </div>
       <div className="settings-fields">
-        <div className="field">
-          <span className="settings-label" id="text-size-label">Text size</span>
+        <div className="switch-row settings-row">
+          <span><strong id="text-size-label">Text size</strong></span>
           <div className="papers-tabs settings-segment" role="radiogroup" aria-labelledby="text-size-label">
             {TEXT_SIZES.map((size) => (
               <button key={size} type="button" role="radio" aria-checked={text === size} className={text === size ? 'active' : ''} onClick={() => setDisplay({ text: size })}>
@@ -2018,7 +2020,7 @@ function DisplaySection() {
           </div>
         </div>
         <label className="switch-row">
-          <span><strong>Reduce motion</strong><small>Turns off sliding, fading and zooming effects.</small></span>
+          <span><strong>Reduce motion</strong><small>Fewer animations</small></span>
           <input type="checkbox" role="switch" className="switch" checked={motion === 'reduce'} onChange={(e) => setDisplay({ motion: e.target.checked ? 'reduce' : 'full' })} />
         </label>
       </div>
@@ -2051,8 +2053,8 @@ function SessionsSection() {
   return (
     <section className="panel settings-section">
       <div className="settings-section-head">
-        <h2>Where you're logged in</h2>
-        <p>Sign out of any device you don't recognise. Sessions end on their own after 7 days, or 1 day without "Keep me logged in".</p>
+        <h2>Devices</h2>
+        <p>Sign out of any you don't recognise.</p>
       </div>
       <div className="settings-fields">
         {error && <p className="alert" role="alert">{error}</p>}
@@ -2210,7 +2212,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
 
   return (
     <div className="page page-wide settings-layout">
-      <PageHeader title="Settings" sub="Manage your profile, how SNARP looks, your alerts, privacy, account and sign-in security." />
+      <PageHeader title="Settings" sub="Profile, appearance, alerts, privacy and security." />
       <div className="settings-shell">
         <nav className="settings-nav" aria-label="Settings sections">
           {SETTINGS_TABS.map(({ key, label, hint, icon: Icon, mobileOnly }) => (
@@ -2228,7 +2230,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           {profile && <form className="panel settings-section" onSubmit={saveProfile}>
             <div className="settings-section-head">
               <h2>Profile</h2>
-              <p>Shown on your public profile and next to your posts.</p>
+              <p>Shown on your public profile.</p>
             </div>
             <div className="settings-fields">
             <div className="settings-avatar">
@@ -2306,7 +2308,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           <section className="panel settings-section">
             <div className="settings-section-head">
               <h2>Theme</h2>
-              <p>Choose how SNARP looks on this device. System follows your computer's setting.</p>
+              <p>On this device.</p>
             </div>
             <div className="settings-fields">
               <div className="theme-options" role="radiogroup" aria-label="Theme">
@@ -2318,20 +2320,6 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
                   </button>
                 ))}
               </div>
-              <p className="settings-hint">Showing the {theme.resolved} theme now.</p>
-            </div>
-          </section>
-          <section className="panel settings-section">
-            <div className="settings-section-head">
-              <h2>Quick switch</h2>
-              <p>Flip between light and dark without leaving this page.</p>
-            </div>
-            <div className="settings-fields">
-              <label className="switch-row">
-                <span><strong>Dark mode</strong><small>{theme.preference === 'system' ? 'Following your system right now' : 'Set on this device'}</small></span>
-                <input type="checkbox" role="switch" className="switch" checked={theme.resolved === 'dark'}
-                  onChange={(e) => theme.setPreference(e.target.checked ? 'dark' : 'light')} />
-              </label>
             </div>
           </section>
           <DisplaySection />
@@ -2344,7 +2332,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           <form className="panel settings-section" onSubmit={deleteAccount}>
             <div className="settings-section-head">
               <h2>Delete account</h2>
-              <p>Permanently removes your profile, posts, comments, messages, papers, and the communities and events you organise.</p>
+              <p>Removes your profile and everything you've posted. This can't be undone.</p>
             </div>
             <div className="settings-fields">
               {deleteState.error && <p className="alert" role="alert">{deleteState.error}</p>}
@@ -2371,7 +2359,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           <form className="panel settings-section" onSubmit={changePassword}>
             <div className="settings-section-head">
               <h2>Password</h2>
-              <p>Changing your password signs you out on every other device.</p>
+              <p>Signs you out on other devices.</p>
             </div>
             <div className="settings-fields">
               {passwordState.done && <p className="notice" role="status">Password changed.</p>}
