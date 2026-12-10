@@ -6,6 +6,7 @@ import {
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
   Buildings, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
   ChartBar, ChatCenteredDots, ShareFat, Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, TextAa, UserCheck,
+  Hash, SquaresFour, SortAscending,
 } from '@phosphor-icons/react'
 import { TEXT_SIZES, useDisplay, useTheme } from '../theme'
 import { Avatar, PageHeader } from '../components/ui'
@@ -221,14 +222,20 @@ export function Communities() {
       <PageHeader title="Communities" sub="Join research groups, share them with others and keep your list tidy.">
         {!creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New community</button>}
       </PageHeader>
-      <CommunityTabs />
+      <div className="community-toolbar">
+        <CommunityTabs />
+        <div className="field community-search" role="search">
+          <label htmlFor="community-search" className="sr-only">Search communities</label>
+          <MagnifyingGlass size={17} className="paper-search-icon" aria-hidden="true" />
+          <input id="community-search" type="search" maxLength={120} value={query} onChange={(e) => { setQuery(e.target.value); setCommunityPage(1) }} placeholder="Search communities by name, topic or description" />
+        </div>
+      </div>
       {error && <p className="alert" role="alert">{error}</p>}
       {flash && <p className="notice" role="status">{flash}</p>}
       {creating && <form className="panel form-panel community-create" onSubmit={create}><h2>New community</h2><div className="form-row">
         <div className="field"><label htmlFor="community-name">Name</label><input id="community-name" maxLength={100} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
         <div className="field"><label htmlFor="community-category">Research topic</label><input id="community-category" maxLength={120} required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Computer science, education…" /></div>
       </div><div className="field"><label htmlFor="community-description">Description</label><textarea id="community-description" maxLength={2000} rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div><div className="form-actions"><button className="btn btn-primary" disabled={saving}>{saving ? 'Creating…' : 'Create community'}</button><button type="button" className="btn btn-ghost" onClick={() => setCreating(false)}>Cancel</button></div></form>}
-      <div className="field community-search"><label htmlFor="community-search" className="sr-only">Search communities</label><input id="community-search" maxLength={120} value={query} onChange={(e) => { setQuery(e.target.value); setCommunityPage(1) }} placeholder="Search communities" /></div>
       {!loading && (hiddenHere > 0 || showHidden) && (
         <p className="muted-sm community-hidden-note">
           {showHidden ? 'Communities you removed from this device.' : `${hiddenHere} removed from this device.`}
@@ -407,6 +414,12 @@ function ArticlesPage({ urlParams, user }) {
     setPage(1)
     setApplied(filters)
   }
+  const applyNow = (field, value) => {
+    const next = { ...filters, [field]: value }
+    setFilters(next)
+    setApplied(next)
+    setPage(1)
+  }
   const navigate = useNavigate()
   const clearFilters = () => {
     const cleared = { q: '', author: '', domain: '', tag: '', sort: filters.sort }
@@ -420,16 +433,42 @@ function ArticlesPage({ urlParams, user }) {
     <div className="page papers-page">
       <PageHeader title="Papers" sub="Browse published research, keep a reading list and follow your own submissions." />
       {user && <PapersTabs />}
-      <form className="paper-search-form" onSubmit={apply}>
+      <form className="paper-search-form" onSubmit={apply} role="search">
         <div className="paper-search-bar">
-          <div className="field"><label htmlFor="paper-query" className="sr-only">Search papers</label><SuggestBox id="paper-query" showPeople={false} value={filters.q} onChange={(value) => update('q', value)} onSubmit={() => { setPage(1); setApplied(filters) }} placeholder="Search by title, abstract, DOI or keyword" inputProps={{ maxLength: 200 }} /></div>
-          <button className="btn btn-primary" type="submit">Search</button>
-        </div>
-        <div className="paper-filters">
-          <div className="field"><label htmlFor="paper-author">Author</label><input id="paper-author" maxLength={120} value={filters.author} onChange={(event) => update('author', event.target.value)} placeholder="Any" /></div>
-          <div className="field"><label htmlFor="paper-tag">Tag</label><input id="paper-tag" maxLength={40} value={filters.tag} onChange={(event) => update('tag', event.target.value)} placeholder="Any" /></div>
-          <div className="field"><label htmlFor="paper-domain">Category</label><select id="paper-domain" value={filters.domain} onChange={(event) => update('domain', event.target.value)}><option value="">All</option>{categories.map((domain) => <option key={domain} value={domain}>{domain}</option>)}</select></div>
-          <div className="field"><label htmlFor="paper-sort">Sort</label><select id="paper-sort" value={filters.sort} onChange={(event) => update('sort', event.target.value)}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="title_asc">Title A-Z</option><option value="title_desc">Title Z-A</option></select></div>
+          <div className="field paper-search-query">
+            <label htmlFor="paper-query" className="sr-only">Search papers</label>
+            <MagnifyingGlass size={17} className="paper-search-icon" aria-hidden="true" />
+            <SuggestBox id="paper-query" showPeople={false} value={filters.q} onChange={(value) => update('q', value)} onSubmit={() => { setPage(1); setApplied(filters) }} placeholder="Title, abstract, DOI or keyword" inputProps={{ maxLength: 200 }} />
+          </div>
+          <div className="field paper-search-filter">
+            <label htmlFor="paper-author" className="sr-only">Author</label>
+            <UserCircle size={16} className="paper-search-icon" aria-hidden="true" />
+            <input id="paper-author" maxLength={120} value={filters.author} onChange={(event) => update('author', event.target.value)} placeholder="Author" />
+          </div>
+          <div className="field paper-search-filter">
+            <label htmlFor="paper-tag" className="sr-only">Tag</label>
+            <Hash size={16} className="paper-search-icon" aria-hidden="true" />
+            <input id="paper-tag" maxLength={40} value={filters.tag} onChange={(event) => update('tag', event.target.value)} placeholder="Tag" />
+          </div>
+          <div className="field paper-search-filter">
+            <label htmlFor="paper-domain" className="sr-only">Category</label>
+            <SquaresFour size={16} className="paper-search-icon" aria-hidden="true" />
+            <select id="paper-domain" value={filters.domain} onChange={(event) => applyNow('domain', event.target.value)}>
+              <option value="">All categories</option>
+              {categories.map((domain) => <option key={domain} value={domain}>{domain}</option>)}
+            </select>
+          </div>
+          <div className="field paper-search-filter">
+            <label htmlFor="paper-sort" className="sr-only">Sort</label>
+            <SortAscending size={16} className="paper-search-icon" aria-hidden="true" />
+            <select id="paper-sort" value={filters.sort} onChange={(event) => applyNow('sort', event.target.value)}>
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="title_asc">Title A-Z</option>
+              <option value="title_desc">Title Z-A</option>
+            </select>
+          </div>
+          <button className="btn btn-primary paper-search-go" type="submit"><MagnifyingGlass size={16} weight="bold" /> <span>Search</span></button>
         </div>
         {categoryError && <p className="field-error" role="status">Categories could not be loaded.</p>}
       </form>

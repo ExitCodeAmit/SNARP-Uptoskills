@@ -2015,7 +2015,7 @@
 }
 
 .papers-page .paper-search-form {
-  padding: 16px;
+  padding: 10px;
   border-radius: 8px;
   background: var(--surface);
   box-shadow: var(--b-card);
@@ -2377,7 +2377,7 @@
   }
 
   .papers-page .paper-search-form {
-    padding: 12px;
+    padding: 8px;
   }
 
   .recs-fold .recs-head {
