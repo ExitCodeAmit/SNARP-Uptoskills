@@ -2215,26 +2215,36 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
       <PageHeader title="Settings" sub="Profile, appearance, alerts, privacy and security." />
       <div className="settings-shell">
         <nav className="settings-nav" aria-label="Settings sections">
-          {SETTINGS_TABS.map(({ key, label, hint, icon: Icon, mobileOnly }) => (
+          {SETTINGS_TABS.map(({ key, label, icon: Icon, mobileOnly }) => (
             <button key={key} type="button" className={`${tab === key ? 'active' : ''} ${mobileOnly ? 'settings-tab-mobile' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => openTab(key)}>
-              <Icon size={18} />
-              <span><strong>{label}</strong><small>{hint}</small></span>
+              <span className="settings-nav-icon"><Icon size={17} weight={tab === key ? 'fill' : 'regular'} /></span>
+              <strong>{label}</strong>
             </button>
           ))}
         </nav>
         <div className="settings-panes" aria-label={current.label}>
-          <h2 className="settings-pane-title">{current.label}</h2>
+          <div className="settings-pane-head">
+            <span className="settings-pane-icon"><current.icon size={20} weight="fill" /></span>
+            <div>
+              <h2>{current.label}</h2>
+              <p>{current.hint}</p>
+            </div>
+          </div>
           {tab === 'profile' && <>
           {saved && <p className="notice" role="status">Profile updated.</p>}
           {saveError && <p className="alert" role="alert">{saveError}</p>}
           {profile && <form className="panel settings-section" onSubmit={saveProfile}>
             <div className="settings-section-head">
-              <h2>Profile</h2>
-              <p>Shown on your public profile.</p>
+              <h2>Public profile</h2>
+              <p>Visible to everyone.</p>
             </div>
             <div className="settings-fields">
             <div className="settings-avatar">
               <Avatar name={user.name} size="lg" src={user.avatar_url} />
+              <span className="settings-avatar-text">
+                <strong>{user.name}</strong>
+                <small>JPG, PNG, GIF or WebP</small>
+              </span>
               <input
                 ref={photoInput}
                 type="file"
@@ -2244,7 +2254,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
               />
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="btn btn-secondary btn-sm"
                 onClick={() => photoInput.current?.click()}
                 disabled={photoSaving}
               >
@@ -2297,7 +2307,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
               </div>)}
               <button type="button" className="btn btn-ghost btn-sm add-link" onClick={() => setField('links', [...profile.links, { label: '', url: '' }])} disabled={profile.links.length >= 5}><Plus size={14} /> Add link</button>
             </div>
-            <div className="form-actions">
+            <div className="form-actions settings-save">
               <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
               <Link className="btn btn-ghost" to={`/users/${user.id}`}>View profile</Link>
             </div>
@@ -2382,7 +2392,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
                     onChange={(e) => setPasswords((current) => ({ ...current, confirm: e.target.value }))} />
                 </div>
               </div>
-              <div className="form-actions">
+              <div className="form-actions settings-save">
                 <button className="btn btn-primary" disabled={passwordState.saving}>{passwordState.saving ? 'Changing…' : 'Change password'}</button>
               </div>
             </div>
