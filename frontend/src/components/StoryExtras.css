@@ -505,3 +505,291 @@
     opacity: 1;
   }
 }
+
+.story-photo-editor {
+  position: absolute;
+  inset: auto 12px 12px;
+  z-index: 5;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(15, 17, 22, 0.82);
+  color: #ffffff;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(14px) saturate(1.3);
+  cursor: default;
+}
+
+.story-filter-list {
+  display: flex;
+  gap: 10px;
+  margin: 0 -4px;
+  padding: 2px 4px 4px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.story-filter-list button {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 62px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.72rem;
+  font-weight: 600;
+  scroll-snap-align: start;
+  transition: color 0.15s ease;
+}
+
+.story-filter-list img {
+  width: 62px;
+  height: 78px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  object-fit: cover;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease;
+}
+
+.story-filter-list button:hover img {
+  transform: translateY(-2px);
+}
+
+.story-filter-list button.active {
+  color: #ffffff;
+}
+
+.story-filter-list button.active img {
+  border-color: #ffffff;
+  transform: scale(1.04);
+}
+
+.story-rotate {
+  display: grid;
+  gap: 10px;
+}
+
+.story-rotate-dial {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.story-rotate-dial output {
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-rotate-range {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  accent-color: #ffffff;
+  cursor: ew-resize;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.story-rotate-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.25) 0 49.6%, #ffffff 49.6% 50.4%, rgba(255, 255, 255, 0.25) 50.4%);
+}
+
+.story-rotate-range::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.story-rotate-range::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.story-rotate-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.story-rotate-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.story-rotate-actions button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease;
+}
+
+.story-rotate-actions button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.story-rotate-actions button.active {
+  background: #ffffff;
+  color: #111111;
+}
+
+.story-rotate-actions button:disabled {
+  opacity: 0.45;
+}
+
+.story-photo-done {
+  justify-self: end;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111111;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.story-frame.has-image .story-media {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+.story-frame.is-gesturing .story-media {
+  transition: none;
+}
+
+.story-photo-editor,
+.story-sticker-editor,
+.story-mention-pick {
+  animation: story-panel-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes story-panel-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.story-overlay {
+  animation: overlay-fade 0.2s ease;
+}
+
+.story-view,
+.story-compose {
+  animation: story-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes story-pop {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+.story-tool {
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.story-tool:active {
+  transform: scale(0.9);
+}
+
+.story-view > :not(.story-frame, .story-sheet, .story-tap, .story-highlight-sheet) {
+  transition: opacity 0.2s ease;
+}
+
+.story-view.is-held > :not(.story-frame, .story-sheet, .story-tap, .story-highlight-sheet, .story-sticker) {
+  opacity: 0;
+  transition-delay: 0.22s;
+}
+
+.story-paused {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  backdrop-filter: blur(8px);
+  animation: story-panel-in 0.22s ease;
+}
+
+@property --ring-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 210deg;
+}
+
+.story-ring:not(.story-ring-seen, .story-ring-none) {
+  background: conic-gradient(from var(--ring-angle), #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75);
+}
+
+.story-ring:not(.story-ring-seen, .story-ring-none):hover {
+  animation: story-ring-spin 1.8s linear infinite;
+}
+
+.story-ring:active {
+  transform: scale(0.94);
+}
+
+@keyframes story-ring-spin {
+  to { --ring-angle: 570deg; }
+}
+
+:root[data-theme='dark'] .story-highlight-sheet .story-reply-note {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+:root[data-theme='dark'] .story-activity-reactions span {
+  background: #232833;
+}
+
+:root[data-theme='dark'] .story-activity-block h3,
+:root[data-theme='dark'] .story-activity-option small,
+:root[data-theme='dark'] .story-highlight-pick small {
+  color: #9aa3b2;
+}
+
+:root[data-theme='dark'] .story-activity-person small {
+  color: #b8bfcc;
+}
+
+:root[data-theme='dark'] .story-highlight-pick button:hover {
+  background: #232833;
+}
+
+:root[data-theme='dark'] .story-highlight-new input {
+  border-color: #343a46;
+  background: #12151b;
+  color: #eef1f6;
+}
+
+:root[data-motion='reduce'] .story-ring:hover {
+  animation: none;
+}
