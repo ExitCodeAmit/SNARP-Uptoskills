@@ -80,8 +80,12 @@ function ReelComments({ reel, viewer, onCount, onClose }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [replyTo, setReplyTo] = useState(null)
+  const [open, setOpen] = useState(() => new Set())
   const listRef = useRef(null)
+  const inputRef = useRef(null)
   const canModerate = MODERATOR_ROLES.includes(viewer.role)
+  const mine = (comment) => String(comment.user_id) === String(viewer.id)
 
   useEffect(() => {
     let active = true
@@ -91,31 +95,110 @@ function ReelComments({ reel, viewer, onCount, onClose }) {
     return () => { active = false }
   }, [reel.id])
 
+  const threads = useMemo(() => {
+    const list = comments ?? []
+    const ids = new Set(list.map((item) => String(item.id)))
+    const replies = new Map()
+    for (const item of list) {
+      if (item.parent_id == null || !ids.has(String(item.parent_id))) continue
+      const key = String(item.parent_id)
+      replies.set(key, [...(replies.get(key) ?? []), item])
+    }
+    return list.filter((item) => item.parent_id == null || !ids.has(String(item.parent_id)))
+      .map((item) => ({ comment: item, replies: replies.get(String(item.id)) ?? [] }))
+  }, [comments])
+
+  const startReply = (comment) => {
+    const root = comment.parent_id ?? comment.id
+    setReplyTo({ id: comment.id, root: String(root), name: comment.author_name })
+    if (!mine(comment) && !draft.trim()) setDraft(`@${comment.author_name} `)
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
+  const cancelReply = () => {
+    if (replyTo && draft.trim() === `@${replyTo.name}`) setDraft('')
+    setReplyTo(null)
+  }
+
   const add = async (event) => {
     event.preventDefault()
     if (!draft.trim()) return
     setBusy(true)
     setError('')
     try {
-      const comment = await api(`/reels/${reel.id}/comments`, { method: 'POST', body: { body: draft.trim() } })
+      const body = { body: draft.trim(), ...(replyTo ? { parentId: replyTo.id } : {}) }
+      const comment = await api(`/reels/${reel.id}/comments`, { method: 'POST', body })
       setComments((current) => [...(current ?? []), comment])
       setDraft('')
       onCount(1)
-      requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }))
+      if (replyTo) {
+        const root = replyTo.root
+        setOpen((current) => new Set(current).add(root))
+        setReplyTo(null)
+        requestAnimationFrame(() => document.getElementById(`reel-comment-row-${comment.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+      } else {
+        requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }))
+      }
     } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  const like = async (comment) => {
+    const liked = !comment.liked_by_me
+    const patch = (values) => setComments((current) => current.map((item) => (item.id === comment.id ? { ...item, ...values } : item)))
+    patch({ liked_by_me: liked, like_count: Math.max(0, (comment.like_count ?? 0) + (liked ? 1 : -1)) })
+    try {
+      patch(await api(`/reel-comments/${comment.id}/like`, { method: 'PUT', body: { liked } }))
+    } catch (err) {
+      patch({ liked_by_me: comment.liked_by_me, like_count: comment.like_count })
+      setError(err.message)
+    }
   }
 
   const remove = async (comment) => {
     setError('')
     try {
       await api(`/reel-comments/${comment.id}`, { method: 'DELETE' })
-      setComments((current) => current.filter((item) => item.id !== comment.id))
-      onCount(-1)
+      const gone = comments.filter((item) => item.id === comment.id || String(item.parent_id) === String(comment.id))
+      setComments((current) => current.filter((item) => !gone.includes(item)))
+      if (replyTo && gone.some((item) => String(item.id) === String(replyTo.id))) setReplyTo(null)
+      onCount(-gone.length)
     } catch (err) { setError(err.message) }
   }
 
+  const toggleReplies = (id) => setOpen((current) => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+
+  const row = (comment, reply = false) => (
+    <div className={`comment-row reel-comment ${reply ? 'is-reply' : ''}`} key={comment.id} id={`reel-comment-row-${comment.id}`}>
+      <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" />
+      <div>
+        <p className="comment-head">
+          <Link to={`/users/${comment.user_id}`} onClick={onClose}><strong>{comment.author_name}</strong></Link>
+          <time dateTime={comment.created_at}>{timeAgo(comment.created_at)}</time>
+        </p>
+        <p><Linkify text={comment.body} /></p>
+        <div className="reel-comment-actions">
+          {comment.like_count > 0 && <span>{comment.like_count === 1 ? '1 like' : `${compact.format(comment.like_count)} likes`}</span>}
+          {!(reel.comments_off && String(reel.user_id) !== String(viewer.id)) && (
+            <button type="button" onClick={() => startReply(comment)}>Reply</button>
+          )}
+          {(mine(comment) || String(reel.user_id) === String(viewer.id) || canModerate) && (
+            <button type="button" className="link-danger" onClick={() => remove(comment)}>{mine(comment) ? 'Delete' : 'Remove'}</button>
+          )}
+        </div>
+      </div>
+      <button type="button" className={`reel-comment-like ${comment.liked_by_me ? 'liked' : ''}`} onClick={() => like(comment)}
+        aria-pressed={!!comment.liked_by_me} aria-label={comment.liked_by_me ? 'Unlike comment' : 'Like comment'}>
+        <Heart size={15} weight={comment.liked_by_me ? 'fill' : 'regular'} key={comment.liked_by_me ? 'on' : 'off'} />
+      </button>
+    </div>
+  )
+
   return (
-    <Overlay className="comments-sheet" labelledBy={`reel-comments-${reel.id}`} onClose={onClose}>
+    <Overlay className="comments-sheet reel-comments-sheet" labelledBy={`reel-comments-${reel.id}`} onClose={onClose}>
       <span className="comments-grip" aria-hidden="true" />
       <header className="comments-sheet-head">
         <h2 id={`reel-comments-${reel.id}`}>Comments <span>{reel.comment_count}</span></h2>
@@ -136,33 +219,43 @@ function ReelComments({ reel, viewer, onCount, onClose }) {
         )}
         {comments === null ? (
           [0, 1, 2].map((i) => <div className="comment-row" key={i} aria-hidden="true"><span className="avatar avatar-sm skeleton" /><span className="skeleton skeleton-line" /></div>)
-        ) : comments.length === 0 ? (
+        ) : threads.length === 0 ? (
           <p className="comments-empty"><ChatCircle size={28} /> <strong>No comments yet</strong><span>Start the conversation.</span></p>
-        ) : comments.map((comment) => (
-          <div className="comment-row" key={comment.id}>
-            <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" />
-            <div>
-              <p className="comment-head">
-                <Link to={`/users/${comment.user_id}`} onClick={onClose}><strong>{comment.author_name}</strong></Link>
-                <time dateTime={comment.created_at}>{timeAgo(comment.created_at)}</time>
-              </p>
-              <p><Linkify text={comment.body} /></p>
+        ) : threads.map(({ comment, replies }) => {
+          const key = String(comment.id)
+          const shown = open.has(key)
+          return (
+            <div className="reel-thread" key={comment.id}>
+              {row(comment)}
+              {replies.length > 0 && (
+                <button type="button" className="reel-thread-toggle" onClick={() => toggleReplies(key)} aria-expanded={shown}>
+                  {shown ? 'Hide replies' : `View ${replies.length === 1 ? '1 reply' : `${replies.length} replies`}`}
+                </button>
+              )}
+              {shown && <div className="reel-thread-replies">{replies.map((item) => row(item, true))}</div>}
             </div>
-            {(String(comment.user_id) === String(viewer.id) || String(reel.user_id) === String(viewer.id) || canModerate) && (
-              <button className="link-danger" onClick={() => remove(comment)}>{String(comment.user_id) === String(viewer.id) ? 'Delete' : 'Remove'}</button>
-            )}
-          </div>
-        ))}
+          )
+        })}
       </div>
       {error && <p className="field-error comments-sheet-error" role="alert">{error}</p>}
       {reel.comments_off && String(reel.user_id) !== String(viewer.id) ? (
         <p className="comments-off-note"><ChatCircleSlash size={16} /> Commenting is turned off.</p>
       ) : (
-      <form className="comments-sheet-form" onSubmit={add}>
-        <label className="sr-only" htmlFor={`reel-comment-${reel.id}`}>Add a comment</label>
-        <input id={`reel-comment-${reel.id}`} maxLength={2000} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Add a comment…" autoComplete="off" autoFocus />
-        <button disabled={busy || !draft.trim()}>Post</button>
-      </form>
+      <div className="reel-comment-compose">
+        {replyTo && (
+          <p className="reel-replying">
+            Replying to <strong>{replyTo.name}</strong>
+            <button type="button" onClick={cancelReply} aria-label="Cancel reply"><X size={14} /></button>
+          </p>
+        )}
+        <form className="comments-sheet-form" onSubmit={add}>
+          <label className="sr-only" htmlFor={`reel-comment-${reel.id}`}>{replyTo ? `Reply to ${replyTo.name}` : 'Add a comment'}</label>
+          <input ref={inputRef} id={`reel-comment-${reel.id}`} maxLength={2000} value={draft} onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Escape' && replyTo) { event.stopPropagation(); cancelReply() } }}
+            placeholder={replyTo ? `Reply to ${replyTo.name}…` : 'Add a comment…'} autoComplete="off" autoFocus />
+          <button disabled={busy || !draft.trim()}>{replyTo ? 'Reply' : 'Post'}</button>
+        </form>
+      </div>
       )}
     </Overlay>
   )

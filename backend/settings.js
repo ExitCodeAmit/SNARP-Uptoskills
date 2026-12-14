@@ -1,8 +1,8 @@
 import express from 'express'
 
 export const NOTIFICATION_GROUPS = {
-  likes: ['like', 'paper_like', 'reel_like', 'story_reaction'],
-  comments: ['comment', 'paper_comment', 'reel_comment', 'story_reply'],
+  likes: ['like', 'paper_like', 'reel_like', 'reel_comment_like', 'story_reaction'],
+  comments: ['comment', 'paper_comment', 'reel_comment', 'reel_comment_reply', 'story_reply'],
   follows: ['follow'],
   mentions: ['reel_tag', 'story_mention', 'story_reshare'],
   stories: ['story_poll_vote', 'story_quiz_answer', 'story_question_response', 'story_question_answered'],

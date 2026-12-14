@@ -2886,8 +2886,10 @@ const REEL_COLUMNS = `r.id, r.user_id, r.caption, r.video_url, r.mime, r.duratio
   EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followee_id = r.user_id) AS following_author,
   COALESCE((SELECT json_agg(json_build_object('id', tu.id, 'name', tu.name) ORDER BY lower(tu.name))
     FROM reel_tags t JOIN users tu ON tu.id = t.user_id WHERE t.reel_id = r.id AND tu.blocked_at IS NULL), '[]') AS tags`
-const REEL_COMMENT_COLUMNS = `c.id, c.reel_id, c.user_id, c.body, c.created_at, u.name AS author_name,
-  CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS author_avatar_url`
+const REEL_COMMENT_COLUMNS = `c.id, c.reel_id, c.user_id, c.parent_id, c.body, c.created_at, u.name AS author_name,
+  CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS author_avatar_url,
+  (SELECT count(*)::int FROM reel_comment_likes cl WHERE cl.comment_id = c.id) AS like_count,
+  EXISTS (SELECT 1 FROM reel_comment_likes cl WHERE cl.comment_id = c.id AND cl.user_id = $2) AS liked_by_me`
 const reelsOff = (res) => res.status(503).json({ error: 'Reels uploads are not set up on this server yet' })
 
 const removeReelFile = async (fileId) => {
@@ -3080,9 +3082,9 @@ app.get('/api/reels/:id/comments', auth, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT * FROM (
        SELECT ${REEL_COMMENT_COLUMNS} FROM reel_comments c JOIN users u ON u.id = c.user_id
-       WHERE c.reel_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT 100
+       WHERE c.reel_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT 300
      ) recent ORDER BY created_at, id`,
-    [req.params.id],
+    [req.params.id, req.userId],
   )
   res.json(rows)
 })
@@ -3091,24 +3093,64 @@ app.post('/api/reels/:id/comments', auth, writeLimiter, async (req, res) => {
   if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Reel not found' })
   const body = typeof req.body?.body === 'string' ? req.body.body.trim() : ''
   if (!body || body.length > 2000) return res.status(400).json({ error: 'Comment must be 1-2,000 characters', field: 'body' })
+  const rawParent = req.body?.parentId
+  if (rawParent != null && !isPgBigId(String(rawParent))) return res.status(400).json({ error: 'parentId must be a comment id', field: 'parentId' })
   const target = await pool.query('SELECT user_id, comments_off FROM reels WHERE id = $1', [req.params.id])
   if (!target.rows[0]) return res.status(404).json({ error: 'Reel not found' })
   if (target.rows[0].comments_off && String(target.rows[0].user_id) !== String(req.userId)) {
     return res.status(403).json({ error: 'Commenting is turned off for this reel' })
   }
+  let parent = null
+  if (rawParent != null) {
+    const found = await pool.query('SELECT id, user_id, parent_id FROM reel_comments WHERE id = $1 AND reel_id = $2', [String(rawParent), req.params.id])
+    if (!found.rows[0]) return res.status(404).json({ error: 'The comment you are replying to was deleted' })
+    parent = found.rows[0]
+  }
+  const parentId = parent ? (parent.parent_id ?? parent.id) : null
+  const parentAuthor = parent ? parent.user_id : null
   const { rows } = await pool.query(`WITH inserted AS (
-      INSERT INTO reel_comments (reel_id, user_id, body)
-      SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM reels WHERE id = $1 AND (NOT comments_off OR user_id = $2))
+      INSERT INTO reel_comments (reel_id, user_id, body, parent_id)
+      SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM reels WHERE id = $1 AND (NOT comments_off OR user_id = $2))
       RETURNING id, reel_id, user_id
     ), notified AS (
       INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
       SELECT r.user_id, inserted.user_id, 'reel_comment', 'reel', r.id, actor.name || ' commented on your reel'
       FROM inserted JOIN reels r ON r.id = inserted.reel_id JOIN users actor ON actor.id = inserted.user_id
-      WHERE r.user_id <> inserted.user_id RETURNING id
-    ) SELECT id FROM inserted`, [req.params.id, req.userId, body])
+      WHERE r.user_id <> inserted.user_id AND r.user_id IS DISTINCT FROM $5::int RETURNING id
+    ), replied AS (
+      INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
+      SELECT $5::int, inserted.user_id, 'reel_comment_reply', 'reel', inserted.reel_id, actor.name || ' replied to your comment on a reel'
+      FROM inserted JOIN users actor ON actor.id = inserted.user_id
+      WHERE $5::int IS NOT NULL AND $5::int <> inserted.user_id RETURNING id
+    ) SELECT id FROM inserted`, [req.params.id, req.userId, body, parentId, parentAuthor])
   if (!rows[0]) return res.status(404).json({ error: 'Reel not found' })
-  const comment = await pool.query(`SELECT ${REEL_COMMENT_COLUMNS} FROM reel_comments c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, [rows[0].id])
+  const comment = await pool.query(`SELECT ${REEL_COMMENT_COLUMNS} FROM reel_comments c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, [rows[0].id, req.userId])
   res.status(201).json(comment.rows[0])
+})
+
+app.put('/api/reel-comments/:id/like', auth, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Comment not found' })
+  if (typeof req.body?.liked !== 'boolean') return res.status(400).json({ error: 'liked must be true or false' })
+  const found = await pool.query('SELECT 1 FROM reel_comments WHERE id = $1', [req.params.id])
+  if (!found.rows[0]) return res.status(404).json({ error: 'Comment not found' })
+  if (req.body.liked) {
+    await pool.query(`WITH inserted AS (
+        INSERT INTO reel_comment_likes (comment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING comment_id, user_id
+      ), notified AS (
+        INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
+        SELECT c.user_id, inserted.user_id, 'reel_comment_like', 'reel', c.reel_id, actor.name || ' liked your comment on a reel'
+        FROM inserted JOIN reel_comments c ON c.id = inserted.comment_id JOIN users actor ON actor.id = inserted.user_id
+        WHERE c.user_id <> inserted.user_id RETURNING id
+      ) SELECT comment_id FROM inserted`, [req.params.id, req.userId])
+  } else {
+    await pool.query('DELETE FROM reel_comment_likes WHERE comment_id = $1 AND user_id = $2', [req.params.id, req.userId])
+  }
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS like_count, EXISTS (SELECT 1 FROM reel_comment_likes WHERE comment_id = $1 AND user_id = $2) AS liked_by_me
+     FROM reel_comment_likes WHERE comment_id = $1`,
+    [req.params.id, req.userId],
+  )
+  res.json(rows[0])
 })
 
 app.delete('/api/reel-comments/:id', auth, async (req, res) => {
