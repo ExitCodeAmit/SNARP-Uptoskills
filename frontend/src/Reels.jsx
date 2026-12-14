@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  BookmarkSimple, CaretDown, CaretUp, ChatCircle, ChatCircleSlash, Check, DotsThree, Eye, EyeSlash, FilmReel, Heart,
-  Link as LinkIcon, MagnifyingGlass, MapPin, PaperPlaneTilt, PencilSimple, Play, Plus, SpeakerHigh, SpeakerSlash,
+  ArrowsDownUp, BookmarkSimple, CaretDown, CaretUp, ChatCircle, ChatCircleSlash, Check, DotsThree, Eye, EyeSlash, FilmReel, Heart,
+  Link as LinkIcon, MagnifyingGlass, MapPin, Pause, PaperPlaneTilt, PencilSimple, Play, Plus, SpeakerHigh, SpeakerSlash,
   Trash, UserCircle, VideoCamera, X,
 } from '@phosphor-icons/react'
 import { api } from './api'
@@ -12,6 +12,7 @@ import { Linkify } from './components/RichText'
 import ReelStudio, { ReelFrame } from './components/ReelStudio'
 import { timeAgo } from './format'
 import { askConfirm } from './components/confirm'
+import './Reels.css'
 
 const MODERATOR_ROLES = ['admin', 'moderator']
 const CAPTION_MAX = 2200
@@ -21,6 +22,12 @@ const TABS = [
   { key: 'saved', label: 'Saved' },
   { key: 'mine', label: 'Your reels' },
 ]
+
+const SPEEDS = [1, 1.25, 1.5, 2, 0.5]
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+const readPref = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback }
+}
 
 const reelLink = (reel) => `${window.location.origin}/reels?reel=${reel.id}`
 
@@ -233,10 +240,15 @@ function ReelShare({ reel, viewer, onClose }) {
   )
 }
 
-function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRemove, onComments, onShare, onEdit, onStep, total }) {
+function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRemove, onComments, onShare, onEdit, onStep, total, speed, onSpeed, autoNext, controlsRef }) {
   const videoRef = useRef(null)
   const viewedRef = useRef(false)
   const barRef = useRef(null)
+  const scrubRef = useRef(null)
+  const timeRef = useRef(null)
+  const seekingRef = useRef(false)
+  const advanceRef = useRef(null)
+  const [seeking, setSeeking] = useState(false)
   const [paused, setPaused] = useState(false)
   const [started, setStarted] = useState(false)
   const [burst, setBurst] = useState(0)
@@ -263,12 +275,26 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
     }
     if (video.currentTime < start - 0.1 || (end && video.currentTime >= end)) video.currentTime = start
     video.play().catch(() => { video.muted = true; onMute(true); video.play().catch(() => setPaused(true)) })
-    // Loop only the trimmed part and drive the progress bar.
     let frame = 0
+    let advanced = false
     const tick = () => {
       const stop = end ?? video.duration
+      const atEnd = (stop && video.currentTime >= stop - 0.06) || video.ended
+      if (atEnd && advanceRef.current && !seekingRef.current) {
+        if (!advanced) { advanced = true; video.pause(); advanceRef.current() }
+        return
+      }
       if ((stop && video.currentTime >= stop - 0.03) || video.currentTime < start - 0.25) video.currentTime = start
-      if (barRef.current && stop) barRef.current.style.transform = `scaleX(${Math.min(1, Math.max(0, (video.currentTime - start) / (stop - start)))})`
+      if (stop) {
+        const ratio = Math.min(1, Math.max(0, (video.currentTime - start) / (stop - start)))
+        if (barRef.current) barRef.current.style.transform = `scaleX(${ratio})`
+        if (scrubRef.current) {
+          scrubRef.current.style.setProperty('--at', ratio)
+          scrubRef.current.setAttribute('aria-valuenow', Math.round(video.currentTime - start))
+          scrubRef.current.setAttribute('aria-valuemax', Math.round(stop - start))
+        }
+        if (timeRef.current) timeRef.current.textContent = `${clock(video.currentTime - start)} / ${clock(stop - start)}`
+      }
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
@@ -278,6 +304,15 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
   useEffect(() => {
     if (videoRef.current) videoRef.current.muted = silent
   }, [silent, near])
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.playbackRate = speed
+  }, [speed, near, started])
+
+  useEffect(() => {
+    advanceRef.current = autoNext && index < total - 1 ? () => onStep(1) : null
+    if (videoRef.current) videoRef.current.loop = !advanceRef.current
+  }, [autoNext, index, total, onStep, near])
 
   useEffect(() => {
     if (!active || viewedRef.current) return undefined
@@ -336,6 +371,12 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
     try { await navigator.clipboard.writeText(reelLink(reel)) } catch { setError('Could not copy the link') }
   }
 
+  const togglePlay = () => {
+    const video = videoRef.current
+    if (!video) return
+    if (video.paused) { video.play().catch(() => {}); setPaused(false) } else { video.pause(); setPaused(true) }
+  }
+
   const tap = (event) => {
     const now = Date.now()
     if (now - lastTap.current < 280) {
@@ -345,17 +386,58 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
       return
     }
     lastTap.current = now
-    const video = videoRef.current
     const pointerType = event.nativeEvent?.pointerType
     setTimeout(() => {
-      if (lastTap.current !== now || !video) return
-      if (video.paused) { video.play().catch(() => {}); setPaused(false) } else { video.pause(); setPaused(true) }
+      if (lastTap.current !== now) return
+      togglePlay()
     }, pointerType === 'mouse' ? 200 : 260)
+  }
+
+  useEffect(() => {
+    if (!active) return
+    controlsRef.current = {
+      toggle: togglePlay,
+      like: () => { if (!reel.liked_by_me) setBurst((value) => value + 1); setLike(!reel.liked_by_me) },
+    }
+  })
+
+  const seekTo = (clientX) => {
+    const video = videoRef.current
+    const rect = scrubRef.current?.getBoundingClientRect()
+    const stop = end ?? video?.duration
+    if (!video || !rect || !stop) return
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
+    video.currentTime = start + ratio * (stop - start)
+  }
+
+  const scrubDown = (event) => {
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    seekingRef.current = true
+    setSeeking(true)
+    seekTo(event.clientX)
+  }
+
+  const scrubMove = (event) => { if (seekingRef.current) seekTo(event.clientX) }
+
+  const scrubUp = () => {
+    seekingRef.current = false
+    setSeeking(false)
+  }
+
+  const scrubKey = (event) => {
+    const video = videoRef.current
+    if (!video || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+    event.preventDefault()
+    event.stopPropagation()
+    const stop = end ?? video.duration
+    video.currentTime = Math.min(stop, Math.max(start, video.currentTime + (event.key === 'ArrowLeft' ? -3 : 3)))
   }
 
   const tags = Array.isArray(reel.tags) ? reel.tags : []
   return (
-    <article className="reel" data-index={index} aria-label={`Reel by ${reel.author_name}`} id={`reel-${reel.id}`}>
+    <article className={`reel ${active ? 'is-active' : ''}`} data-index={index} aria-label={`Reel by ${reel.author_name}`} id={`reel-${reel.id}`}>
+      {reel.thumbnail_url && <span className="reel-ambient" aria-hidden="true" style={{ backgroundImage: `url("${reel.thumbnail_url}")` }} />}
       <div className="reel-stage">
         {reel.thumbnail_url && !(near && started) && <img className="reel-cover" src={reel.thumbnail_url} alt="" loading="lazy" />}
         {near && (
@@ -375,6 +457,13 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
         )}
         <button type="button" className="reel-tap" onPointerUp={tap} onKeyDown={(event) => { if (event.key === 'Enter') tap(event) }} aria-label={paused ? 'Play' : 'Pause'} />
         {paused && <span className="reel-paused" aria-hidden="true"><Play size={34} weight="fill" /></span>}
+        <div className="reel-controls">
+          <button type="button" className="reel-speed" onClick={() => onSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
+            aria-label={`Playback speed ${speed} times. Change speed`} title="Playback speed">{speed}×</button>
+          <button type="button" className="reel-playpause" onClick={togglePlay} aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'}>
+            {paused ? <Play size={16} weight="fill" /> : <Pause size={16} weight="fill" />}
+          </button>
+        </div>
         {burst > 0 && <span key={burst} className="reel-burst" aria-hidden="true"><Heart size={96} weight="fill" /></span>}
         {reel.audio_muted ? (
           <span className="reel-mute reel-no-sound" title="This reel has no sound" aria-label="This reel has no sound"><SpeakerSlash size={18} weight="fill" /></span>
@@ -412,12 +501,17 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
           )}
           {mine && <span className="reel-views"><Eye size={13} /> {compact.format(reel.view_count ?? 0)} {reel.view_count === 1 ? 'view' : 'views'}{reel.hide_counts ? ' · counts hidden from others' : ''}</span>}
         </div>
-        <span className="reel-progress-bar" aria-hidden="true"><span ref={barRef} /></span>
+        <div ref={scrubRef} className={`reel-scrub ${seeking ? 'is-seeking' : ''}`} role="slider" tabIndex={0} aria-label="Seek" aria-valuemin={0} aria-valuemax={0} aria-valuenow={0}
+          onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp} onKeyDown={scrubKey}>
+          <span className="reel-scrub-track"><span ref={barRef} className="reel-scrub-fill" /></span>
+          <span className="reel-scrub-thumb" aria-hidden="true" />
+          <span ref={timeRef} className="reel-scrub-time" aria-hidden="true" />
+        </div>
         {error && <p className="reel-error" role="alert" onClick={() => setError('')}>{error}</p>}
       </div>
       <aside className="reel-rail" aria-label="Reel actions">
         <button type="button" className={reel.liked_by_me ? 'liked' : ''} onClick={() => setLike(!reel.liked_by_me)} aria-pressed={!!reel.liked_by_me} aria-label={reel.liked_by_me ? 'Unlike' : 'Like'}>
-          <Heart size={27} weight={reel.liked_by_me ? 'fill' : 'regular'} /><span>{reel.like_count == null ? 'Likes' : compact.format(reel.like_count)}</span>
+          <Heart size={27} weight={reel.liked_by_me ? 'fill' : 'regular'} key={reel.liked_by_me ? 'on' : 'off'} /><span>{reel.like_count == null ? 'Likes' : compact.format(reel.like_count)}</span>
         </button>
         {(!reel.comments_off || mine) && (
           <button type="button" onClick={() => onComments(reel)} aria-haspopup="dialog" aria-label="Comments">
@@ -472,6 +566,10 @@ export default function Reels({ user }) {
   const [sharing, setSharing] = useState(null)
   const [editing, setEditing] = useState(null)
   const [jumpTop, setJumpTop] = useState(0)
+  const [speed, setSpeed] = useState(() => (SPEEDS.includes(readPref('reels.speed', 1)) ? readPref('reels.speed', 1) : 1))
+  const [autoNext, setAutoNext] = useState(() => readPref('reels.autoNext', false) === true)
+  const controlsRef = useRef({})
+  const tabsRef = useRef(null)
   const feedRef = useRef(null)
   const loadingMore = useRef(false)
   const key = `${tab}:${firstId ?? ''}`
@@ -541,6 +639,8 @@ export default function Reels({ user }) {
       if (event.key === 'ArrowDown' || event.key === 'j') { event.preventDefault(); step(1) }
       if (event.key === 'ArrowUp' || event.key === 'k') { event.preventDefault(); step(-1) }
       if (event.key === 'm') setMuted((value) => !value)
+      if (event.key === ' ' && !event.target.closest?.('button:not(.reel-tap), a, [role="slider"]')) { event.preventDefault(); controlsRef.current.toggle?.() }
+      if (event.key === 'l') controlsRef.current.like?.()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -572,15 +672,31 @@ export default function Reels({ user }) {
 
   const setTab = (next) => setParams(next === 'all' ? {} : { tab: next })
 
+  useEffect(() => { localStorage.setItem('reels.speed', JSON.stringify(speed)) }, [speed])
+  useEffect(() => { localStorage.setItem('reels.autoNext', JSON.stringify(autoNext)) }, [autoNext])
+
+  useEffect(() => {
+    const nav = tabsRef.current
+    const button = nav?.querySelector('button.active')
+    if (!button) return
+    nav.style.setProperty('--pill-x', `${button.offsetLeft}px`)
+    nav.style.setProperty('--pill-w', `${button.offsetWidth}px`)
+  }, [tab])
+
   return (
     <div className="reels-page">
       <header className="reels-head">
         <h1><FilmReel size={24} weight="fill" /> Reels</h1>
-        <nav className="reels-tabs" aria-label="Reel lists">
+        <nav className="reels-tabs" aria-label="Reel lists" ref={tabsRef}>
+          <span className="reels-tabs-pill" aria-hidden="true" />
           {TABS.map((item) => (
             <button key={item.key} type="button" className={tab === item.key ? 'active' : ''} aria-pressed={tab === item.key} onClick={() => setTab(item.key)}>{item.label}</button>
           ))}
         </nav>
+        <button type="button" className={`reels-auto ${autoNext ? 'on' : ''}`} onClick={() => setAutoNext((value) => !value)} aria-pressed={autoNext}
+          title="Move to the next reel when one ends. Shortcuts: Space play or pause, L like, M mute, arrows move">
+          <ArrowsDownUp size={16} weight="bold" /> <span>Auto-scroll</span>
+        </button>
         <button type="button" className="btn btn-primary reels-new" onClick={() => setComposing(true)} aria-label="New reel"><VideoCamera size={19} weight="fill" /> <span>New reel</span></button>
       </header>
 
@@ -613,6 +729,10 @@ export default function Reels({ user }) {
             onShare={setSharing}
             onEdit={setEditing}
             onStep={step}
+            speed={speed}
+            onSpeed={setSpeed}
+            autoNext={autoNext}
+            controlsRef={controlsRef}
           />
         ))}
       </div>
