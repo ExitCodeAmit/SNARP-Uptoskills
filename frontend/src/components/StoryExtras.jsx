@@ -72,11 +72,16 @@ export function StickerEditor({ sticker, onChange, onClose }) {
 
 export function StickerChip({ sticker, onClick }) {
   const meta = STICKERS.find((item) => item.type === sticker.type)
-  const Icon = meta.icon
+  const question = sticker.question.trim() || `Your ${meta.label.toLowerCase()} question`
+  const options = sticker.options.map((text, index) => ({ id: index + 1, option_text: text.trim() || `Option ${index + 1}` }))
+  const open = (e) => { e.preventDefault(); e.stopPropagation(); onClick() }
   return (
-    <button type="button" className="story-sticker-chip" onClick={(e) => { e.stopPropagation(); onClick() }} title="Edit sticker">
-      <Icon size={16} weight="fill" /> <span>{sticker.question.trim() || meta.label}</span>
-    </button>
+    <div className="story-sticker story-sticker-preview" role="button" tabIndex={0} aria-label={`Edit ${meta.label.toLowerCase()}`} title="Tap to edit"
+      onClickCapture={open} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') open(e) }}>
+      {sticker.type === 'poll' && <StoryPollCard poll={{ question, options, total_votes: 0, my_vote: null }} />}
+      {sticker.type === 'quiz' && <StoryQuizCard quiz={{ question_text: question, options, correct_option_id: sticker.correct + 1 }} previewOnly />}
+      {sticker.type === 'question' && <StoryQuestionCard question={{ question_text: question, my_response: null }} previewOnly />}
+    </div>
   )
 }
 

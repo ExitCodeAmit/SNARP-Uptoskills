@@ -462,7 +462,7 @@ function StoryComposer({ me, onClose, onShared }) {
 
   const stageClick = (e) => {
     if (pinchRef.current.moved) { pinchRef.current.moved = false; return }
-    if (e.target.closest('.story-layer, .story-tool, .story-colors, .story-size, .story-mention-pick, .story-gallery, .story-sticker-editor, .story-sticker-chip, .story-photo-editor')) return
+    if (e.target.closest('.story-layer, .story-tool, .story-colors, .story-size, .story-mention-pick, .story-gallery, .story-sticker-editor, .story-sticker, .story-photo-editor')) return
     if (mentionOpen) { setMentionOpen(false); return }
     if (photoOpen) { setPhotoOpen(false); return }
     if (stickerOpen) { setStickerOpen(false); return }
@@ -675,16 +675,16 @@ function StoryComposer({ me, onClose, onShared }) {
           <div className="story-share-row">
             <button type="button" className="story-share" onClick={() => share('followers')} disabled={!!state.busy || state.loading} title="Share with everyone who follows you">
               <Avatar name={me.name} src={me.avatar_url} size="sm" />
-              {state.busy === 'followers' ? 'Sharing…' : 'Your story'}
+              <span className="story-share-text">{state.busy === 'followers' ? 'Sharing…' : 'Your story'}</span>
             </button>
             <button type="button" className="story-share story-share-friends" onClick={() => share('friends')} disabled={!!state.busy || state.loading} title="Share only with followers you follow back">
               <span className="story-friends-dot"><UsersThree size={15} weight="fill" /></span>
-              {state.busy === 'friends' ? 'Sharing…' : 'Friends'}
-              <PaperPlaneRight size={16} weight="fill" />
+              <span className="story-share-text">{state.busy === 'friends' ? 'Sharing…' : 'Friends'}</span>
+              <PaperPlaneRight size={16} weight="fill" className="story-share-send" />
             </button>
             <button type="button" className="story-share story-share-close" onClick={() => share('close_friends')} disabled={!!state.busy || state.loading} title="Share only with your close friends list">
               <span className="story-close-dot"><Star size={15} weight="fill" /></span>
-              {state.busy === 'close_friends' ? 'Sharing…' : 'Close friends'}
+              <span className="story-share-text">{state.busy === 'close_friends' ? 'Sharing…' : 'Close friends'}</span>
             </button>
           </div>
         </div>
