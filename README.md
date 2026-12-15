@@ -279,7 +279,7 @@ UPDATE users SET role = 'admin' WHERE email = 'you@example.com';
 
 - [ ] `NODE_ENV=production` and a unique `JWT_SECRET` (32+ bytes) from the platform's secret store
 - [ ] HTTPS in front of the app, `TRUST_PROXY` set to the proxy hop count
-- [ ] Database backups scheduled and a restore tested
+- [ ] Database backups scheduled and `npm run restore-check --prefix backend` passes ([restore drill](DEPLOYMENT.md#backup-restore-drill))
 - [ ] `npm run smoke https://staging.example.com` passes against staging
 - [ ] One API instance only, until rate limits use a shared store
 

@@ -99,6 +99,31 @@ The API emits structured JSON process and error logs without logging request bod
 - Migrations are transactional and ordered, but schema rollback is not automatic. Restore a verified backup or deploy a forward-fix migration if an upgrade fails after rollout.
 - Test database restore, secret rotation, proxy health checks, and shutdown behavior in a staging environment before production traffic.
 
+### Backup restore drill
+
+A backup is only useful if it restores. `npm run restore-check --prefix backend` proves that end to end:
+
+1. Checks every foreign key in the source for rows pointing at deleted parents. Such rows make `pg_restore` fail, so they are reported first.
+2. Takes a `pg_dump` (custom format) from one consistent snapshot.
+3. Creates a throwaway database named `snarp_restore_check_<time>`, restores into it in a single transaction, and stops on the first error.
+4. Compares the row count and an md5 checksum of every table, plus `schema_migrations`, with the source.
+5. Drops the throwaway database and deletes the dump.
+
+It exits with code 1 on any problem, so it can run on a schedule.
+
+| Setting | Use |
+|---|---|
+| `DATABASE_URL` or `PG*` | Database to back up |
+| `RESTORE_TARGET_URL` | Server to restore into. Defaults to the source server. For production, point it at a separate PostgreSQL 17 server (local or staging), so the drill never creates databases on the live server. The role needs `CREATEDB` |
+| `PG_BIN` | Folder holding `pg_dump` and `pg_restore`, if they are not on `PATH`. Client tools must be the same major version as the server or newer |
+| `--counts-only` | Compare row counts only. Faster on large databases |
+| `--keep-dump <file>` | Keep the backup file. It holds user data: store it encrypted and never commit it |
+| `--from-dump <file>` | Test an existing backup file (for example one downloaded from the provider) instead of taking a new one |
+
+CI runs the drill on every push against the database the smoke test has just filled.
+
+For a hosted database, also restore one of the provider's own backups: download it, then run the drill with `--from-dump`. Render keeps point-in-time backups only on paid PostgreSQL plans, so check the plan and how long backups are kept. Run the drill at least once a month and after every upgrade.
+
 ## Verification boundary
 
 The repository's CI checks syntax, unit tests, frontend lint and the production build, builds the Docker image, and runs the production server against a fresh PostgreSQL 17 database with the smoke test (all migrations, auth, posts, likes, comments, password change, served frontend). It does not test upgrades of an existing database with real data or load. Run the documented workflows against a disposable staging copy of production data before the first rollout. No production deployment is performed by this guide.

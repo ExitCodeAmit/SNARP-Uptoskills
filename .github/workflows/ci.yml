@@ -83,6 +83,15 @@ jobs:
           exit 1
       - name: Smoke test
         run: SMOKE_EXPECT_FRONTEND=true npm run smoke
+      - name: Install PostgreSQL 17 client tools
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Backup and restore drill
+        env:
+          PG_BIN: /usr/lib/postgresql/17/bin
+        run: npm run restore-check --prefix backend
       - name: Server log
         if: always()
         run: cat server.log
