@@ -1590,6 +1590,15 @@ button {
   margin-left: auto;
 }
 
+.post-head > .card-menu {
+  margin-left: auto;
+}
+
+.post-head > .post-owner-actions + .card-menu,
+.post-head > .confirm + .card-menu {
+  margin-left: 0;
+}
+
 .post-actions-link {
   display: inline-flex;
   align-items: center;
