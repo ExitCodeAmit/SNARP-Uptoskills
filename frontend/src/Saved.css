@@ -6,8 +6,7 @@
   margin-left: 2px;
 }
 
-.post-action-save,
-.save-menu-trigger {
+.post-action-save {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -19,33 +18,9 @@
   font-weight: 500;
 }
 
-.post-action-save:hover,
-.save-menu-trigger:hover { background: var(--raised); color: var(--text); }
+.post-action-save:hover { background: var(--raised); color: var(--text); }
 
 .post-action-save.saved { color: var(--orange-ink); }
-
-.save-menu-trigger { padding: 0 5px; }
-
-.save-menu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 210px;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 12px 30px rgba(23, 33, 47, .14);
-}
-
-.save-menu strong { display: block; padding: 6px 9px 8px; font-size: .78rem; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
-
-.save-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px; border-radius: 7px; text-align: left; font-size: .88rem; }
-
-.save-menu button:hover { background: var(--raised); }
-
-.save-menu-create { border-top: 1px solid var(--border); margin-top: 4px; color: var(--orange-ink); }
 
 .save-toast { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); z-index: 300; display: flex; align-items: center; gap: 8px; max-width: min(420px, calc(100vw - 32px)); padding: 11px 18px; border-radius: 999px; background: #17212f; color: #ffffff; font-size: .88rem; font-weight: 600; line-height: 1.35; box-shadow: 0 12px 32px rgba(10, 16, 26, .32), 0 0 0 1px rgba(255, 255, 255, .08); transform: translateX(-50%); animation: save-toast-in .22s var(--ease); pointer-events: none; }
 

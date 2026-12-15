@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowRight, ArrowSquareOut, BookmarkSimple, Check, DotsThree, FilePdf, Folder,
+  ArrowRight, ArrowSquareOut, BookmarkSimple, Check, FilePdf, Folder,
   FolderSimpleDashed, MagnifyingGlass, PencilSimple, Plus, Trash, Warning, X,
 } from '@phosphor-icons/react'
 import { api, apiBlob } from './api'
@@ -18,21 +18,13 @@ const LAST_FOLDER_KEY = 'snarp:last-save-folder'
 export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItemId, onChange }) {
   const [saved, setSaved] = useState({ isSaved: !!isSaved, folderId: savedFolderId, itemId: savedItemId })
   const [folders, setFolders] = useState([])
-  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const askToLogin = useLoginGate()
-  const ref = useRef(null)
 
   // Keep the control in sync when its parent refreshes feed data.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setSaved({ isSaved: !!isSaved, folderId: savedFolderId, itemId: savedItemId }), [isSaved, savedFolderId, savedItemId])
-
-  useEffect(() => {
-    const close = (event) => { if (ref.current && !ref.current.contains(event.target)) setOpen(false) }
-    document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
-  }, [])
 
   useEffect(() => {
     if (!message) return undefined
@@ -54,7 +46,6 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
       const next = { isSaved: true, folderId: result.folder_id, itemId: result.id }
       setSaved(next); onChange?.({ is_saved: true, saved_folder_id: result.folder_id, saved_folder_name: result.folder_name, saved_item_id: result.id })
       setMessage(result.folder_is_default ? 'Saved' : `Saved to ${result.folder_name}`)
-      setOpen(false)
     } catch (err) { setMessage({ text: err.message, error: true }) }
     finally { setBusy(false) }
   }
@@ -77,32 +68,14 @@ export function SaveButton({ itemType, itemId, isSaved, savedFolderId, savedItem
     } catch (err) { setMessage({ text: err.message, error: true }) }
   }
 
-  const openMenu = async (event) => {
-    event.stopPropagation()
-    if (askToLogin) return askToLogin('save')
-    try { if (!folders.length) await loadFolders(); setOpen((value) => !value) }
-    catch (err) { setMessage({ text: err.message, error: true }) }
-  }
-
-  const [creating, setCreating] = useState(false)
-  const createFolder = () => { setOpen(false); setCreating(true) }
-  const created = async (folder) => { setFolders((items) => [...items, folder]); await saveTo(folder.id) }
-
-  return <span className="save-control" ref={ref}>
+  return <span className="save-control">
     <button type="button" className={`post-action-save ${saved.isSaved ? 'saved' : ''}`} onClick={toggle} aria-pressed={!!saved.isSaved} aria-label={saved.isSaved ? 'Remove from saved' : 'Save for later'} title={saved.isSaved ? `Saved to ${savedFolderName(saved.folderId, folders)}` : 'Save for later'}>
       <BookmarkSimple size={18} weight={saved.isSaved ? 'fill' : 'regular'} /> {saved.isSaved ? 'Saved' : 'Save'}
     </button>
-    <button type="button" className="save-menu-trigger" onClick={openMenu} aria-label="Choose save folder" aria-expanded={open}><DotsThree size={18} weight="bold" /></button>
-    {open && <div className="save-menu" role="menu">
-      <strong>Save to folder</strong>
-      {folders.filter((folder) => !folder.is_default).map((folder) => <button type="button" role="menuitem" key={folder.id} onClick={() => saveTo(folder.id)} disabled={busy}><Folder size={16} /> {folder.name}</button>)}
-      <button type="button" role="menuitem" className="save-menu-create" onClick={createFolder}><Plus size={16} /> New folder</button>
-    </div>}
     {message && createPortal(
       <div className={`save-toast ${message.error ? 'error' : ''}`} role="status">
         {message.error ? <Warning size={16} weight="bold" /> : <Check size={16} weight="bold" />} {message.text ?? message}
       </div>, document.body)}
-    {creating && <FolderDialog onClose={() => setCreating(false)} onSaved={created} />}
   </span>
 }
 
