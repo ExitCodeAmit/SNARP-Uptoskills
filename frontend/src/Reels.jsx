@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowsDownUp, BookmarkSimple, CaretDown, CaretUp, ChatCircle, ChatCircleSlash, Check, DotsThree, Eye, EyeSlash, FilmReel, Heart,
+  ArrowsDownUp, BookmarkSimple, CaretDown, CaretUp, ChatCircle, ChatCircleSlash, Check, DotsThree, Eye, EyeSlash, FilmReel, Flag, Heart,
   Link as LinkIcon, MagnifyingGlass, MapPin, Pause, PaperPlaneTilt, PencilSimple, Play, Plus, SpeakerHigh, SpeakerSlash,
   Trash, UserCircle, VideoCamera, X,
 } from '@phosphor-icons/react'
@@ -12,6 +12,7 @@ import { Linkify } from './components/RichText'
 import ReelStudio, { ReelFrame } from './components/ReelStudio'
 import { timeAgo } from './format'
 import { askConfirm } from './components/confirm'
+import ReportContentDialog from './components/ReportContentDialog'
 import './Reels.css'
 
 const MODERATOR_ROLES = ['admin', 'moderator']
@@ -348,6 +349,8 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
   const [expanded, setExpanded] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
   const [menu, setMenu] = useState(false)
+  const [reporting, setReporting] = useState(false)
+  const [reported, setReported] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const lastTap = useRef(0)
@@ -633,6 +636,11 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
                 </button>
               )}
               <button type="button" role="menuitem" onClick={copyLink}><LinkIcon size={16} /> Copy link</button>
+              {!mine && (
+                <button type="button" role="menuitem" disabled={reported} onClick={() => { setMenu(false); videoRef.current?.pause(); setPaused(true); setReporting(true) }}>
+                  <Flag size={16} /> {reported ? 'Reported' : 'Report'}
+                </button>
+              )}
               {canRemove && <button type="button" role="menuitem" className="danger" onClick={remove}><Trash size={16} /> {mine ? 'Delete' : 'Remove reel'}</button>}
               <button type="button" role="menuitem" onClick={() => setMenu(false)}>Cancel</button>
             </div>
@@ -643,6 +651,7 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
           <button type="button" onClick={() => onStep(1)} disabled={index >= total - 1} aria-label="Next reel" title="Next (↓)"><CaretDown size={18} weight="bold" /></button>
         </div>
       </aside>
+      {reporting && <ReportContentDialog contentType="reel" contentId={reel.id} onClose={() => setReporting(false)} onSent={() => setReported(true)} />}
     </article>
   )
 }

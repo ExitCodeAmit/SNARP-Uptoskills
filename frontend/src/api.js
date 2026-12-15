@@ -68,7 +68,7 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
     if (isAdminArea() && (res.status === 401 || data?.code === 'account_blocked' || data?.code === 'mfa_required') && signedIn) {
       window.dispatchEvent(new Event('snarp:desk-signed-out'))
     } else if (data?.code === 'account_blocked') {
-      window.dispatchEvent(new Event('snarp:account-blocked'))
+      window.dispatchEvent(new CustomEvent('snarp:account-blocked', { detail: data?.error }))
     }
     throw err
   }

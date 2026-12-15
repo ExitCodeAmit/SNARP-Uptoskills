@@ -192,7 +192,8 @@ export default function Auth({ mode, onAuth }) {
     name: '', email: isSignup ? '' : readLastEmail(), password: '', confirm: '', role: 'user', remember: true,
   }))
   const [errors, setErrors] = useState({})
-  const [serverError, setServerError] = useState('')
+  const [serverError, setServerError] = useState(() => (isSignup ? '' : sessionStorage.getItem('snarp:blocked-message') ?? ''))
+  useEffect(() => { sessionStorage.removeItem('snarp:blocked-message') }, [])
   const [showPassword, setShowPassword] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
   const [forgotOpen, setForgotOpen] = useState(() => params.get('forgot') === '1')

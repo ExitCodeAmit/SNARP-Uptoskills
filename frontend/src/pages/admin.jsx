@@ -2,9 +2,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Flag, Lock, LockOpen,
-  GearSix, MagnifyingGlass, NotePencil, Play, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, XCircle,
+  FilePdf, GearSix, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
 } from '@phosphor-icons/react'
-import { api, isAdminArea } from '../api'
+import { api, apiBlob, isAdminArea } from '../api'
+import { REPORT_REASON_LABEL, REPORT_STATUS_LABEL } from '../reportReasons'
 import { Avatar, PageHeader } from '../components/ui'
 import PdfAttachment from '../components/PdfAttachment'
 import { ExpandableText } from '../components/RichText'
@@ -40,7 +41,7 @@ const ACTION_LABEL = {
   'paper.withdrawn': 'Withdrew paper', 'paper.resubmitted': 'Resubmitted paper', 'user.blocked': 'Blocked user', 'user.unblocked': 'Unblocked user',
   'user.role_changed': 'Changed role', 'moderator.added': 'Added moderator', 'moderator.removed': 'Removed moderator',
   'moderator.suspended': 'Suspended moderator', 'moderator.reactivated': 'Reactivated moderator', 'account.role_change': 'Switched account type',
-  'account.delete': 'Deleted account', 'account.password_reset': 'Reset password', 'report.reviewed': 'Resolved report', 'report.dismissed': 'Dismissed report', 'paper_report.reviewed': 'Resolved paper report', 'paper_report.dismissed': 'Dismissed paper report',
+  'account.delete': 'Deleted account', 'account.password_reset': 'Reset password', 'report.review_started': 'Started report review', 'report.verified': 'Verified report', 'report.rejected': 'Rejected report', 'report.content_removed': 'Removed reported content', 'report.warning_issued': 'Issued warning', 'user.auto_suspended': 'Suspended automatically', 'reel.remove': 'Removed reel', 'report.reviewed': 'Resolved report', 'report.dismissed': 'Dismissed report', 'paper_report.reviewed': 'Resolved paper report', 'paper_report.dismissed': 'Dismissed paper report',
   'post.remove': 'Removed post', 'comment.remove': 'Removed comment', 'admin.login': 'Signed in to the desk',
   'admin.2fa_enabled': 'Turned on two-step sign-in', 'admin.2fa_disabled': 'Turned off two-step sign-in', 'admin.2fa_backup_codes': 'Made new backup codes', 'admin.2fa_reset': 'Reset two-step sign-in',
 }
@@ -548,11 +549,11 @@ export function ModeratorDashboard() {
         { id: 'mine', label: 'My reviews', icon: Play, badge: s?.mine },
         { id: 'reviewed', label: 'Reviewed by me', icon: CheckCircle },
         { id: 'activity', label: 'My activity', icon: ClockCounterClockwise },
-        { id: 'reports', label: 'Reported posts', icon: Flag, badge: s?.post_reports },
+        { id: 'reports', label: 'Reports', icon: Flag, badge: s?.post_reports },
       ]} />}
     >
       {paperId ? <PaperReview key={paperId} id={paperId} admin={false} onBack={() => go(tab)} onOpenPaper={open} notify={notify} /> : tab === 'reports' ? (
-        <PostReports notify={notify} onChange={summary.reload} />
+        <ContentReports notify={notify} onChange={summary.reload} />
       ) : (
         <>
           <div className="console-stats">
@@ -804,7 +805,8 @@ function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
   })
   const unblock = () => ask({
     title: `${moderator ? 'Reactivate' : 'Unblock'} ${user.name}?`, body: 'They can sign in again straight away.', confirmLabel: moderator ? 'Reactivate' : 'Unblock',
-    run: async () => { await api(`/admin/users/${user.id}/unblock`, { method: 'PATCH' }); notify(`${user.name} can sign in again.`); reload() },
+    reason: { label: 'Reason for restoring', min: 0, max: 500, placeholder: 'Kept in the unblock history.' },
+    run: async (reason) => { await api(`/admin/users/${user.id}/unblock`, { method: 'PATCH', body: { reason } }); notify(`${user.name} can sign in again.`); reload() },
   })
   const setRole = (role) => ask({
     title: role === 'moderator' ? `Make ${user.name} a moderator?` : `Remove moderator access from ${user.name}?`,
@@ -1019,69 +1021,286 @@ function ModeratorsSection({ notify, ask, onOpenUser }) {
   )
 }
 
-function PostReports({ notify, onChange }) {
-  const [status, setStatus] = useState('pending')
-  const [page, setPage] = useState(1)
-  const [ask, dialog] = useConfirm()
-  const { data, error, loading, reload } = useApi(`/moderation/reports${query({ status, page })}`)
-  const refresh = () => { reload(); onChange?.() }
-  const decide = async (report, decision) => {
+const REPORT_FILTERS = [['pending', 'Pending'], ['under_review', 'Under review'], ['verified', 'Verified'], ['rejected', 'Rejected'], ['resolved', 'Resolved'], ['all', 'All']]
+const REPORT_TYPES = [['all', 'Posts and reels'], ['post', 'Posts'], ['reel', 'Reels']]
+const OFFICIAL_WARNING = 'Your content has been removed because it was found to violate our copyright and content ownership policies. Repeated violations may result in permanent account suspension.'
+
+function ReportStatus({ status }) {
+  return <span className={`report-status report-status-${status}`}>{REPORT_STATUS_LABEL[status] ?? status}</span>
+}
+
+function EvidenceList({ items, notify }) {
+  const open = async (item) => {
+    const tab = window.open('', '_blank')
     try {
-      await api(`/moderation/reports/${report.id}/${decision}`, { method: 'PATCH' })
-      notify(decision === 'reviewed' ? 'Report resolved. The post stays up.' : 'Report dismissed.')
-      refresh()
+      const blob = await apiBlob(`/moderation/report-evidence/${item.id}`)
+      const url = URL.createObjectURL(blob)
+      if (tab) tab.location.href = url
+      else window.location.assign(url)
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
     } catch (err) {
+      tab?.close()
       notify(err.message, 'error')
     }
   }
-  const remove = (report) => ask({
-    title: `Remove this post by ${report.post_author_name ?? 'this member'}?`,
-    body: 'The post is deleted for everyone. The author gets your note as a notification and by email, and everyone who reported it is told it was removed.',
-    confirmLabel: 'Remove post',
-    tone: 'danger',
-    reason: { label: 'Message to the author', min: 10, max: 1000, placeholder: 'Say which rule the post broke, for example: this post shares another person\'s phone number.' },
-    run: async (message) => {
-      await api(`/moderation/reports/${report.id}/remove-post`, { method: 'POST', body: { message } })
-      notify('Post removed and the author has been told why.')
-      refresh()
-    },
-  })
+  if (!items.length) return <p className="muted-sm">No evidence attached.</p>
   return (
-    <section aria-label="Reported posts">
-      <StatusChips status={status} onChange={(next) => { setStatus(next); setPage(1) }} />
+    <ul className="console-evidence">
+      {items.map((item) => (
+        <li key={item.id}>
+          {item.kind === 'link'
+            ? <a href={item.url} target="_blank" rel="noopener noreferrer nofollow"><LinkSimple size={14} /> {item.url}</a>
+            : <button type="button" onClick={() => open(item)}>{item.mime === 'application/pdf' ? <FilePdf size={14} /> : <ImageSquare size={14} />} {item.file_name} <span className="muted-sm">{Math.max(1, Math.round(item.size / 1024))} KB</span></button>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ReportHistory({ userId, onClose }) {
+  const ref = useRef(null)
+  const { data, error, loading } = useApi(`/moderation/users/${userId}/report-history`)
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+    return () => { if (dialog?.open) dialog.close() }
+  }, [])
+  return (
+    <dialog ref={ref} className="console-dialog console-history" aria-labelledby="report-history-title" onCancel={(e) => { e.preventDefault(); onClose() }}>
+      <div className="console-history-head">
+        <h2 id="report-history-title">{data ? `${data.user.name}: report history` : 'Report history'}</h2>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}><XCircle size={15} /> Close</button>
+      </div>
       {error && <p className="alert" role="alert">{error}</p>}
-      {loading && !data ? <Loading /> : data?.reports.length ? (
+      {loading && !data ? <p className="muted-sm">Loading…</p> : data && (
         <>
-          <ul className="console-cards">
-            {data.reports.map((r) => (
-              <li key={r.id} className="panel console-report">
-                <p>
-                  <strong>{r.reporter_name}</strong> reported a post by{' '}
-                  {r.post_id ? <SiteLink to={`/users/${r.post_author_id}?post=${r.post_id}`}>{r.post_author_name}</SiteLink> : <span>{r.post_author_name ?? 'a deleted account'}</span>}
-                  {' '}<span className="muted-sm">· {timeAgo(r.created_at)}{r.report_count > 1 ? ` · ${r.report_count} reports on this post` : ''}</span>
-                </p>
-                <blockquote>{r.reason}</blockquote>
-                {r.post_body && <ExpandableText text={r.post_body} lines={4} />}
-                {r.post_removed ? (
-                  <p className="console-report-outcome">
-                    Post removed{r.decided_by_name ? ` by ${r.decided_by_name}` : ''}{r.decided_at ? ` · ${timeAgo(r.decided_at)}` : ''}
-                    {r.author_message && <span>Note to the author: {r.author_message}</span>}
-                  </p>
-                ) : !r.post_id && <p className="muted-sm">The post is no longer on SNARP.</p>}
-                {status === 'pending' && (
-                  <div className="console-actions">
-                    {r.post_id && <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={() => remove(r)}><Trash size={15} /> Remove post</button>}
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => decide(r, 'reviewed')}><CheckCircle size={15} /> Keep post</button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(r, 'dismissed')}><XCircle size={15} /> Dismiss</button>
-                  </div>
-                )}
+          <dl className="console-report-facts">
+            <div><dt>Account</dt><dd>{data.user.email} · {SITE_ROLE_LABEL[data.user.role] ?? data.user.role}</dd></div>
+            <div><dt>Verified reports</dt><dd>{data.user.verified_reports} of {data.threshold} from different members</dd></div>
+            <div><dt>Status</dt><dd>{data.user.blocked_at ? `Suspended ${formatDate(data.user.blocked_at)}` : 'Active'}</dd></div>
+          </dl>
+          <h3>Reports against this account</h3>
+          {data.reports.length ? (
+            <ul className="console-history-list">
+              {data.reports.map((r) => (
+                <li key={r.id}>
+                  <ReportStatus status={r.status} /> <strong>{REPORT_REASON_LABEL[r.category] ?? r.category}</strong> on a {r.content_type} · by {r.reporter_name} · {formatDate(r.created_at)}
+                  {r.content_removed_at && <span className="muted-sm"> · content removed</span>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted-sm">None.</p>}
+          <h3>Warnings</h3>
+          {data.warnings.length ? (
+            <ul className="console-history-list">
+              {data.warnings.map((w) => <li key={w.id}>{formatDate(w.created_at)} · {w.content_removed ? 'Content removed' : 'Warning only'} · by {w.issued_by_name ?? 'a deleted account'}</li>)}
+            </ul>
+          ) : <p className="muted-sm">None.</p>}
+          <h3>Suspensions</h3>
+          {data.suspensions.length ? (
+            <ul className="console-history-list">
+              {data.suspensions.map((s) => (
+                <li key={s.id}>
+                  {formatDate(s.suspended_at)} · {s.kind === 'copyright_auto' ? 'Automatic, copyright' : `Manual by ${s.suspended_by_name ?? 'admin'}`} · {s.reason}
+                  {s.restored_at && <span className="muted-sm"> · restored {formatDate(s.restored_at)} by {s.restored_by_name ?? 'admin'}{s.restore_reason ? `: ${s.restore_reason}` : ''}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted-sm">None.</p>}
+        </>
+      )}
+    </dialog>
+  )
+}
+
+function ContentReports({ notify, onChange }) {
+  const [status, setStatus] = useState('pending')
+  const [type, setType] = useState('all')
+  const [page, setPage] = useState(1)
+  const [history, setHistory] = useState(null)
+  const [ask, dialog] = useConfirm()
+  const summary = useApi('/moderation/reports/summary')
+  const { data, error, loading, reload } = useApi(`/moderation/reports${query({ status, type, page })}`)
+  const refresh = () => { reload(); summary.reload(); onChange?.() }
+  const s = summary.data
+  const act = async (report, action, note = '') => {
+    const result = await api(`/moderation/reports/${report.id}/${action}`, { method: 'POST', body: { note } })
+    const done = { review: 'Review started. The reporter was told.', verify: 'Report verified.', reject: 'Report rejected.', remove: 'Content removed and the uploader was warned.', warn: 'Warning sent to the uploader.' }[action]
+    notify(result.accountSuspended ? `${done} ${report.reported_user_name}'s account reached ${result.verifiedReports} verified reports and was suspended.` : done)
+    refresh()
+  }
+  const run = (report, action) => async (note) => act(report, action, note)
+  const verify = (report) => ask({
+    title: 'Mark this report as verified?',
+    body: `This counts against ${report.reported_user_name}. At ${s?.threshold ?? 5} verified reports from different members the account is suspended automatically.`,
+    confirmLabel: 'Mark as verified', reason: { label: 'Note', min: 0, max: 1000, placeholder: 'What you checked. Kept in the moderation record.' }, run: run(report, 'verify'),
+  })
+  const reject = (report) => ask({
+    title: 'Reject this report?', body: 'The reporter is told the content did not break the rules. It does not count against the uploader.',
+    confirmLabel: 'Reject report', tone: 'danger', reason: { label: 'Note', min: 0, max: 1000, placeholder: 'Why it is not a violation.' }, run: run(report, 'reject'),
+  })
+  const remove = (report) => ask({
+    title: `Remove this ${report.content_type}?`,
+    body: `The report is marked as verified, the ${report.content_type} is deleted for everyone and ${report.reported_user_name} gets this warning: "${OFFICIAL_WARNING}"`,
+    confirmLabel: `Remove ${report.content_type}`, tone: 'danger', reason: { label: 'Extra note to the uploader', min: 0, max: 1000, placeholder: 'Added below the official warning.' }, run: run(report, 'remove'),
+  })
+  const warn = (report) => ask({
+    title: `Send an official warning to ${report.reported_user_name}?`, body: 'They get a notification and an email. The content stays up.',
+    confirmLabel: 'Send warning', reason: { label: 'Note to the uploader', min: 0, max: 1000, placeholder: 'Added below the official warning.' }, run: run(report, 'warn'),
+  })
+  const startReview = async (report) => { try { await act(report, 'review') } catch (err) { notify(err.message, 'error') } }
+  return (
+    <section aria-label="Report management" className="console-reports">
+      <div className="console-stats">
+        <StatCard label="Total reports" value={s?.total} />
+        <StatCard label="Pending" value={s?.pending} tone="warn" />
+        <StatCard label="Under review" value={s?.under_review} />
+        <StatCard label="Verified" value={s?.verified} tone="ok" />
+        <StatCard label="Rejected" value={s?.rejected} />
+        <StatCard label="Flagged accounts" value={s?.flagged_accounts} tone="warn" hint="2 or more verified reports" />
+      </div>
+      {s?.flagged?.length > 0 && (
+        <div className="panel console-flagged">
+          <h3>Accounts with several verified reports</h3>
+          <ul>
+            {s.flagged.map((u) => (
+              <li key={u.id}>
+                <span><strong>{u.name}</strong> <span className="muted-sm">{u.email}</span></span>
+                <span className="console-flagged-count">{u.verified_reports} of {s.threshold}</span>
+                <span className="muted-sm">{u.warnings} {u.warnings === 1 ? 'warning' : 'warnings'}</span>
+                {u.blocked_at ? <span className="tag tag-danger">Suspended</span> : <span />}
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHistory(u.id)}><ClockCounterClockwise size={15} /> History</button>
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      <div className="console-report-filters">
+        <div className="console-chips" role="group" aria-label="Filter by status">
+          {REPORT_FILTERS.map(([id, label]) => (
+            <button key={id} type="button" className={`chip ${status === id ? 'active' : ''}`} aria-pressed={status === id} onClick={() => { setStatus(id); setPage(1) }}>{label}</button>
+          ))}
+        </div>
+        <div className="console-chips" role="group" aria-label="Filter by content">
+          {REPORT_TYPES.map(([id, label]) => (
+            <button key={id} type="button" className={`chip ${type === id ? 'active' : ''}`} aria-pressed={type === id} onClick={() => { setType(id); setPage(1) }}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {error && <p className="alert" role="alert">{error}</p>}
+      {loading && !data ? <Loading /> : data?.reports.length ? (
+        <>
+          <ul className="console-cards console-cards-wide">
+            {data.reports.map((r) => {
+              const open = ['pending', 'under_review'].includes(r.status)
+              const contentLink = r.content_gone ? null : r.content_type === 'post' ? `/post/${r.post_id}` : `/reels?reel=${r.reel_id}`
+              return (
+                <li key={r.id} className="panel console-report console-content-report">
+                  <div className="console-report-top">
+                    <span className="tag">{REPORT_REASON_LABEL[r.category] ?? r.category}</span>
+                    <span className="muted-sm">{r.content_type === 'reel' ? 'Reel' : 'Post'} · submitted {formatDate(r.created_at)} · {timeAgo(r.created_at)}</span>
+                    <ReportStatus status={r.status} />
+                  </div>
+                  <dl className="console-report-facts">
+                    <div><dt>Reporter</dt><dd>{r.reporter_name} <span className="muted-sm">{r.reporter_email}</span></dd></div>
+                    <div>
+                      <dt>Reported user</dt>
+                      <dd>
+                        {r.reported_user_name ?? 'Deleted account'} <span className="muted-sm">{r.reported_user_email}</span>
+                        {r.reported_user_id && <span className="muted-sm"> · {r.owner_verified_reports} of {s?.threshold ?? 5} verified · {r.owner_warnings} {r.owner_warnings === 1 ? 'warning' : 'warnings'}</span>}
+                        {r.reported_user_blocked_at && <> <span className="tag tag-danger">Suspended</span></>}
+                      </dd>
+                    </div>
+                    {r.report_count > 1 && <div><dt>Reports on this {r.content_type}</dt><dd>{r.report_count}</dd></div>}
+                  </dl>
+                  <div className="console-report-content">
+                    {r.content_type === 'reel' && r.content_preview_url && <img src={r.content_preview_url} alt="" loading="lazy" />}
+                    {r.content_type === 'post' && r.content_image_id && !r.content_gone && <img src={`/api/images/${r.content_image_id}`} alt="" loading="lazy" />}
+                    <div>
+                      {r.content_text ? <ExpandableText text={r.content_text} lines={3} /> : <p className="muted-sm">No text.</p>}
+                      {contentLink ? <SiteLink to={contentLink}>Open reported {r.content_type}</SiteLink> : <p className="muted-sm">{r.content_removed_at ? `Removed ${formatDate(r.content_removed_at)}` : 'Deleted by its author'}</p>}
+                    </div>
+                  </div>
+                  <blockquote>{r.description}</blockquote>
+                  {r.original_url && <p className="console-report-original">Original: <a href={r.original_url} target="_blank" rel="noopener noreferrer nofollow">{r.original_url}</a></p>}
+                  <div>
+                    <p className="console-report-label">Evidence</p>
+                    <EvidenceList items={r.evidence} notify={notify} />
+                  </div>
+                  {(r.reviewer_name || r.decided_by_name || r.decision_note || r.author_message) && (
+                    <p className="console-report-outcome">
+                      {r.reviewer_name && <span>Reviewed by {r.reviewer_name}{r.review_started_at ? ` · ${timeAgo(r.review_started_at)}` : ''}</span>}
+                      {r.decided_by_name && <span>Decided by {r.decided_by_name}{r.decided_at ? ` · ${formatDate(r.decided_at)}` : ''}</span>}
+                      {r.decision_note && <span>Note: {r.decision_note}</span>}
+                      {r.author_message && <span>Note to uploader: {r.author_message}</span>}
+                      {r.warned && <span>Official warning sent</span>}
+                    </p>
+                  )}
+                  <div className="console-actions">
+                    {r.status === 'pending' && <button type="button" className="btn btn-secondary btn-sm" onClick={() => startReview(r)}><Play size={15} /> Review report</button>}
+                    {open && <button type="button" className="btn btn-secondary btn-sm" onClick={() => verify(r)}><SealCheck size={15} /> Mark as verified</button>}
+                    {open && <button type="button" className="btn btn-ghost btn-sm" onClick={() => reject(r)}><XCircle size={15} /> Reject report</button>}
+                    {(open || r.status === 'verified') && !r.content_gone && <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={() => remove(r)}><Trash size={15} /> Remove content</button>}
+                    {r.status !== 'rejected' && !r.warned && r.reported_user_id && <button type="button" className="btn btn-ghost btn-sm" onClick={() => warn(r)}><Warning size={15} /> Issue warning</button>}
+                    {r.reported_user_id && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHistory(r.reported_user_id)}><ClockCounterClockwise size={15} /> User report history</button>}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
           <Pager page={data.page} total={data.total} limit={data.limit} onPage={setPage} />
         </>
-      ) : <Empty title="No reports" text="Reported posts will appear here." />}
+      ) : <Empty title="No reports" text={status === 'pending' ? 'New reports about posts and reels will appear here.' : 'Nothing matches this filter.'} />}
       {dialog}
+      {history && <ReportHistory userId={history} onClose={() => setHistory(null)} />}
+    </section>
+  )
+}
+
+function SuspendedAccounts({ notify, ask }) {
+  const { data, error, loading, reload } = useApi('/admin/suspensions')
+  const unblock = (u) => ask({
+    title: `Unblock ${u.name}?`,
+    body: 'They can sign in, post and upload again straight away. Their earlier verified reports stop counting toward a new suspension.',
+    confirmLabel: 'Unblock account',
+    reason: { label: 'Reason for restoring', min: 0, max: 500, placeholder: 'Kept in the unblock history.' },
+    run: async (reason) => { await api(`/admin/users/${u.id}/unblock`, { method: 'PATCH', body: { reason } }); notify(`${u.name} can sign in again.`); reload() },
+  })
+  if (loading && !data) return <Loading />
+  if (error) return <p className="alert" role="alert">{error}</p>
+  return (
+    <section aria-label="Suspended accounts" className="console-reports">
+      {data.suspended.length ? (
+        <ul className="console-cards console-cards-wide">
+          {data.suspended.map((u) => (
+            <li key={u.id} className="panel console-report">
+              <div className="console-report-top">
+                <span className={`tag ${u.kind === 'copyright' ? 'tag-danger' : ''}`}>{u.kind === 'copyright' ? 'Automatic, copyright' : 'Manual'}</span>
+                <span className="muted-sm">Suspended {formatDate(u.suspended_at)}{u.suspended_by_name ? ` by ${u.suspended_by_name}` : ''}</span>
+              </div>
+              <dl className="console-report-facts">
+                <div><dt>Account</dt><dd><strong>{u.name}</strong> <span className="muted-sm">{u.email} · {SITE_ROLE_LABEL[u.role] ?? u.role}</span></dd></div>
+                <div><dt>Verified reports</dt><dd>{u.verified_reports} of {data.threshold}</dd></div>
+                <div><dt>Warnings</dt><dd>{u.warnings}</dd></div>
+                <div><dt>Reason</dt><dd>{u.reason ?? 'Not recorded'}</dd></div>
+              </dl>
+              <div className="console-actions">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => unblock(u)}><LockOpen size={15} /> Unblock account</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <Empty title="No suspended accounts" text="Accounts suspended automatically or by an admin appear here." />}
+      <div className="panel console-flagged">
+        <h3>Unblock history</h3>
+        {data.restored.length ? (
+          <ul className="console-history-list">
+            {data.restored.map((h) => (
+              <li key={h.id}><strong>{h.name}</strong> <span className="muted-sm">{h.email}</span> · restored {formatDate(h.restored_at)} by {h.restored_by_name ?? 'admin'}{h.restore_reason ? `: ${h.restore_reason}` : ''}</li>
+            ))}
+          </ul>
+        ) : <p className="muted-sm">No accounts have been unblocked yet.</p>}
+      </div>
     </section>
   )
 }
@@ -1168,16 +1387,16 @@ function ReportsSection({ notify, onOpenPaper }) {
   return (
     <>
       <div className="papers-tabs console-report-kind" role="tablist" aria-label="Report type">
-        {[['papers', 'Papers'], ['posts', 'Posts']].map(([id, label]) => (
+        {[['papers', 'Papers'], ['posts', 'Posts and reels']].map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={kind === id} className={kind === id ? 'active' : ''} onClick={() => setKind(id)}>{label}</button>
         ))}
       </div>
-      {kind === 'papers' ? <PaperReports notify={notify} onOpenPaper={onOpenPaper} /> : <PostReports notify={notify} />}
+      {kind === 'papers' ? <PaperReports notify={notify} onOpenPaper={onOpenPaper} /> : <ContentReports notify={notify} />}
     </>
   )
 }
 
-const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'security']
+const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'suspended', 'security']
 
 export function AdminDashboard({ settings = null }) {
   const [params, setParams] = useSearchParams()
@@ -1199,6 +1418,7 @@ export function AdminDashboard({ settings = null }) {
         { id: 'papers', label: 'Research papers', icon: Article },
         { id: 'audit', label: 'Audit log', icon: ClockCounterClockwise },
         { id: 'reports', label: 'Reports', icon: Flag },
+        { id: 'suspended', label: 'Suspended accounts', icon: Prohibit },
         { id: 'security', label: 'Security', icon: ShieldWarning },
         ...(settings ? [{ id: 'settings', label: 'Settings', icon: GearSix }] : []),
       ]} />}
@@ -1211,6 +1431,7 @@ export function AdminDashboard({ settings = null }) {
         : <PaperList key={view} admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
       {tab === 'audit' && <AuditLog />}
       {tab === 'reports' && <ReportsSection notify={notify} onOpenPaper={(next) => go('papers', { paper: next })} />}
+      {tab === 'suspended' && <SuspendedAccounts notify={notify} ask={ask} />}
       {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'settings' && settings}
     </Shell>

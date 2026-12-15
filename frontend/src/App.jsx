@@ -75,7 +75,11 @@ function SiteApp() {
   const [checking, setChecking] = useState(() => hasSession())
 
   useEffect(() => {
-    const blocked = () => { markSignedOut(); setUser(null) }
+    const blocked = (event) => {
+      if (event.detail) sessionStorage.setItem('snarp:blocked-message', event.detail)
+      markSignedOut()
+      setUser(null)
+    }
     window.addEventListener('snarp:account-blocked', blocked)
     return () => window.removeEventListener('snarp:account-blocked', blocked)
   }, [])

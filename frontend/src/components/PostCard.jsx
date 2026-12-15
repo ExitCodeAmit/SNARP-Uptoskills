@@ -8,6 +8,7 @@ import { ROLE_LABEL, timeAgo } from '../format'
 import { ExpandableText, Linkify } from './RichText'
 import { SaveButton } from '../Saved'
 import { useLoginGate } from '../login-gate'
+import ReportContentDialog from './ReportContentDialog'
 
 const MAX = 5000
 const compactViews = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
@@ -41,7 +42,6 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   const [openThreads, setOpenThreads] = useState(() => new Set())
   const threaded = kind === 'post'
   const [reportOpen, setReportOpen] = useState(false)
-  const [reportReason, setReportReason] = useState('')
   const [reportSent, setReportSent] = useState(false)
   const [notice, setNotice] = useState('')
   const [likers, setLikers] = useState(null)
@@ -176,18 +176,6 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
     try { setLikers(await api(`/posts/${post.id}/likes`)) } catch (err) { setLikers(null); handleError(err) }
   }
 
-  const report = async (event) => {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      await api(`/posts/${post.id}/report`, { method: 'POST', body: { reason: reportReason } })
-      setReportSent(true)
-      setReportOpen(false)
-    } catch (err) { handleError(err) }
-    finally { setBusy(false) }
-  }
-
   const canRemove = (comment) => !isGuest && (String(comment.user_id) === String(viewerId) || String(post.user_id) === String(viewerId) || canModerate)
 
   const threadRow = (comment, reply = false) => (
@@ -236,7 +224,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
           : <SaveButton itemType="paper" itemId={post.id} isSaved={!!post.saved_item_id} savedFolderId={post.saved_folder_id} savedItemId={post.saved_item_id} />)}
         {children}
         {kind === 'post' && String(post.user_id) !== String(viewerId) && (
-          <button className="post-report" onClick={() => (askToLogin ? askToLogin('report') : setReportOpen(!reportOpen))} disabled={reportSent} title="Report">
+          <button className="post-report" onClick={() => (askToLogin ? askToLogin('report') : setReportOpen(true))} aria-haspopup="dialog" disabled={reportSent} title="Report">
             <Flag size={16} /> {reportSent ? 'Reported' : 'Report'}
           </button>
         )}
@@ -348,16 +336,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
           )}
         </Overlay>
       )}
-      {reportOpen && (
-        <form className="report-form" onSubmit={report}>
-          <label htmlFor={`report-${post.id}`}>Why are you reporting this post?</label>
-          <textarea id={`report-${post.id}`} minLength={5} maxLength={1000} value={reportReason} onChange={(event) => setReportReason(event.target.value)} required />
-          <div className="form-actions">
-            <button className="btn btn-primary btn-sm" disabled={busy || reportReason.trim().length < 5}>Submit report</button>
-            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setReportOpen(false)}>Cancel</button>
-          </div>
-        </form>
-      )}
+      {reportOpen && <ReportContentDialog contentType="post" contentId={post.id} onClose={() => setReportOpen(false)} onSent={() => setReportSent(true)} />}
     </>
   )
 }

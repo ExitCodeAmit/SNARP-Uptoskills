@@ -6,7 +6,7 @@ import {
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
   Buildings, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
   ChartBar, ChatCenteredDots, ShareFat, Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
-  Hash, SquaresFour, SortAscending,
+  Hash, SquaresFour, SortAscending, Flag,
 } from '@phosphor-icons/react'
 import { Avatar, PageHeader } from '../components/ui'
 import PostCard, { PostActions } from '../components/PostCard'
@@ -22,6 +22,7 @@ import { recordView } from '../views'
 import useChat from '../useChat'
 import PaperChatThread, { AiMark } from './ChatPage'
 import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
+import MyReports from '../components/MyReports'
 import { Stars, StatusTag } from './review'
 import PdfAttachment from '../components/PdfAttachment'
 import ReportPaper from '../components/ReportPaper'
@@ -893,6 +894,7 @@ const NOTIF_ICON = {
   story_poll_vote: ChartBar, story_question_response: ChatCenteredDots, story_question_answered: ChatCenteredDots, story_quiz_answer: CheckCircle,
   story_reshare: ShareFat, story_reaction: Heart, story_reply: ChatCircle,
   post_removed: Warning, report_update: ShieldCheck, comment_like: Heart, comment_reply: ChatCircle,
+  content_warning: Warning, account_suspended: Warning, account_restored: ShieldCheck, moderation_alert: Flag,
 }
 
 export function Notifications({ user }) {
@@ -925,7 +927,8 @@ export function Notifications({ user }) {
     // Story activity (PR #21) points at a story; open the stories of whoever it is about.
     if (item.kind?.startsWith('story_')) return item.kind === 'story_reshare' || item.kind === 'story_question_answered' ? `/?story=${item.actor_id ?? user.id}` : `/?story=${user.id}`
     if (['reel_like', 'reel_comment', 'reel_comment_like', 'reel_comment_reply', 'reel_tag'].includes(item.kind)) return `/reels?reel=${item.entity_id}`
-    if (item.kind === 'post_removed' || item.kind === 'report_update') return '/notifications'
+    if (item.kind === 'report_update') return '/settings?tab=reports'
+    if (['post_removed', 'content_warning', 'account_suspended', 'account_restored', 'moderation_alert'].includes(item.kind)) return '/notifications'
     if (item.kind === 'comment_like' || item.kind === 'comment_reply') return `/post/${item.entity_id}`
     if (item.kind === 'doc_invite' || item.kind === 'doc_joined') return '/docs'
     if (item.kind === 'review_request') return `/reviews/${item.entity_id}`
@@ -1757,6 +1760,7 @@ const SETTINGS_TABS = [
   { key: 'privacy', label: 'Privacy', hint: 'Messages, leaderboard and your data', icon: ShieldCheck },
   { key: 'account', label: 'Account', hint: 'Account type, close friends and deletion', icon: IdentificationCard },
   { key: 'security', label: 'Security', hint: 'Password and devices', icon: LockKey },
+  { key: 'reports', label: 'My reports', hint: 'Reports you sent and their status', icon: Flag },
   { key: 'help', label: 'Help', hint: 'Questions and contact', icon: Question, mobileOnly: true },
 ]
 
@@ -2226,6 +2230,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           </form>
           </>}
           {tab === 'help' && <HelpContent />}
+          {tab === 'reports' && <MyReports />}
           {tab === 'security' && <>
           <PasswordSection user={user} />
             <SessionsSection />

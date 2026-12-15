@@ -121,18 +121,32 @@ export function failedSignInEmail({ name, count, link, twoStep = false }) {
   return { subject: twoStep ? 'Someone has your SNARP password' : 'Failed sign-in attempts on your SNARP account', ...body }
 }
 
-export function postRemovedEmail({ name, excerpt, message, link }) {
+export function postRemovedEmail({ name, excerpt, message, note = '', link, removed = true }) {
   const first = String(name).trim().split(/\s+/)[0] || 'there'
   const body = securityEmail({
-    kicker: 'SNARP community',
-    heading: 'Your post was removed',
-    intro: `Hi ${first}, a SNARP moderator removed one of your posts after it was reported.`,
-    rows: [['Post', excerpt || 'Image post'], ['Moderator note', message]],
-    action: 'Read the note in SNARP',
+    kicker: 'SNARP moderation',
+    heading: removed ? 'Your content was removed' : 'Official warning about your content',
+    intro: `Hi ${first}, ${message}`,
+    rows: [['Content', excerpt || 'Image or video'], ...(note ? [['Moderator note', note]] : [])],
+    action: 'Open SNARP',
     link,
-    footer: 'Please keep posts within the community rules. Repeated removals can lead to your account being blocked.',
+    footer: 'If you believe this is a mistake, reply to the platform administrator with proof that the content is yours.',
   })
-  return { subject: 'A moderator removed your SNARP post', ...body }
+  return { subject: removed ? 'Your SNARP content was removed' : 'An official warning about your SNARP content', ...body }
+}
+
+export function accountSuspendedEmail({ name, message, link }) {
+  const first = String(name).trim().split(/\s+/)[0] || 'there'
+  const body = securityEmail({
+    kicker: 'SNARP moderation',
+    heading: 'Your account has been suspended',
+    intro: `Hi ${first}, ${message}`,
+    rows: [],
+    action: 'Visit SNARP',
+    link,
+    footer: 'You cannot sign in, post, upload PDFs or upload reels while the account is suspended.',
+  })
+  return { subject: 'Your SNARP account has been suspended', ...body }
 }
 
 export const MAIL_PROVIDERS = ['brevo', 'smtp', 'log']

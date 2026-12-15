@@ -14,6 +14,7 @@ import {
   STORY_ACTIVE_LIMIT, STORY_BACKGROUNDS, STORY_IMAGE_MAX_BYTES, STORY_KINDS, STORY_VIDEO_MAX_BYTES, STORY_VIDEO_MAX_SECONDS,
 } from './story.js'
 import { DEFAULT_MAX_PDF_BYTES, isPdf, validatePaperSubmission } from './paper.js'
+import { checkSuspension, EVIDENCE_LIMITS, evidenceKind, notify, REPORT_STATUSES, reportAction, reportActionProblem, SUSPENSION_MESSAGE, SUSPENSION_THRESHOLD, validateReport, WARNING_MESSAGE } from './contentReports.js'
 import { createStoryRouter, storyAudienceSql } from './stories/routes.js'
 import { analysePdf } from './pdf-analysis.js'
 import { rankRecommendations } from './recommendations.js'
@@ -42,7 +43,7 @@ import { generateWithGemini } from './gemini.js'
 import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChatTitle, parseChatQuestion } from './chatSession.js'
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
 import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
-import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, postRemovedEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
+import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, postRemovedEmail, accountSuspendedEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
 import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate, saveFingerprint, signatureSimilarity } from './dedup.js'
 
 const FRONTEND_DIST = process.env.FRONTEND_DIST || fileURLToPath(new URL('../frontend/dist/', import.meta.url))
@@ -86,6 +87,7 @@ if (Buffer.byteLength(process.env.JWT_SECRET, 'utf8') < 32) {
 const JWT_SECRET = process.env.JWT_SECRET
 const TOTP_KEY = process.env.TOTP_ENCRYPTION_KEY || JWT_SECRET
 const BLOCKED_MESSAGE = 'This account has been suspended. Contact the platform administrator if you think this is a mistake.'
+const blockedMessage = (user) => (user?.blocked_kind === 'copyright' ? SUSPENSION_MESSAGE : BLOCKED_MESSAGE)
 const DUMMY_PASSWORD_HASH = await bcrypt.hash(randomBytes(32).toString('hex'), 10)
 const isPgId = (value) => /^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 2147483647
 const isSafeId = (value) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0
@@ -340,7 +342,7 @@ async function failedAttempt(user, kind, req) {
 const watchInBackground = (promise, event) => promise.catch((err) => log('error', event, { message: err.message }))
 
 async function issue(user, remember = true, req = null, { mfa = false } = {}) {
-  if (user.blocked_at) throw Object.assign(new Error(BLOCKED_MESSAGE), { status: 403 })
+  if (user.blocked_at) throw Object.assign(new Error(blockedMessage(user)), { status: 403 })
   if (req) watchInBackground(watchSignIn(user, req, mfa), 'sign_in_watch_failed')
   const sessionId = randomUUID()
   const expiresIn = remember ? REMEMBERED_SESSION_SECONDS : TEMPORARY_SESSION_SECONDS
@@ -376,7 +378,7 @@ async function auth(req, res, next) {
 
   try {
     const { rows } = await pool.query(
-      `SELECT u.role, u.blocked_at, s.revoked_at IS NULL AND s.expires_at > now() AS valid,
+      `SELECT u.role, u.blocked_at, u.blocked_kind, s.revoked_at IS NULL AND s.expires_at > now() AS valid,
          s.last_seen_at < now() - interval '5 minutes' AS stale, s.mfa_at IS NOT NULL AS mfa
        FROM auth_sessions s JOIN users u ON u.id = s.user_id
        WHERE s.id = $1 AND s.user_id = $2`,
@@ -384,7 +386,7 @@ async function auth(req, res, next) {
     )
     if (rows[0]?.blocked_at) {
       if (rows[0].valid) await pool.query('UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [payload.sub])
-      return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
+      return res.status(403).json({ error: blockedMessage(rows[0]), code: 'account_blocked' })
     }
     if (!rows[0]?.valid) return res.status(401).json({ error: 'Please log in again' })
     if (rows[0].stale) {
@@ -416,7 +418,7 @@ async function optionalAuth(req, res, next) {
 
   try {
     const { rows } = await pool.query(
-      `SELECT u.role, u.blocked_at,
+      `SELECT u.role, u.blocked_at, u.blocked_kind,
          s.revoked_at IS NULL AND s.expires_at > now() AS valid,
          s.last_seen_at < now() - interval '5 minutes' AS stale
        FROM auth_sessions s
@@ -433,7 +435,7 @@ async function optionalAuth(req, res, next) {
         )
       }
       return res.status(403).json({
-        error: BLOCKED_MESSAGE,
+        error: blockedMessage(rows[0]),
         code: 'account_blocked'
       })
     }
@@ -525,7 +527,7 @@ app.post('/api/auth/login', loginLimiter, accountLoginLimiter, async (req, res) 
       code: 'email_unverified',
     })
   }
-  if (rows[0].blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
+  if (rows[0].blocked_at) return res.status(403).json({ error: blockedMessage(rows[0]), code: 'account_blocked' })
   const remember = req.body?.remember !== false
   sendSession(req, res, await issue(rows[0], remember, req))
 })
@@ -540,7 +542,7 @@ app.post('/api/admin/login', loginLimiter, accountLoginLimiter, async (req, res)
     watchInBackground(failedAttempt(user, 'desk_failed', req), 'failed_attempt_watch_failed')
     return res.status(401).json({ error: 'These details do not open the admin desk' })
   }
-  if (user.blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
+  if (user.blocked_at) return res.status(403).json({ error: blockedMessage(user), code: 'account_blocked' })
   if (user.totp_enabled_at && user.totp_secret) {
     return res.json({ twoFactor: 'verify', ticket: createTicket(user.id, 'verify', JWT_SECRET) })
   }
@@ -594,7 +596,7 @@ app.post('/api/admin/login/verify', loginLimiter, twoStepLimiter, async (req, re
   if (!user || !can(user.role, 'admin.access') || !user.totp_secret || !user.totp_enabled_at || ticket.mode !== 'verify') {
     return res.status(401).json({ error: 'This sign-in expired. Enter your email and password again.', code: 'ticket_expired' })
   }
-  if (user.blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
+  if (user.blocked_at) return res.status(403).json({ error: blockedMessage(user), code: 'account_blocked' })
 
   let method = null
   if (isTotpShape(code) && await useTotp(user, code)) method = 'totp'
@@ -3739,25 +3741,69 @@ app.delete('/api/comments/:id', auth, async (req, res) => {
   res.status(204).end()
 })
 
-app.post('/api/posts/:id/report', auth, writeLimiter, async (req, res) => {
-  if (!isPgId(req.params.id)) return res.status(404).json({ error: 'Post not found' })
-  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : ''
-  if (reason.length < 5 || reason.length > 1000) return res.status(400).json({ error: 'Report reason must be 5-1,000 characters', field: 'reason' })
-  const post = await pool.query('SELECT user_id FROM posts WHERE id = $1', [req.params.id])
-  if (!post.rows[0]) return res.status(404).json({ error: 'Post not found' })
-  if (String(post.rows[0].user_id) === String(req.userId)) return res.status(403).json({ error: 'You cannot report your own post' })
-  const { rows } = await pool.query(
-    `INSERT INTO reports (post_id, reported_by, reason, post_author_id, post_excerpt)
-     SELECT p.id, $2, $3, p.user_id, left(p.body, 500) FROM posts p WHERE p.id = $1
-     ON CONFLICT (post_id, reported_by) DO NOTHING RETURNING id`,
-    [req.params.id, req.userId, reason]
-  )
-  if (!rows[0]) {
-    const existing = await pool.query('SELECT 1 FROM posts WHERE id = $1', [req.params.id])
-    if (!existing.rows[0]) return res.status(404).json({ error: 'Post not found' })
-    return res.status(409).json({ error: 'You have already reported this post' })
+const evidenceUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: EVIDENCE_LIMITS.fileBytes, files: EVIDENCE_LIMITS.files, fields: 20, fieldSize: 16 * 1024 } })
+const takeEvidence = (req, res, next) => evidenceUpload.array('evidence', EVIDENCE_LIMITS.files)(req, res, (err) => {
+  if (!err) return next()
+  if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Each evidence file must be 5 MB or smaller', field: 'evidence' })
+  if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return res.status(400).json({ error: `Attach at most ${EVIDENCE_LIMITS.files} files`, field: 'evidence' })
+  return res.status(400).json({ error: 'The report could not be read' })
+})
+const evidenceName = (name) => String(name ?? 'evidence').replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'evidence'
+
+async function submitContentReport(req, res, type) {
+  const label = type === 'post' ? 'Post' : 'Reel'
+  if (!(type === 'post' ? isPgId(req.params.id) : isPgBigId(req.params.id))) return res.status(404).json({ error: `${label} not found` })
+  const { value, problem } = validateReport(req.body)
+  if (problem) return sendProblem(res, problem)
+  const files = []
+  for (const file of req.files ?? []) {
+    const kind = evidenceKind(file.buffer, { sniffImage, isPdf })
+    if (!kind) return res.status(400).json({ error: 'Evidence files must be images (JPEG, PNG, GIF or WebP) or PDFs', field: 'evidence' })
+    files.push({ ...kind, name: evidenceName(file.originalname), size: file.size, data: file.buffer })
   }
-  res.status(201).json({ id: rows[0].id, status: 'pending' })
+  const result = await inTransaction(async (db) => {
+    const { rows: [content] } = type === 'post'
+      ? await db.query('SELECT id, user_id, left(body, 500) AS excerpt, NULL::text AS preview FROM posts WHERE id = $1', [req.params.id])
+      : await db.query('SELECT id, user_id, left(caption, 500) AS excerpt, thumbnail_url AS preview FROM reels WHERE id = $1', [req.params.id])
+    if (!content) return fail({ status: 404, error: `${label} not found` })
+    if (String(content.user_id) === String(req.userId)) return fail({ status: 403, error: `You cannot report your own ${type}` })
+    const { rows: [report] } = await db.query(
+      `INSERT INTO reports (content_type, post_id, reel_id, reported_by, reason, category, original_url, post_author_id, post_excerpt, content_preview_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING RETURNING id, status, created_at`,
+      [type, type === 'post' ? content.id : null, type === 'reel' ? content.id : null, req.userId, value.description, value.category,
+        value.originalUrl, content.user_id, content.excerpt, content.preview])
+    if (!report) return fail({ status: 409, error: `You have already reported this ${type}`, code: 'already_reported' })
+    for (const url of value.links) {
+      await db.query("INSERT INTO report_evidence (report_id, kind, url) VALUES ($1, 'link', $2)", [report.id, url])
+    }
+    for (const file of files) {
+      await db.query("INSERT INTO report_evidence (report_id, kind, file_name, mime, size, data) VALUES ($1, 'file', $2, $3, $4, $5)",
+        [report.id, file.name, file.mime, file.size, file.data])
+    }
+    await notify(db, req.userId, 'report_update', 'report', report.id, `Your report about a ${type} was submitted. Our moderation team will review it.`)
+    return { report }
+  })
+  if (result.problem) return sendProblem(res, result.problem)
+  res.status(201).json({ id: String(result.report.id), status: result.report.status, message: 'Your report has been submitted successfully. Our moderation team will review it.' })
+}
+
+app.post('/api/posts/:id/report', auth, writeLimiter, takeEvidence, (req, res) => submitContentReport(req, res, 'post'))
+app.post('/api/reels/:id/report', auth, writeLimiter, takeEvidence, (req, res) => submitContentReport(req, res, 'reel'))
+
+app.get('/api/reports/mine', auth, async (req, res) => {
+  const { page, limit, offset } = pageParams(req.query)
+  const [{ rows }, count] = await Promise.all([
+    pool.query(
+      `SELECT r.id, r.content_type, r.post_id, r.reel_id, r.category, r.status, r.created_at, r.updated_at, r.decided_at,
+         r.content_removed_at, coalesce(post.body, reel.caption, r.post_excerpt) AS content_text, owner.name AS reported_user_name,
+         (post.id IS NULL AND reel.id IS NULL) AS content_gone
+       FROM reports r LEFT JOIN posts post ON post.id = r.post_id LEFT JOIN reels reel ON reel.id = r.reel_id
+       LEFT JOIN users owner ON owner.id = r.post_author_id
+       WHERE r.reported_by = $1 ORDER BY r.created_at DESC, r.id DESC LIMIT $2 OFFSET $3`,
+      [req.userId, limit, offset]),
+    pool.query('SELECT count(*)::int AS total FROM reports WHERE reported_by = $1', [req.userId]),
+  ])
+  res.json({ reports: rows, page, limit, total: count.rows[0].total })
 })
 
 const PAPER_REPORT_REASONS = ['duplicate', 'plagiarism', 'other']
@@ -4226,7 +4272,7 @@ app.get('/api/moderation/summary', auth, requireModerator, async (req, res) => {
       count(*) FILTER (WHERE status = 'revision_requested')::int AS revision_requested,
       count(*) FILTER (WHERE status = 'approved')::int AS approved,
       (SELECT count(*)::int FROM paper_reviews WHERE reviewer_id = $1 AND decision IN ('approved', 'rejected', 'revision_requested')) AS my_decisions,
-      (SELECT count(*)::int FROM reports WHERE status = 'pending') AS post_reports
+      (SELECT count(*)::int FROM reports WHERE status IN ('pending', 'under_review')) AS post_reports
     FROM papers p`, [req.userId])
   res.json(rows[0])
 })
@@ -4277,110 +4323,212 @@ app.post('/api/moderation/papers/:id/notes', auth, requireModerator, writeLimite
   res.status(201).json({ ...result.note, author_name: rows[0]?.name ?? null })
 })
 
-const postModerator = (req, res, next) => requirePermission('posts.moderate', 'Moderator or Super Admin access required')(req, res, () => (
+const reportModerator = (req, res, next) => requirePermission('posts.moderate', 'Moderator or Super Admin access required')(req, res, () => (
   req.userRole === 'admin' ? requireTwoStep(req, res, next) : next()
 ))
 
-app.get('/api/moderation/reports', auth, postModerator, async (req, res) => {
-  const status = String(req.query.status ?? 'pending')
-  if (!['pending', 'reviewed', 'dismissed'].includes(status)) {
-    return res.status(400).json({ error: 'Status must be pending, reviewed, or dismissed' })
-  }
-  const { page, limit, offset } = pageParams(req.query)
-  const [{ rows }, countResult] = await Promise.all([
-    pool.query(`SELECT r.id, r.post_id, r.reported_by, r.reason, r.status, r.created_at, r.decided_at,
-        r.post_removed, r.author_message, reporter.name AS reporter_name,
-        coalesce(post.user_id, r.post_author_id) AS post_author_id, author.name AS post_author_name,
-        coalesce(post.body, r.post_excerpt) AS post_body, post.image_id, decider.name AS decided_by_name,
-        (SELECT count(*)::int FROM reports o WHERE o.post_id = r.post_id) AS report_count
-      FROM reports r LEFT JOIN posts post ON post.id = r.post_id
-      JOIN users reporter ON reporter.id = r.reported_by
-      LEFT JOIN users author ON author.id = coalesce(post.user_id, r.post_author_id)
-      LEFT JOIN users decider ON decider.id = r.decided_by
-      WHERE r.status = $1 ORDER BY r.created_at DESC, r.id DESC LIMIT $2 OFFSET $3`,
-    [status, limit, offset]),
-    pool.query('SELECT count(*)::int AS total FROM reports WHERE status = $1', [status]),
+const CASE_VERIFIED = (userExpr) => `(SELECT count(DISTINCT v.reported_by)::int FROM reports v
+  WHERE v.post_author_id = ${userExpr} AND v.verified_at IS NOT NULL AND v.status IN ('verified', 'resolved')
+    AND v.verified_at > coalesce((SELECT max(s.restored_at) FROM account_suspensions s WHERE s.user_id = ${userExpr}), '-infinity'::timestamptz))`
+
+const REPORT_SELECT = `SELECT r.id, r.content_type, r.post_id, r.reel_id, r.category, r.reason AS description, r.original_url, r.status,
+    r.created_at, r.updated_at, r.review_started_at, r.verified_at, r.decided_at, r.decision_note, r.content_removed_at, r.author_message,
+    r.reported_by, reporter.name AS reporter_name, reporter.email AS reporter_email,
+    r.post_author_id AS reported_user_id, owner.name AS reported_user_name, owner.email AS reported_user_email,
+    owner.role AS reported_user_role, owner.blocked_at AS reported_user_blocked_at,
+    coalesce(post.body, reel.caption, r.post_excerpt) AS content_text, post.image_id AS content_image_id,
+    coalesce(reel.thumbnail_url, r.content_preview_url) AS content_preview_url, reel.video_url AS content_video_url,
+    (post.id IS NULL AND reel.id IS NULL) AS content_gone,
+    reviewer.name AS reviewer_name, decider.name AS decided_by_name,
+    (SELECT count(*)::int FROM reports o WHERE o.post_id = r.post_id OR o.reel_id = r.reel_id) AS report_count,
+    CASE WHEN r.post_author_id IS NULL THEN 0 ELSE ${CASE_VERIFIED('r.post_author_id')} END AS owner_verified_reports,
+    (SELECT count(*)::int FROM user_warnings w WHERE w.user_id = r.post_author_id) AS owner_warnings,
+    EXISTS (SELECT 1 FROM user_warnings w WHERE w.report_id = r.id) AS warned,
+    coalesce((SELECT json_agg(json_build_object('id', e.id::text, 'kind', e.kind, 'url', e.url, 'file_name', e.file_name, 'mime', e.mime, 'size', e.size) ORDER BY e.id)
+      FROM report_evidence e WHERE e.report_id = r.id), '[]'::json) AS evidence
+  FROM reports r
+  JOIN users reporter ON reporter.id = r.reported_by
+  LEFT JOIN users owner ON owner.id = r.post_author_id
+  LEFT JOIN posts post ON post.id = r.post_id
+  LEFT JOIN reels reel ON reel.id = r.reel_id
+  LEFT JOIN users reviewer ON reviewer.id = r.reviewer_id
+  LEFT JOIN users decider ON decider.id = r.decided_by`
+
+app.get('/api/moderation/reports/summary', auth, reportModerator, async (_req, res) => {
+  const [{ rows: [counts] }, { rows: flagged }] = await Promise.all([
+    pool.query(`SELECT count(*)::int AS total,
+        count(*) FILTER (WHERE status = 'pending')::int AS pending,
+        count(*) FILTER (WHERE status = 'under_review')::int AS under_review,
+        count(*) FILTER (WHERE verified_at IS NOT NULL)::int AS verified,
+        count(*) FILTER (WHERE status = 'rejected')::int AS rejected,
+        count(*) FILTER (WHERE status = 'resolved')::int AS resolved,
+        (SELECT count(*)::int FROM users WHERE blocked_kind = 'copyright' AND blocked_at IS NOT NULL) AS suspended
+      FROM reports`),
+    pool.query(`SELECT * FROM (
+        SELECT u.id, u.name, u.email, u.role, u.blocked_at, ${CASE_VERIFIED('u.id')} AS verified_reports,
+          (SELECT count(*)::int FROM user_warnings w WHERE w.user_id = u.id) AS warnings
+        FROM users u WHERE EXISTS (SELECT 1 FROM reports x WHERE x.post_author_id = u.id AND x.verified_at IS NOT NULL)
+      ) f WHERE verified_reports >= 2 ORDER BY verified_reports DESC, name LIMIT 20`),
   ])
-  res.json({ reports: rows, page, limit, total: countResult.rows[0].total })
+  res.json({ ...counts, flagged_accounts: flagged.length, flagged, threshold: SUSPENSION_THRESHOLD })
 })
 
-app.post('/api/moderation/reports/:id/remove-post', auth, postModerator, async (req, res) => {
-  if (!isSafeId(req.params.id)) return res.status(404).json({ error: 'Report not found' })
-  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : ''
-  if (message.length < 10 || message.length > 1000) {
-    return res.status(400).json({ error: 'Write a note of 10 to 1000 characters telling the author why the post is removed', field: 'message' })
-  }
-  const client = await pool.connect()
-  let removed
-  try {
-    await client.query('BEGIN')
-    const { rows: [report] } = await client.query('SELECT id, post_id, status FROM reports WHERE id = $1 FOR UPDATE', [req.params.id])
-    if (!report) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Report not found' }) }
-    if (report.status !== 'pending' || !report.post_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Report has already been reviewed' }) }
-    const { rows: [post] } = await client.query(
-      `SELECT p.id, p.user_id, p.body, p.image_id, u.name, u.email, u.role FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = $1 FOR UPDATE OF p`, [report.post_id])
-    if (!post) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'This post was already deleted' }) }
-    if (String(post.user_id) === String(req.userId)) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'You cannot remove your own post from here' }) }
-    if (req.userRole !== 'admin' && ['moderator', 'admin'].includes(post.role)) {
-      await client.query('ROLLBACK')
-      return res.status(403).json({ error: 'Only the Super Admin can remove a post by a moderator' })
+app.get('/api/moderation/reports', auth, reportModerator, async (req, res) => {
+  const status = String(req.query.status ?? 'pending')
+  if (![...REPORT_STATUSES, 'all'].includes(status)) return res.status(400).json({ error: 'Unknown report status' })
+  const type = String(req.query.type ?? 'all')
+  if (!['all', 'post', 'reel'].includes(type)) return res.status(400).json({ error: 'Type must be all, post or reel' })
+  const userId = req.query.user == null ? null : String(req.query.user)
+  if (userId !== null && !isPgId(userId)) return res.status(400).json({ error: 'Unknown user' })
+  const { page, limit, offset } = pageParams(req.query)
+  const where = `WHERE ($1 = 'all' OR r.status = $1) AND ($2 = 'all' OR r.content_type = $2) AND ($3::int IS NULL OR r.post_author_id = $3)`
+  const [{ rows }, count] = await Promise.all([
+    pool.query(`${REPORT_SELECT} ${where} ORDER BY r.created_at DESC, r.id DESC LIMIT $4 OFFSET $5`, [status, type, userId, limit, offset]),
+    pool.query(`SELECT count(*)::int AS total FROM reports r ${where}`, [status, type, userId]),
+  ])
+  res.json({ reports: rows, page, limit, total: count.rows[0].total })
+})
+
+app.get('/api/moderation/report-evidence/:id', auth, reportModerator, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Evidence not found' })
+  const { rows: [file] } = await pool.query("SELECT file_name, mime, data FROM report_evidence WHERE id = $1 AND kind = 'file'", [req.params.id])
+  if (!file) return res.status(404).json({ error: 'Evidence not found' })
+  res.set({
+    'Content-Type': file.mime,
+    'Content-Disposition': `inline; filename="${file.file_name.replace(/"/g, '')}"`,
+    'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, no-store',
+  })
+  res.send(file.data)
+})
+
+const STATUS_TEXT = {
+  review: 'A moderator is now reviewing your report.',
+  verify: 'Your report was verified. Thank you for helping protect original work on SNARP.',
+  reject: 'Your report was reviewed and rejected. The content did not break our copyright and content ownership policies.',
+  remove: 'Your report was verified and the content has been removed.',
+}
+const REPORT_AUDIT_ACTION = { review: 'report.review_started', verify: 'report.verified', reject: 'report.rejected', remove: 'report.content_removed', warn: 'report.warning_issued' }
+const STANDALONE_WARNING = 'You have received an official warning because your content was reported and found to break our copyright and content ownership policies. Repeated violations may result in permanent account suspension.'
+
+app.post('/api/moderation/reports/:id/:action', auth, reportModerator, writeLimiter, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Report not found' })
+  const action = req.params.action
+  if (!reportAction(action)) return res.status(404).json({ error: 'Unknown report action' })
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : ''
+  if (note.length > 1000) return res.status(400).json({ error: 'Keep the note under 1,000 characters', field: 'note' })
+  const { rows: [peek] } = await pool.query('SELECT post_author_id FROM reports WHERE id = $1', [req.params.id])
+  if (!peek) return res.status(404).json({ error: 'Report not found' })
+  let reelFile = null
+  const result = await inTransaction(async (db) => {
+    if (peek.post_author_id) await db.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [peek.post_author_id])
+    const { rows: [report] } = await db.query(
+      `SELECT r.*, u.role AS owner_role, u.name AS owner_name, u.email AS owner_email
+       FROM reports r LEFT JOIN users u ON u.id = r.post_author_id WHERE r.id = $1 FOR UPDATE OF r`, [req.params.id])
+    const problem = reportActionProblem({ report, action, actorId: req.userId, actorRole: req.userRole, ownerRole: report?.owner_role })
+    if (problem) return fail(problem)
+    const contentId = report.content_type === 'post' ? report.post_id : report.reel_id
+    let removed = false
+    let suspension = { suspended: false }
+    if (action === 'review') {
+      await db.query("UPDATE reports SET status = 'under_review', reviewer_id = $2, review_started_at = now(), updated_at = now() WHERE id = $1", [report.id, req.userId])
+    } else if (action === 'verify' || action === 'reject') {
+      await db.query(
+        `UPDATE reports SET status = $2::varchar, verified_at = CASE WHEN $2::text = 'verified' THEN now() ELSE NULL END, decided_by = $3, decided_at = now(),
+           decision_note = nullif($4::text, ''), reviewer_id = coalesce(reviewer_id, $3), updated_at = now() WHERE id = $1`,
+        [report.id, action === 'verify' ? 'verified' : 'rejected', req.userId, note])
+    } else if (action === 'remove') {
+      if (!contentId) return fail({ status: 409, error: `This ${report.content_type} was already deleted` })
+      if (report.content_type === 'post') {
+        const { rows: [post] } = await db.query('DELETE FROM posts WHERE id = $1 RETURNING image_id', [contentId])
+        if (post?.image_id) await db.query('DELETE FROM images WHERE id = $1', [post.image_id])
+      } else {
+        const { rows: [reel] } = await db.query('DELETE FROM reels WHERE id = $1 RETURNING file_id, cover_image_id', [contentId])
+        if (reel?.cover_image_id) await db.query('DELETE FROM images WHERE id = $1', [reel.cover_image_id])
+        reelFile = reel?.file_id ?? null
+      }
+      removed = true
+      await db.query(
+        `UPDATE reports SET status = 'resolved', verified_at = coalesce(verified_at, now()), content_removed_at = now(), post_removed = true,
+           author_message = nullif($3::text, ''), decided_by = $2, decided_at = now(), reviewer_id = coalesce(reviewer_id, $2), updated_at = now() WHERE id = $1`,
+        [report.id, req.userId, note])
+      const message = note ? `${WARNING_MESSAGE}\n\nModerator note: ${note}` : WARNING_MESSAGE
+      await db.query(
+        `INSERT INTO user_warnings (user_id, report_id, issued_by, content_type, content_id, content_removed, message) VALUES ($1, $2, $3, $4, $5, true, $6)`,
+        [report.post_author_id, report.id, req.userId, report.content_type, contentId, message])
+      await notify(db, report.post_author_id, 'content_warning', 'report', report.id, WARNING_MESSAGE)
+    } else if (action === 'warn') {
+      if (!report.post_author_id) return fail({ status: 409, error: 'The account that posted this no longer exists' })
+      const { rowCount } = await db.query('SELECT 1 FROM user_warnings WHERE report_id = $1', [report.id])
+      if (rowCount) return fail({ status: 409, error: 'A warning was already sent for this report' })
+      const message = note ? `${STANDALONE_WARNING}\n\nModerator note: ${note}` : STANDALONE_WARNING
+      await db.query(
+        `INSERT INTO user_warnings (user_id, report_id, issued_by, content_type, content_id, message) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [report.post_author_id, report.id, req.userId, report.content_type, contentId, message])
+      await notify(db, report.post_author_id, 'content_warning', 'report', report.id, STANDALONE_WARNING)
     }
-    const excerpt = String(post.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
-    const { rows: reporters } = await client.query(
-      `UPDATE reports SET status = 'reviewed', post_removed = true, author_message = $2, decided_by = $3, decided_at = now(),
-         post_author_id = coalesce(post_author_id, $4), post_excerpt = coalesce(post_excerpt, left($5, 500))
-       WHERE post_id = $1 AND status = 'pending' RETURNING reported_by`,
-      [post.id, message, req.userId, post.user_id, post.body ?? ''])
-    await client.query('DELETE FROM posts WHERE id = $1', [post.id])
-    if (post.image_id) await client.query('DELETE FROM images WHERE id = $1', [post.image_id])
-    await client.query(
-      `INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
-       VALUES ($1, NULL, 'post_removed', 'report', $2, $3)`,
-      [post.user_id, report.id, `A moderator removed your post${excerpt ? ` "${excerpt.slice(0, 60)}"` : ''}. Note: ${message}`.slice(0, 500)])
-    await client.query(
-      `INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
-       SELECT DISTINCT r, NULL::int, 'report_update', 'report', $2::bigint, 'Thanks for your report. The post you reported has been removed.'
-       FROM unnest($1::int[]) AS r`,
-      [reporters.map((r) => r.reported_by), report.id])
-    await client.query(
-      `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details)
-       VALUES ($1, 'post.remove', 'post', $2, jsonb_build_object('authorId', $3::int, 'reportId', $4::bigint, 'message', $5::text, 'reports', $6::int))`,
-      [req.userId, String(post.id), post.user_id, report.id, message, reporters.length])
-    await client.query('COMMIT')
-    removed = post
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {})
-    throw err
-  } finally {
-    client.release()
+    if (STATUS_TEXT[action]) await notify(db, report.reported_by, 'report_update', 'report', report.id, STATUS_TEXT[action])
+    const newlyVerified = (action === 'verify' || (action === 'remove' && !report.verified_at)) && report.post_author_id
+    if (newlyVerified) {
+      suspension = await checkSuspension(db, report.post_author_id, {
+        onSuspend: (client, user) => (user.role === 'moderator' ? releaseAssignedPapers(client, user.id, req.userId, 'Moderator was suspended') : null),
+      })
+    }
+    await audit(db, req.userId, REPORT_AUDIT_ACTION[action], 'report', report.id, { contentType: report.content_type, contentId, ownerId: report.post_author_id, ...(note && { note }), ...(suspension.suspended && { autoSuspended: true }) })
+    const { rows: [updated] } = await db.query('SELECT id, status FROM reports WHERE id = $1', [report.id])
+    return { report: updated, owner: { name: report.owner_name, email: report.owner_email }, excerpt: report.post_excerpt, removed, suspension, warned: action === 'warn' }
+  })
+  if (result.problem) return sendProblem(res, result.problem)
+  if (reelFile) await removeReelFile(reelFile)
+  if (result.owner.email && (result.removed || result.warned)) {
+    watchInBackground(mailer.send({
+      to: result.owner.email,
+      ...postRemovedEmail({
+        name: result.owner.name, removed: result.removed,
+        excerpt: String(result.excerpt ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
+        message: result.removed ? WARNING_MESSAGE : STANDALONE_WARNING, note, link: `${appBase(req)}/notifications`,
+      }),
+    }), 'content_warning_mail_failed')
   }
-  watchInBackground(mailer.send({
-    to: removed.email,
-    ...postRemovedEmail({ name: removed.name, excerpt: String(removed.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 160), message, link: `${appBase(req)}/notifications` }),
-  }), 'post_removed_mail_failed')
-  res.json({ id: String(req.params.id), status: 'reviewed', postRemoved: true })
+  if (result.suspension.suspended && result.owner.email) {
+    watchInBackground(mailer.send({ to: result.owner.email, ...accountSuspendedEmail({ name: result.owner.name, message: SUSPENSION_MESSAGE, link: `${appBase(req)}/login` }) }), 'suspension_mail_failed')
+  }
+  res.json({ id: String(result.report.id), status: result.report.status, contentRemoved: result.removed, accountSuspended: result.suspension.suspended, verifiedReports: result.suspension.count ?? null })
 })
 
-app.patch('/api/moderation/reports/:id/:decision', auth, postModerator, async (req, res) => {
-  if (!isSafeId(req.params.id)) return res.status(404).json({ error: 'Report not found' })
-  const decision = req.params.decision
-  if (!['reviewed', 'dismissed'].includes(decision)) return res.status(400).json({ error: 'Decision must be reviewed or dismissed' })
-  const { rows } = await pool.query(`
-    WITH changed AS (
-      UPDATE reports SET status = $2, decided_by = $3, decided_at = now()
-      WHERE id = $1 AND status = 'pending'
-      RETURNING id, status, post_id
-    ), logged AS (
-      INSERT INTO audit_logs (actor_id, action, target_type, target_id, details)
-      SELECT $3, 'report.' || $2, 'report', id::text, jsonb_build_object('postId', post_id)
-      FROM changed RETURNING id
-    )
-    SELECT changed.id, changed.status FROM changed`, [req.params.id, decision, req.userId])
-  if (!rows[0]) {
-    const exists = await pool.query('SELECT status FROM reports WHERE id = $1', [req.params.id])
-    return res.status(exists.rowCount ? 409 : 404).json({ error: exists.rowCount ? 'Report has already been reviewed' : 'Report not found' })
-  }
-  res.json(rows[0])
+app.get('/api/moderation/users/:id/report-history', auth, reportModerator, async (req, res) => {
+  if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
+  const { rows: [user] } = await pool.query(
+    `SELECT id, name, email, role, created_at, blocked_at, blocked_kind, blocked_reason, ${CASE_VERIFIED('users.id')} AS verified_reports
+     FROM users WHERE id = $1`, [req.params.id])
+  if (!user) return res.status(404).json({ error: 'User not found' })
+  const [reports, warnings, suspensions] = await Promise.all([
+    pool.query(`SELECT r.id, r.content_type, r.category, r.status, r.created_at, r.verified_at, r.content_removed_at, reporter.name AS reporter_name,
+        left(r.post_excerpt, 160) AS content_text
+      FROM reports r JOIN users reporter ON reporter.id = r.reported_by WHERE r.post_author_id = $1 ORDER BY r.created_at DESC LIMIT 50`, [user.id]),
+    pool.query(`SELECT w.id, w.message, w.content_type, w.content_removed, w.created_at, issuer.name AS issued_by_name
+      FROM user_warnings w LEFT JOIN users issuer ON issuer.id = w.issued_by WHERE w.user_id = $1 ORDER BY w.created_at DESC LIMIT 50`, [user.id]),
+    pool.query(`SELECT s.id, s.kind, s.reason, s.verified_reports, s.suspended_at, s.restored_at, s.restore_reason,
+        sb.name AS suspended_by_name, rb.name AS restored_by_name
+      FROM account_suspensions s LEFT JOIN users sb ON sb.id = s.suspended_by LEFT JOIN users rb ON rb.id = s.restored_by
+      WHERE s.user_id = $1 ORDER BY s.suspended_at DESC`, [user.id]),
+  ])
+  res.json({ user, threshold: SUSPENSION_THRESHOLD, reports: reports.rows, warnings: warnings.rows, suspensions: suspensions.rows })
+})
+
+app.get('/api/admin/suspensions', auth, requireAdmin, async (_req, res) => {
+  const [active, history] = await Promise.all([
+    pool.query(`SELECT u.id, u.name, u.email, u.role, u.blocked_at AS suspended_at, u.blocked_reason AS reason, u.blocked_kind AS kind,
+        ${CASE_VERIFIED('u.id')} AS verified_reports, (SELECT count(*)::int FROM user_warnings w WHERE w.user_id = u.id) AS warnings,
+        by_user.name AS suspended_by_name
+      FROM users u LEFT JOIN users by_user ON by_user.id = u.blocked_by
+      WHERE u.blocked_at IS NOT NULL ORDER BY u.blocked_at DESC LIMIT 200`),
+    pool.query(`SELECT s.id, s.user_id, u.name, u.email, s.kind, s.reason, s.suspended_at, s.restored_at, s.restore_reason, rb.name AS restored_by_name
+      FROM account_suspensions s JOIN users u ON u.id = s.user_id LEFT JOIN users rb ON rb.id = s.restored_by
+      WHERE s.restored_at IS NOT NULL ORDER BY s.restored_at DESC LIMIT 50`),
+  ])
+  res.json({ suspended: active.rows, restored: history.rows, threshold: SUSPENSION_THRESHOLD })
 })
 
 app.get('/api/admin/overview', auth, requireAdmin, async (_req, res) => {
@@ -4502,6 +4650,7 @@ async function setBlocked(req, res, blocking) {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
   const reason = cleanText(req.body?.reason, 500)
   if (blocking && (reason.length < 5 || reason.length > 500)) return res.status(400).json({ error: 'Give a reason of 5 to 500 characters', field: 'reason' })
+  if (!blocking && reason.length > 500) return res.status(400).json({ error: 'Keep the reason under 500 characters', field: 'reason' })
   const result = await inTransaction(async (db) => {
     const { rows } = await db.query('SELECT id, name, role, blocked_at FROM users WHERE id = $1 FOR UPDATE', [req.params.id])
     const target = rows[0]
@@ -4509,16 +4658,19 @@ async function setBlocked(req, res, blocking) {
     if (problem) return fail(problem)
     let released = 0
     if (blocking) {
-      await db.query('UPDATE users SET blocked_at = now(), blocked_reason = $2, blocked_by = $3 WHERE id = $1', [target.id, reason, req.userId])
+      await db.query("UPDATE users SET blocked_at = now(), blocked_reason = $2, blocked_by = $3, blocked_kind = 'manual' WHERE id = $1", [target.id, reason, req.userId])
+      await db.query("INSERT INTO account_suspensions (user_id, kind, reason, suspended_by) VALUES ($1, 'manual', $2, $3) ON CONFLICT DO NOTHING", [target.id, reason, req.userId])
       await db.query('UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [target.id])
       if (target.role === 'moderator') released = await releaseAssignedPapers(db, target.id, req.userId, 'Moderator was suspended')
     } else {
-      await db.query('UPDATE users SET blocked_at = NULL, blocked_reason = NULL, blocked_by = NULL WHERE id = $1', [target.id])
+      await db.query('UPDATE users SET blocked_at = NULL, blocked_reason = NULL, blocked_by = NULL, blocked_kind = NULL WHERE id = $1', [target.id])
+      await db.query('UPDATE account_suspensions SET restored_at = now(), restored_by = $2, restore_reason = nullif($3::text, \'\') WHERE user_id = $1 AND restored_at IS NULL', [target.id, req.userId, reason])
+      await notify(db, target.id, 'account_restored', 'user', target.id, 'Your account has been restored by the platform administrator. You can sign in again.')
     }
     const action = target.role === 'moderator'
       ? (blocking ? 'moderator.suspended' : 'moderator.reactivated')
       : (blocking ? 'user.blocked' : 'user.unblocked')
-    await audit(db, req.userId, action, 'user', target.id, { role: target.role, ...(blocking && { reason, releasedPapers: released }) })
+    await audit(db, req.userId, action, 'user', target.id, { role: target.role, ...(blocking ? { reason, releasedPapers: released } : reason && { reason }) })
     return { id: target.id }
   })
   if (result.problem) return sendProblem(res, result.problem)
