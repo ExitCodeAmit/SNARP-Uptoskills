@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
-  Heart, ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Trash, UserPlus, BookmarkSimple,
+  ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Trash, UserPlus, BookmarkSimple,
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
   Buildings, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
-  ChartBar, ChatCenteredDots, ShareFat, Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
-  Hash, SquaresFour, SortAscending, Flag,
+  Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
+  Hash, SquaresFour, SortAscending, Flag, Checks, GearSix,
 } from '@phosphor-icons/react'
 import { Avatar, PageHeader } from '../components/ui'
 import PostCard, { PostActions } from '../components/PostCard'
@@ -23,6 +23,8 @@ import useChat from '../useChat'
 import PaperChatThread, { AiMark } from './ChatPage'
 import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import MyReports from '../components/MyReports'
+import NotificationItem from '../components/NotificationItem'
+import { NOTIFICATION_FILTERS, markNotificationRead, notificationDay } from '../notifications'
 import { Stars, StatusTag } from './review'
 import PdfAttachment from '../components/PdfAttachment'
 import ReportPaper from '../components/ReportPaper'
@@ -888,77 +890,94 @@ export function Messages({ user }) {
   )
 }
 
-const NOTIF_ICON = {
-  paper_review: SealCheck, like: Heart, message: ChatCircle, comment: ChatCircle,
-  follow: UserPlus, paper_like: Heart, paper_comment: ChatCircle, review_request: SealCheck, coauthor: Users, story_mention: UserCircle, reel_like: Heart, reel_comment: ChatCircle, reel_comment_like: Heart, reel_comment_reply: ChatCircle, reel_tag: UserCircle, doc_invite: UserPlus, doc_joined: Users,
-  story_poll_vote: ChartBar, story_question_response: ChatCenteredDots, story_question_answered: ChatCenteredDots, story_quiz_answer: CheckCircle,
-  story_reshare: ShareFat, story_reaction: Heart, story_reply: ChatCircle,
-  post_removed: Warning, report_update: ShieldCheck, comment_like: Heart, comment_reply: ChatCircle,
-  content_warning: Warning, account_suspended: Warning, account_restored: ShieldCheck, moderation_alert: Flag,
-}
-
 export function Notifications({ user }) {
-  const [items, setItems] = useState([])
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
-  useEffect(() => {
-    let active = true
-    api('/notifications').then((result) => { if (active) setItems(result.items) })
-      .catch((err) => { if (active) setError(err.message) })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [])
-  const markRead = async (item) => {
-    if (item.read_at) return
+  const [filter, setFilter] = useState('all')
+  const [state, setState] = useState({ items: [], page: 0, hasMore: false, loading: true, error: '' })
+  const [unreadTotal, setUnreadTotal] = useState(0)
+
+  const load = useCallback(async (page, replace) => {
+    setState((current) => ({ ...current, loading: true, error: '' }))
     try {
-      const updated = await api(`/notifications/${item.id}/read`, { method: 'PUT' })
-      setItems((current) => current.map((notification) => notification.id === item.id ? { ...notification, read_at: updated.read_at } : notification))
-      window.dispatchEvent(new Event('snarp:unread-changed'))
-    } catch (err) { setError(err.message) }
+      const result = await api(`/notifications?filter=${filter}&page=${page}&limit=30`)
+      setState((current) => ({ items: replace ? result.items : [...current.items, ...result.items], page, hasMore: result.hasMore, loading: false, error: '' }))
+    } catch (err) {
+      setState((current) => ({ ...current, loading: false, error: err.message }))
+    }
+  }, [filter])
+
+  useEffect(() => { load(1, true) }, [load])
+
+  useEffect(() => {
+    const refresh = () => api('/notifications/unread-count').then((counts) => setUnreadTotal(counts.notifications)).catch(() => {})
+    refresh()
+    window.addEventListener('snarp:unread-changed', refresh)
+    return () => window.removeEventListener('snarp:unread-changed', refresh)
+  }, [])
+
+  const markRead = async (item) => {
+    try {
+      const readAt = await markNotificationRead(api, item)
+      setState((current) => ({ ...current, items: current.items.map((n) => (n.id === item.id ? { ...n, read_at: readAt } : n)) }))
+    } catch (err) { setState((current) => ({ ...current, error: err.message })) }
   }
   const markAllRead = async () => {
-    try { await api('/notifications/read-all', { method: 'PUT' }); setItems((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? new Date().toISOString() }))); window.dispatchEvent(new Event('snarp:unread-changed')) }
-    catch (err) { setError(err.message) }
+    try {
+      await api('/notifications/read-all', { method: 'PUT' })
+      const now = new Date().toISOString()
+      setState((current) => ({ ...current, items: filter === 'unread' ? [] : current.items.map((n) => ({ ...n, read_at: n.read_at ?? now })) }))
+      window.dispatchEvent(new Event('snarp:unread-changed'))
+    } catch (err) { setState((current) => ({ ...current, error: err.message })) }
   }
-  const target = (item) => {
-    if (item.entity_type === 'conversation') return `/messages?conversation=${item.entity_id}`
-    if (item.kind === 'paper_review') return item.entity_id ? `/my-submissions/${item.entity_id}` : '/my-submissions'
-    if (item.kind === 'story_mention') return `/?story=${item.entity_id}`
-    // Story activity (PR #21) points at a story; open the stories of whoever it is about.
-    if (item.kind?.startsWith('story_')) return item.kind === 'story_reshare' || item.kind === 'story_question_answered' ? `/?story=${item.actor_id ?? user.id}` : `/?story=${user.id}`
-    if (['reel_like', 'reel_comment', 'reel_comment_like', 'reel_comment_reply', 'reel_tag'].includes(item.kind)) return `/reels?reel=${item.entity_id}`
-    if (item.kind === 'report_update') return '/settings?tab=reports'
-    if (['post_removed', 'content_warning', 'account_suspended', 'account_restored', 'moderation_alert'].includes(item.kind)) return '/notifications'
-    if (item.kind === 'comment_like' || item.kind === 'comment_reply') return `/post/${item.entity_id}`
-    if (item.kind === 'doc_invite' || item.kind === 'doc_joined') return '/docs'
-    if (item.kind === 'review_request') return `/reviews/${item.entity_id}`
-    if (item.kind === 'coauthor' && item.entity_type === 'paper') return `/my-submissions/${item.entity_id}`
-    if (item.entity_type === 'paper') return `/articles/${item.entity_id}`
-    if (item.entity_type === 'user') return `/users/${item.entity_id}`
-    if (item.entity_type === 'post') return `/users/${user.id}?post=${item.entity_id}#post-${item.entity_id}`
-    return '/'
+
+  const groups = []
+  for (const item of state.items) {
+    const day = notificationDay(item.created_at)
+    if (groups.at(-1)?.day !== day) groups.push({ day, items: [] })
+    groups.at(-1).items.push(item)
   }
+  const emptyText = filter === 'unread' ? 'You are all caught up.' : filter === 'all' ? 'No notifications yet.' : 'Nothing here yet.'
+
   return (
-    <div className="page">
-      <PageHeader title="Notifications">
-        <button className="btn btn-ghost btn-sm" onClick={markAllRead} disabled={!items.some((item) => !item.read_at)}>
-          Mark all as read
-        </button>
-      </PageHeader>
-      {error && <p className="alert" role="alert">{error}</p>}
-      {loading && <p className="muted-sm">Loading notifications…</p>}
-      {items.length === 0 && !loading ? <div className="panel empty"><p>No notifications yet.</p></div> : <ul className="panel notif-list">
-        {items.map((n) => {
-          const Icon = NOTIF_ICON[n.kind] ?? Bell
-          return (
-            <li key={n.id} className={`notif ${!n.read_at ? 'unread' : ''}`}>
-              <span className={`notif-icon notif-${n.kind}`}><Icon size={18} weight="fill" /></span>
-              <Link to={target(n)} onClick={() => markRead(n)}>{n.text}</Link>
-              <time>{new Date(n.created_at).toLocaleString()}</time>
-            </li>
-          )
-        })}
-      </ul>}
+    <div className="page notif-page">
+      <header className="notif-page-head">
+        <div>
+          <h1>Notifications</h1>
+          <p>{unreadTotal > 0 ? `${unreadTotal} unread` : 'All caught up'}</p>
+        </div>
+        <div className="notif-page-actions">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={markAllRead} disabled={unreadTotal === 0}><Checks size={16} /> Mark all as read</button>
+          <Link className="icon-btn" to="/settings?tab=notifications" aria-label="Notification settings" title="Notification settings"><GearSix size={18} /></Link>
+        </div>
+      </header>
+      <div className="notif-filters" role="tablist" aria-label="Filter notifications">
+        {NOTIFICATION_FILTERS.map((option) => (
+          <button key={option.key} type="button" role="tab" aria-selected={filter === option.key} className={filter === option.key ? 'is-active' : ''} onClick={() => setFilter(option.key)}>
+            {option.label}{option.key === 'unread' && unreadTotal > 0 && <span className="notif-filter-count">{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
+          </button>
+        ))}
+      </div>
+      {state.error && <p className="alert" role="alert">{state.error}</p>}
+      {state.items.length === 0 && !state.loading ? (
+        <div className="panel notif-empty">
+          <span aria-hidden="true"><Bell size={26} /></span>
+          <p>{emptyText}</p>
+        </div>
+      ) : (
+        <div className="panel notif-card">
+          {groups.map((group) => (
+            <section key={group.day} className="notif-group" aria-label={group.day}>
+              <h2>{group.day}</h2>
+              <ul className="notif-rows">
+                {group.items.map((item) => <NotificationItem key={item.id} item={item} userId={user.id} onOpen={markRead} onMarkRead={markRead} />)}
+              </ul>
+            </section>
+          ))}
+          {state.loading && <p className="notif-loading">Loading…</p>}
+          {state.hasMore && !state.loading && (
+            <button type="button" className="notif-more" onClick={() => load(state.page + 1, false)}>Show older notifications</button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

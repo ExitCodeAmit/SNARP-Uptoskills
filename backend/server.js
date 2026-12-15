@@ -2423,17 +2423,30 @@ app.get('/api/notifications/unread-count', auth, async (req, res) => {
   res.json(rows[0])
 })
 
+const NOTIFICATION_FILTERS = {
+  research: ['paper_review', 'review_request', 'coauthor', 'paper_like', 'paper_comment', 'doc_invite', 'doc_joined'],
+  safety: ['post_removed', 'report_update', 'content_warning', 'account_suspended', 'account_restored', 'moderation_alert'],
+}
+
 app.get('/api/notifications', auth, async (req, res) => {
   const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1))
   const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 30))
+  const filter = String(req.query.filter ?? 'all')
   const muted = await mutedKindsFor(pool, req.userId)
+  const only = NOTIFICATION_FILTERS[filter] ?? null
+  const unreadOnly = filter === 'unread'
+  const where = `n.user_id = $1 AND NOT (n.kind = ANY($2::text[]))
+    AND ($3::text[] IS NULL OR n.kind = ANY($3::text[]))
+    AND (NOT $4::boolean OR n.read_at IS NULL)`
+  const params = [req.userId, muted, only, unreadOnly]
   const [{ rows }, countResult] = await Promise.all([
     pool.query(`SELECT n.id, n.kind, n.entity_type, n.entity_id, n.text, n.created_at, n.read_at,
-        actor.id AS actor_id, actor.name AS actor_name
+        actor.id AS actor_id, actor.name AS actor_name,
+        CASE WHEN actor.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || actor.profile_image_id::text END AS actor_avatar_url
       FROM notifications n LEFT JOIN users actor ON actor.id = n.actor_id
-      WHERE n.user_id = $1 AND NOT (n.kind = ANY($4::text[])) ORDER BY n.created_at DESC, n.id DESC LIMIT $2 OFFSET $3`,
-    [req.userId, limit, (page - 1) * limit, muted]),
-    pool.query('SELECT count(*)::int AS total FROM notifications WHERE user_id = $1 AND NOT (kind = ANY($2::text[]))', [req.userId, muted]),
+      WHERE ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT $5 OFFSET $6`,
+    [...params, limit, (page - 1) * limit]),
+    pool.query(`SELECT count(*)::int AS total FROM notifications n WHERE ${where}`, params),
   ])
   res.json({ items: rows, page, limit, total: countResult.rows[0].total, hasMore: page * limit < countResult.rows[0].total })
 })

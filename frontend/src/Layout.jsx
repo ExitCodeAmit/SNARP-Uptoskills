@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
-  Rss, FilmReel, Books, FileText, Graph, Trophy, FolderOpen, Handshake, ChatsCircle, Bell, GearSix, UsersThree,
+  Rss, FilmReel, Books, FileText, Graph, Trophy, FolderOpen, Handshake, ChatsCircle, GearSix, UsersThree,
   SealCheck, ShieldCheck, SignOut, SignIn, List, X, MagnifyingGlass, Plus, Info,
 } from '@phosphor-icons/react'
 
@@ -10,6 +10,7 @@ import { ROLE_LABEL } from './format'
 import { api } from './api'
 import { SuggestBox } from './components/Discover'
 import Assistant from './components/Assistant'
+import NotificationPanel from './components/NotificationPanel'
 import { useApplyTheme } from './theme'
 import logo from './assets/logo.png'
 
@@ -312,10 +313,7 @@ export default function Layout({ user, onLogout }) {
           <div className="topbar-actions">
             {user ? (
               <>
-                <NavLink to="/notifications" className="icon-btn icon-btn-lg topbar-bell" aria-label={unread.notifications ? `Notifications, ${unread.notifications} unread` : 'Notifications'} title="Notifications">
-                  <Bell size={21} weight={pathname === '/notifications' ? 'fill' : 'regular'} />
-                  {unread.notifications > 0 && <span className="nav-badge topbar-badge">{unread.notifications > 99 ? '99+' : unread.notifications}</span>}
-                </NavLink>
+                <NotificationPanel userId={user.id} unread={unread.notifications ?? 0} />
 
                 {pathname !== '/submit' && (
                   <Link to="/submit" className="btn btn-primary" aria-label="Submit paper">
