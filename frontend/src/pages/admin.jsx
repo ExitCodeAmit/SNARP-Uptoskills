@@ -148,14 +148,12 @@ function useConfirm() {
   return [ask, view]
 }
 
-const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII']
 
 function ConsoleNav({ label, items, active, onSelect }) {
   return (
     <nav className="console-nav" aria-label={label}>
-      {items.map(({ id, label: text, icon: Icon, badge }, index) => (
+      {items.map(({ id, label: text, icon: Icon, badge }) => (
         <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => onSelect(id)}>
-          <span className="desk-num" aria-hidden="true">{NUMERALS[index]}</span>
           <Icon size={17} aria-hidden="true" />
           <span className="desk-label">{text}</span>
           {badge > 0 && <span className="desk-count" aria-label={`${badge} waiting`}>{badge}</span>}

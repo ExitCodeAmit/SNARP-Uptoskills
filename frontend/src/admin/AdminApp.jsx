@@ -123,10 +123,10 @@ function DeskLogin({ onSignedIn }) {
         <p className="desk-login-mark">SNARP <span>Editor&apos;s desk</span></p>
         <p className="desk-login-line">Every paper that reaches the public shelf crosses this desk first.</p>
         <ol className="desk-login-steps">
-          <li><span>i</span> Submitted</li>
-          <li><span>ii</span> Read by a moderator</li>
-          <li><span>iii</span> Approved or returned</li>
-          <li><span>iv</span> Published</li>
+          <li>Submitted</li>
+          <li>Read by a moderator</li>
+          <li>Approved or returned</li>
+          <li>Published</li>
         </ol>
       </section>
       {panel}
