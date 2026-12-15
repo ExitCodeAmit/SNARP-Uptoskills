@@ -1,32 +1,37 @@
-import { useState } from 'react'
-import { FilePdf, ImageSquare, Paperclip, Plus, X } from '@phosphor-icons/react'
+import { useRef, useState } from 'react'
+import { FilePdf, ImageSquare, LinkSimple, Plus, UploadSimple, X } from '@phosphor-icons/react'
 import { api } from '../api'
-import ConfirmDialog from './ConfirmDialog'
+import ReportSheet, { ReportOptions, ReportStep } from './ReportSheet'
 import { REPORT_REASONS } from '../reportReasons'
 
 const MAX_FILES = 3
 const MAX_LINKS = 3
 const MAX_BYTES = 5 * 1024 * 1024
-const SUCCESS = 'Your report has been submitted successfully. Our moderation team will review it.'
+const MIN_DESCRIPTION = 10
+const MAX_DESCRIPTION = 1000
+const FILE_TYPES = /^(image\/(jpeg|png|gif|webp)|application\/pdf)$/
 
 const sizeLabel = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
 
 export default function ReportContentDialog({ contentType, contentId, onClose, onSent }) {
-  const [form, setForm] = useState({ category: 'copyright', description: '', originalUrl: '' })
-  const [links, setLinks] = useState([''])
+  const noun = contentType === 'reel' ? 'reel' : 'post'
+  const [category, setCategory] = useState('copyright')
+  const [description, setDescription] = useState('')
+  const [originalUrl, setOriginalUrl] = useState('')
+  const [links, setLinks] = useState([])
   const [files, setFiles] = useState([])
   const [fileError, setFileError] = useState('')
-  const [done, setDone] = useState(false)
-  const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }))
-  const noun = contentType === 'reel' ? 'reel' : 'post'
+  const [dragging, setDragging] = useState(false)
+  const [touched, setTouched] = useState(false)
+  const inputRef = useRef(null)
+  const length = description.trim().length
+  const tooShort = length < MIN_DESCRIPTION
 
-  const addFiles = (event) => {
-    const picked = [...event.target.files]
-    event.target.value = ''
+  const addFiles = (list) => {
     setFileError('')
     const accepted = []
-    for (const file of picked) {
-      if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type) && file.type !== 'application/pdf') { setFileError(`${file.name} is not an image or PDF.`); continue }
+    for (const file of list) {
+      if (!FILE_TYPES.test(file.type)) { setFileError(`${file.name} is not an image or PDF.`); continue }
       if (file.size > MAX_BYTES) { setFileError(`${file.name} is larger than 5 MB.`); continue }
       accepted.push(file)
     }
@@ -38,94 +43,110 @@ export default function ReportContentDialog({ contentType, contentId, onClose, o
   }
 
   const send = async () => {
-    const description = form.description.trim()
-    if (description.length < 10) throw new Error('Describe the problem in at least 10 characters.')
     const body = new FormData()
-    body.append('category', form.category)
-    body.append('description', description)
-    body.append('originalUrl', form.originalUrl.trim())
+    body.append('category', category)
+    body.append('description', description.trim())
+    body.append('originalUrl', originalUrl.trim())
     body.append('links', JSON.stringify(links.map((link) => link.trim()).filter(Boolean)))
     files.forEach((file) => body.append('evidence', file))
     try {
       await api(`/${noun}s/${contentId}/report`, { method: 'POST', body })
     } catch (err) {
-      if (err.code === 'already_reported') { onSent?.(); onClose(); return }
+      if (err.code === 'already_reported') { onSent?.(); return false }
       throw err
     }
     onSent?.()
-    setDone(true)
-  }
-
-  if (done) {
-    return <ConfirmDialog key="sent" title="Report sent" message={SUCCESS} tone="primary" confirmText="Done" cancelText="" onCancel={onClose} onConfirm={onClose} />
   }
 
   return (
-    <ConfirmDialog
-      key="form"
+    <ReportSheet
       title={`Report this ${noun}`}
-      message="Only SNARP moderators see reports. The person who posted it is not told who reported it."
-      confirmText="Submit report" tone="primary" onCancel={onClose} onConfirm={send}
+      subtitle="Tell us what is wrong. A moderator reviews every report."
+      canSubmit={!tooShort}
+      onSubmit={send}
+      onClose={onClose}
     >
-      <div className="report-paper report-content">
-        <fieldset className="report-paper-reasons">
-          <legend>Report reason</legend>
-          {REPORT_REASONS.map((reason) => (
-            <label key={reason.value} className={form.category === reason.value ? 'active' : ''}>
-              <input type="radio" name={`report-reason-${noun}-${contentId}`} value={reason.value} checked={form.category === reason.value} onChange={set('category')} />
-              <span><strong>{reason.label}</strong><small>{reason.hint}</small></span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="field">
-          <label htmlFor={`report-description-${contentId}`}>Description</label>
-          <textarea id={`report-description-${contentId}`} rows={3} value={form.description} onChange={set('description')} maxLength={1000}
-            placeholder="Explain what was copied and how you know it is yours" required />
-          <small className="report-content-count">{form.description.trim().length}/1000 · at least 10 characters</small>
+      <ReportStep number={1} title="What is the issue?">
+        <ReportOptions name={`report-${noun}-${contentId}`} options={REPORT_REASONS} value={category} onChange={setCategory} />
+      </ReportStep>
+
+      <ReportStep number={2} title="Describe the problem" hint="Explain what was copied and how you know the original is yours.">
+        <div className={`report-field ${touched && tooShort ? 'has-error' : ''}`}>
+          <label className="sr-only" htmlFor={`report-description-${contentId}`}>Description</label>
+          <textarea id={`report-description-${contentId}`} rows={4} value={description} maxLength={MAX_DESCRIPTION}
+            onChange={(event) => setDescription(event.target.value)} onBlur={() => setTouched(true)}
+            placeholder="For example: this is my lecture PDF from March. The uploader removed my name from the first page."
+            aria-invalid={touched && tooShort} aria-describedby={`report-description-help-${contentId}`} />
+          <div className="report-field-meta" id={`report-description-help-${contentId}`}>
+            <span>{touched && tooShort ? `Write at least ${MIN_DESCRIPTION} characters.` : 'Required'}</span>
+            <span>{length} / {MAX_DESCRIPTION}</span>
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor={`report-original-${contentId}`}>Original content link (optional)</label>
-          <input id={`report-original-${contentId}`} type="url" value={form.originalUrl} onChange={set('originalUrl')} maxLength={500} placeholder="https://" />
+      </ReportStep>
+
+      <ReportStep number={3} title="Add evidence" hint="Optional, but it helps moderators decide faster.">
+        <div className="report-field">
+          <label htmlFor={`report-original-${contentId}`}>Link to your original</label>
+          <div className="report-input-icon">
+            <LinkSimple size={16} aria-hidden="true" />
+            <input id={`report-original-${contentId}`} type="url" inputMode="url" value={originalUrl} maxLength={500}
+              onChange={(event) => setOriginalUrl(event.target.value)} placeholder="https://" />
+          </div>
         </div>
-        <div className="field">
-          <span className="report-content-label">Evidence links (optional)</span>
-          {links.map((link, index) => (
-            <div className="report-content-link" key={index}>
-              <input type="url" aria-label={`Evidence link ${index + 1}`} value={link} maxLength={500} placeholder="Screenshot, archive or page link"
+
+        {links.map((link, index) => (
+          <div className="report-field" key={index}>
+            <label htmlFor={`report-link-${contentId}-${index}`}>Supporting link {index + 1}</label>
+            <div className="report-input-icon">
+              <LinkSimple size={16} aria-hidden="true" />
+              <input id={`report-link-${contentId}-${index}`} type="url" inputMode="url" value={link} maxLength={500} placeholder="Screenshot, archive or page link"
                 onChange={(event) => setLinks((current) => current.map((item, i) => (i === index ? event.target.value : item)))} />
-              {links.length > 1 && (
-                <button type="button" className="icon-btn" aria-label={`Remove link ${index + 1}`} onClick={() => setLinks((current) => current.filter((_, i) => i !== index))}><X size={14} /></button>
-              )}
+              <button type="button" className="icon-btn" aria-label={`Remove supporting link ${index + 1}`}
+                onClick={() => setLinks((current) => current.filter((_, i) => i !== index))}><X size={14} /></button>
             </div>
-          ))}
-          {links.length < MAX_LINKS && (
-            <button type="button" className="btn btn-ghost btn-sm report-content-add" onClick={() => setLinks((current) => [...current, ''])}><Plus size={14} /> Add another link</button>
+          </div>
+        ))}
+        {links.length < MAX_LINKS && (
+          <button type="button" className="report-add-link" onClick={() => setLinks((current) => [...current, ''])}>
+            <Plus size={14} weight="bold" /> Add a supporting link
+          </button>
+        )}
+
+        <div className="report-field">
+          <span className="report-field-label">Files</span>
+          {files.length < MAX_FILES && (
+            <div
+              className={`report-drop ${dragging ? 'is-dragging' : ''}`}
+              onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => { event.preventDefault(); setDragging(false); addFiles([...event.dataTransfer.files]) }}
+            >
+              <UploadSimple size={20} aria-hidden="true" />
+              <p>
+                Drop screenshots or the original PDF here, or{' '}
+                <button type="button" onClick={() => inputRef.current?.click()}>browse files</button>
+              </p>
+              <small>JPG, PNG, GIF, WebP or PDF · up to {MAX_FILES} files · 5 MB each</small>
+              <input ref={inputRef} type="file" className="sr-only" tabIndex={-1} aria-label="Attach evidence files"
+                accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" multiple
+                onChange={(event) => { addFiles([...event.target.files]); event.target.value = '' }} />
+            </div>
           )}
-        </div>
-        <div className="field">
-          <span className="report-content-label">Evidence files (optional)</span>
           {files.length > 0 && (
-            <ul className="report-content-files">
+            <ul className="report-files">
               {files.map((file, index) => (
                 <li key={`${file.name}-${index}`}>
-                  {file.type === 'application/pdf' ? <FilePdf size={16} /> : <ImageSquare size={16} />}
-                  <span>{file.name}</span>
+                  <span className="report-file-icon" aria-hidden="true">{file.type === 'application/pdf' ? <FilePdf size={18} /> : <ImageSquare size={18} />}</span>
+                  <span className="report-file-name">{file.name}</span>
                   <small>{sizeLabel(file.size)}</small>
                   <button type="button" className="icon-btn" aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}><X size={14} /></button>
                 </li>
               ))}
             </ul>
           )}
-          {files.length < MAX_FILES && (
-            <label className="btn btn-ghost btn-sm report-content-add">
-              <Paperclip size={14} /> Attach screenshots or the original PDF
-              <input type="file" className="sr-only" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" multiple onChange={addFiles} />
-            </label>
-          )}
-          <small className="report-content-count">Up to {MAX_FILES} images or PDFs, 5 MB each</small>
-          {fileError && <p className="field-error" role="alert">{fileError}</p>}
+          {fileError && <p className="report-field-error" role="alert">{fileError}</p>}
         </div>
-      </div>
-    </ConfirmDialog>
+      </ReportStep>
+    </ReportSheet>
   )
 }

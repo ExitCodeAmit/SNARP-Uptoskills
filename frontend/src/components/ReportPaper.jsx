@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Flag } from '@phosphor-icons/react'
+import { Flag, LinkSimple } from '@phosphor-icons/react'
 import { api } from '../api'
-import ConfirmDialog from './ConfirmDialog'
+import ReportSheet, { ReportOptions, ReportStep } from './ReportSheet'
 
 const REASONS = [
   { value: 'duplicate', label: 'Duplicate', hint: 'The same paper is already on SNARP or published elsewhere' },
@@ -23,47 +23,50 @@ export default function ReportPaper({ paperId }) {
 }
 
 export function ReportPaperDialog({ paperId, onClose, onSent }) {
-  const [form, setForm] = useState({ reason: 'duplicate', original: '', details: '' })
-  const [done, setDone] = useState(false)
-  const set = (field) => (e) => setForm((current) => ({ ...current, [field]: e.target.value }))
+  const [reason, setReason] = useState('duplicate')
+  const [original, setOriginal] = useState('')
+  const [details, setDetails] = useState('')
+  const other = reason === 'other'
+  const length = details.trim().length
   const send = async () => {
     try {
-      await api(`/papers/${paperId}/report`, { method: 'POST', body: form })
+      await api(`/papers/${paperId}/report`, { method: 'POST', body: { reason, original, details } })
     } catch (err) {
-      if (err.status === 409) { onSent?.(); onClose(); return }
+      if (err.status === 409) { onSent?.(); return false }
       throw err
     }
     onSent?.()
-    setDone(true)
-  }
-  const other = form.reason === 'other'
-  if (done) {
-    return <ConfirmDialog key="sent" title="Report sent" message="Your report has been submitted successfully. Our moderation team will review it." tone="primary" confirmText="Done" cancelText="" onCancel={onClose} onConfirm={onClose} />
   }
   return (
-    <ConfirmDialog key="form" title="Report this paper" message="Only the SNARP admin sees reports. The authors are not told who reported." confirmText="Send report" tone="primary" onCancel={onClose} onConfirm={send}>
-      <div className="report-paper">
-        <fieldset className="report-paper-reasons">
-          <legend>What is wrong?</legend>
-          {REASONS.map((reason) => (
-            <label key={reason.value} className={form.reason === reason.value ? 'active' : ''}>
-              <input type="radio" name="report-reason" value={reason.value} checked={form.reason === reason.value} onChange={set('reason')} />
-              <span><strong>{reason.label}</strong><small>{reason.hint}</small></span>
-            </label>
-          ))}
-        </fieldset>
-        {!other && (
-          <div className="field">
-            <label htmlFor="report-original">Link to the original</label>
-            <input id="report-original" value={form.original} onChange={set('original')} maxLength={500} placeholder="SNARP paper link, DOI link or web address" />
+    <ReportSheet
+      title="Report this paper"
+      subtitle="Only the SNARP admin sees paper reports. The authors are not told who reported."
+      canSubmit={!other || length >= 10}
+      onSubmit={send}
+      onClose={onClose}
+    >
+      <ReportStep number={1} title="What is the issue?">
+        <ReportOptions name={`report-paper-${paperId}`} options={REASONS} value={reason} onChange={setReason} />
+      </ReportStep>
+      {!other && (
+        <ReportStep number={2} title="Where is the original?" hint="A SNARP paper link, DOI link or any web address.">
+          <div className="report-field">
+            <label className="sr-only" htmlFor={`report-original-${paperId}`}>Link to the original</label>
+            <div className="report-input-icon">
+              <LinkSimple size={16} aria-hidden="true" />
+              <input id={`report-original-${paperId}`} value={original} onChange={(e) => setOriginal(e.target.value)} maxLength={500} placeholder="https://" />
+            </div>
           </div>
-        )}
-        <div className="field">
-          <label htmlFor="report-details">{other ? 'What is the problem?' : 'Anything else? (optional)'}</label>
-          <textarea id="report-details" rows={3} value={form.details} onChange={set('details')} maxLength={1000}
-            placeholder={other ? 'Describe the problem' : 'For example, which sections are copied'} />
+        </ReportStep>
+      )}
+      <ReportStep number={other ? 2 : 3} title={other ? 'Describe the problem' : 'Anything else?'} hint={other ? 'Required. At least 10 characters.' : 'Optional. For example, which sections are copied.'}>
+        <div className="report-field">
+          <label className="sr-only" htmlFor={`report-details-${paperId}`}>Details</label>
+          <textarea id={`report-details-${paperId}`} rows={4} value={details} onChange={(e) => setDetails(e.target.value)} maxLength={1000}
+            placeholder={other ? 'Describe the problem' : 'Add any detail that helps the admin check it'} />
+          <div className="report-field-meta"><span>{other ? 'Required' : 'Optional'}</span><span>{length} / 1000</span></div>
         </div>
-      </div>
-    </ConfirmDialog>
+      </ReportStep>
+    </ReportSheet>
   )
 }
