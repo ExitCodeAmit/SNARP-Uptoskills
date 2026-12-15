@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
-import { imagekitConfig, isFileId, parseReelOptions, parseReelSettings, reelCaptionProblem, reelFileProblem, REEL_FOLDER, uploadAuth } from './reel.js'
+import jwt from 'jsonwebtoken'
+import { imagekitConfig, isFileId, parseReelOptions, parseReelSettings, reelCaptionProblem, reelFileProblem, uploadAuth } from './reel.js'
 
 const env = { IMAGEKIT_PUBLIC_KEY: 'public_x', IMAGEKIT_PRIVATE_KEY: 'private_y', IMAGEKIT_URL_ENDPOINT: 'https://ik.imagekit.io/demo/' }
 
@@ -12,14 +12,16 @@ test('imagekitConfig needs all three https settings', () => {
   assert.equal(imagekitConfig({ ...env, IMAGEKIT_URL_ENDPOINT: 'not a url' }), null)
 })
 
-test('uploadAuth signs token + expire with the private key', () => {
+test('uploadAuth signs the folder, file name and no-overwrite rule into a V2 token', () => {
   const config = imagekitConfig(env)
-  const auth = uploadAuth(config, 1_000_000_000)
-  assert.equal(auth.expire, 1_000_000 + 30 * 60)
-  assert.equal(auth.signature, createHmac('sha1', 'private_y').update(auth.token + auth.expire).digest('hex'))
-  assert.equal(auth.publicKey, 'public_x')
-  assert.equal(auth.folder, REEL_FOLDER)
-  assert.equal('privateKey' in auth, false)
+  const auth = uploadAuth(config, 42, 'MOV', 1_000_000_000)
+  assert.deepEqual(auth.fields, { fileName: 'reel.mov', folder: '/snarp/reels/u42', useUniqueFileName: 'true', overwriteFile: 'false' })
+  assert.equal(auth.uploadUrl, 'https://upload.imagekit.io/api/v2/files/upload')
+  const decoded = jwt.verify(auth.token, 'private_y', { algorithms: ['HS256'], clockTimestamp: 1_000_000 })
+  assert.deepEqual(decoded, { ...auth.fields, iat: 1_000_000, exp: 1_000_000 + 30 * 60 })
+  assert.equal(jwt.decode(auth.token, { complete: true }).header.kid, 'public_x')
+  assert.equal(uploadAuth(config, 42, 'exe').fields.fileName, 'reel.mp4')
+  assert.equal(JSON.stringify(auth).includes('private_y'), false)
 })
 
 test('reelCaptionProblem limits caption length', () => {
@@ -35,16 +37,19 @@ test('isFileId accepts ImageKit ids only', () => {
   assert.equal(isFileId(''), false)
 })
 
-test('reelFileProblem only trusts videos in the reels folder of our endpoint', () => {
+test('reelFileProblem only trusts videos in the uploader own reels folder of our endpoint', () => {
   const config = imagekitConfig(env)
-  const file = { fileType: 'non-image', mime: 'video/mp4', filePath: '/snarp/reels/a.mp4', url: 'https://ik.imagekit.io/demo/snarp/reels/a.mp4', size: 1000, duration: 30 }
-  assert.equal(reelFileProblem(file, config), '')
-  assert.match(reelFileProblem({ ...file, mime: 'image/png', fileType: 'image' }, config), /MP4/)
-  assert.match(reelFileProblem({ ...file, filePath: '/snarp/videos/a.mp4' }, config), /could not be used/)
-  assert.match(reelFileProblem({ ...file, url: 'https://evil.example/a.mp4' }, config), /could not be used/)
-  assert.match(reelFileProblem({ ...file, size: 101 * 1024 * 1024 }, config), /100 MB/)
-  assert.equal(reelFileProblem({ ...file, duration: 600 }, config), '')
-  assert.match(reelFileProblem({ ...file, duration: 1000 }, config), /15 minutes/)
+  const file = { fileType: 'non-image', mime: 'video/mp4', filePath: '/snarp/reels/u7/a.mp4', url: 'https://ik.imagekit.io/demo/snarp/reels/u7/a.mp4', size: 1000, duration: 30 }
+  assert.equal(reelFileProblem(file, config, '7'), '')
+  assert.match(reelFileProblem(file, config, '8'), /could not be used/)
+  assert.match(reelFileProblem({ ...file, filePath: '/snarp/reels/u77/a.mp4' }, config, '7'), /could not be used/)
+  assert.match(reelFileProblem({ ...file, filePath: '/snarp/reels/a.mp4' }, config, '7'), /could not be used/)
+  assert.match(reelFileProblem({ ...file, mime: 'image/png', fileType: 'image' }, config, '7'), /MP4/)
+  assert.match(reelFileProblem({ ...file, filePath: '/snarp/videos/a.mp4' }, config, '7'), /could not be used/)
+  assert.match(reelFileProblem({ ...file, url: 'https://evil.example/a.mp4' }, config, '7'), /could not be used/)
+  assert.match(reelFileProblem({ ...file, size: 101 * 1024 * 1024 }, config, '7'), /100 MB/)
+  assert.equal(reelFileProblem({ ...file, duration: 600 }, config, '7'), '')
+  assert.match(reelFileProblem({ ...file, duration: 1000 }, config, '7'), /15 minutes/)
   assert.match(reelFileProblem(null, config), /could not be found/)
 })
 

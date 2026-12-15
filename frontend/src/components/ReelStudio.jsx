@@ -58,15 +58,10 @@ function uploadToImageKit(file, auth, onProgress, signal) {
   return new Promise((resolve, reject) => {
     const form = new FormData()
     form.append('file', file)
-    form.append('fileName', file.name.replace(/[^\w.-]+/g, '-').slice(-80) || 'reel.mp4')
-    form.append('publicKey', auth.publicKey)
-    form.append('signature', auth.signature)
-    form.append('expire', String(auth.expire))
+    for (const [key, value] of Object.entries(auth.fields)) form.append(key, value)
     form.append('token', auth.token)
-    form.append('folder', auth.folder)
-    form.append('useUniqueFileName', 'true')
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', 'https://upload.imagekit.io/api/v1/files/upload')
+    xhr.open('POST', auth.uploadUrl)
     xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded / event.total) }
     xhr.onload = () => {
       let data = null
@@ -252,7 +247,8 @@ export default function ReelStudio({ viewer, onClose, onPublished }) {
     uploadRef.current?.controller.abort()
     const controller = new AbortController()
     setUpload({ progress: 0 })
-    const promise = api('/reels/upload-auth')
+    const ext = (file.name.split('.').pop() || 'mp4').toLowerCase()
+    const promise = api(`/reels/upload-auth?ext=${encodeURIComponent(ext)}`)
       .then((auth) => uploadToImageKit(file, auth, (value) => setUpload((current) => ({ ...current, progress: value })), controller.signal))
       .then((result) => { setUpload({ progress: 1, fileId: result.fileId }); return result.fileId })
     promise.catch((err) => { if (err.name !== 'AbortError') setUpload({ progress: 0, error: err.message }) })

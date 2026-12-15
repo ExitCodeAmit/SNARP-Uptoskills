@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto'
+import jwt from 'jsonwebtoken'
 
 export const REEL_CAPTION_MAX = 2200
 export const REEL_MAX_BYTES = 100 * 1024 * 1024
@@ -14,6 +14,10 @@ export const REEL_TAG_LIMIT = 20
 export const REEL_MIME = ['video/mp4', 'video/webm', 'video/quicktime']
 const UPLOAD_TOKEN_SECONDS = 30 * 60
 const API = 'https://api.imagekit.io/v1/files'
+const UPLOAD_URL = 'https://upload.imagekit.io/api/v2/files/upload'
+const UPLOAD_EXTENSIONS = ['mp4', 'webm', 'mov']
+
+export const reelUserFolder = (userId) => `${REEL_FOLDER}/u${userId}`
 
 // Reads the ImageKit settings. Reels stay switched off (instead of crashing the server) when a key is missing.
 export function imagekitConfig(env = process.env) {
@@ -32,12 +36,15 @@ export function imagekitConfig(env = process.env) {
   return { publicKey, privateKey, endpoint, origin }
 }
 
-// The signed parameters a browser needs for one direct upload (ImageKit: HMAC-SHA1 of token + expire).
-export function uploadAuth(config, now = Date.now()) {
-  const token = randomUUID()
-  const expire = Math.floor(now / 1000) + UPLOAD_TOKEN_SECONDS
-  const signature = createHmac('sha1', config.privateKey).update(token + expire).digest('hex')
-  return { token, expire, signature, publicKey: config.publicKey, folder: REEL_FOLDER }
+export function uploadAuth(config, userId, extension = 'mp4', now = Date.now()) {
+  const ext = UPLOAD_EXTENSIONS.includes(String(extension).toLowerCase()) ? String(extension).toLowerCase() : 'mp4'
+  const fields = { fileName: `reel.${ext}`, folder: reelUserFolder(userId), useUniqueFileName: 'true', overwriteFile: 'false' }
+  const iat = Math.floor(now / 1000)
+  const token = jwt.sign({ ...fields, iat, exp: iat + UPLOAD_TOKEN_SECONDS }, config.privateKey, {
+    algorithm: 'HS256',
+    header: { alg: 'HS256', typ: 'JWT', kid: config.publicKey },
+  })
+  return { uploadUrl: UPLOAD_URL, token, fields }
 }
 
 export function reelCaptionProblem(caption) {
@@ -49,10 +56,10 @@ export function reelCaptionProblem(caption) {
 export const isFileId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(value)
 
 // Checks the file ImageKit actually stored, so a reel can only point at a video uploaded to our reels folder.
-export function reelFileProblem(file, config) {
+export function reelFileProblem(file, config, userId) {
   if (!file || typeof file !== 'object') return 'That upload could not be found. Please try again.'
   if (file.fileType !== 'non-image' || !REEL_MIME.includes(file.mime)) return 'Reels must be MP4, WebM or MOV videos'
-  if (typeof file.filePath !== 'string' || !file.filePath.startsWith(`${REEL_FOLDER}/`)) return 'That upload could not be used for a reel'
+  if (typeof file.filePath !== 'string' || !file.filePath.startsWith(`${reelUserFolder(userId)}/`)) return 'That upload could not be used for a reel'
   if (typeof file.url !== 'string' || !file.url.startsWith(`${config.endpoint}/`)) return 'That upload could not be used for a reel'
   if (!Number.isFinite(file.size) || file.size <= 0 || file.size > REEL_MAX_BYTES) return 'Reels must be 100 MB or smaller'
   if (Number.isFinite(file.duration) && file.duration > REEL_SOURCE_MAX_SECONDS + 1) return 'Videos can be up to 15 minutes long'
@@ -161,9 +168,20 @@ export async function deleteFile(config, fileId) {
   return res.ok || res.status === 404
 }
 
-export async function listReelFiles(config, limit = 100) {
-  const query = new URLSearchParams({ path: REEL_FOLDER, fileType: 'non-image', sort: 'ASC_CREATED', limit: String(limit) })
-  const res = await fetch(`${API}?${query}`, { headers: authHeader(config), signal: AbortSignal.timeout(15000) })
-  if (!res.ok) throw new Error(`ImageKit list failed with ${res.status}`)
-  return res.json()
+export async function listReelFiles(config, { pageSize = 100, maxPages = 50 } = {}) {
+  const files = []
+  for (let page = 0; page < maxPages; page += 1) {
+    const query = new URLSearchParams({
+      searchQuery: `type = "file" AND format IN [${UPLOAD_EXTENSIONS.map((ext) => `"${ext}"`).join(', ')}]`,
+      sort: 'ASC_CREATED',
+      limit: String(pageSize),
+      skip: String(page * pageSize),
+    })
+    const res = await fetch(`${API}?${query}`, { headers: authHeader(config), signal: AbortSignal.timeout(15000) })
+    if (!res.ok) throw new Error(`ImageKit list failed with ${res.status}`)
+    const batch = await res.json()
+    files.push(...batch.filter((file) => typeof file.filePath === 'string' && file.filePath.startsWith(`${REEL_FOLDER}/`)))
+    if (batch.length < pageSize) break
+  }
+  return files
 }

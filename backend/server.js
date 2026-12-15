@@ -31,7 +31,7 @@ import { rateLimit } from 'express-rate-limit'
 import { describeDevice, emailProblem, nameProblem, normalizeEmail, passwordProblem } from './credentials.js'
 import { anonymise, average, CRITERIA, RECOMMENDATIONS, validateResubmission, validateReview } from './peer-review.js'
 import { blockProblem, can, moderationProblem, nextStatus, overrideProblem, PAPER_STATUSES, requirePermission, roleChangeProblem } from './rbac.js'
-import { deleteFile, fileDetails, imagekitConfig, isFileId, listReelFiles, parseReelOptions, parseReelSettings, REEL_FOLDER, reelCaptionProblem, reelFileProblem, uploadAuth } from './reel.js'
+import { deleteFile, fileDetails, imagekitConfig, isFileId, listReelFiles, parseReelOptions, parseReelSettings, REEL_FOLDER, reelCaptionProblem, reelFileProblem, reelUserFolder, uploadAuth } from './reel.js'
 import { assistantConfig, loadGuide, selectGuide, splitGuide, streamAnswer, systemPrompt, validateChat } from './assistant.js'
 import { attachCollaborationWebSocket, backfillDocumentSummaries, createCollaborationServer, flushCollaboration } from './collaboration.js'
 import { createDocumentsRouter } from './documents.js'
@@ -3039,9 +3039,9 @@ app.get('/api/reels/config', auth, (_req, res) => {
   res.json({ enabled: !!IMAGEKIT, max_bytes: 100 * 1024 * 1024, max_seconds: 180 })
 })
 
-app.get('/api/reels/upload-auth', auth, writeLimiter, (_req, res) => {
+app.get('/api/reels/upload-auth', auth, writeLimiter, (req, res) => {
   if (!IMAGEKIT) return reelsOff(res)
-  res.set('Cache-Control', 'no-store').json(uploadAuth(IMAGEKIT))
+  res.set('Cache-Control', 'no-store').json(uploadAuth(IMAGEKIT, req.userId, req.query.ext))
 })
 
 app.get('/api/reels', auth, async (req, res) => {
@@ -3100,9 +3100,9 @@ app.post('/api/reels', auth, writeLimiter, (req, res, next) => reelForm.single('
     log('error', 'reel_details_failed', { message: err.message })
     return res.status(502).json({ error: 'Could not reach the video service. Please try again.' })
   }
-  const problem = reelFileProblem(file, IMAGEKIT)
+  const problem = reelFileProblem(file, IMAGEKIT, req.userId)
   if (problem) {
-    if (typeof file?.filePath === 'string' && file.filePath.startsWith(`${REEL_FOLDER}/`)) await removeReelFile(fileId)
+    if (typeof file?.filePath === 'string' && file.filePath.startsWith(`${reelUserFolder(req.userId)}/`)) await removeReelFile(fileId)
     return res.status(400).json({ error: problem })
   }
   const duration = Number.isFinite(file.duration) && file.duration > 0 ? file.duration : null
