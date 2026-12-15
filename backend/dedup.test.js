@@ -8,6 +8,10 @@ import {
   extractPdfText,
   normalizeDoi,
   checkDuplicate,
+  minhashSignature,
+  signatureBands,
+  signatureSimilarity,
+  SIGNATURE_SIZE,
 } from './dedup.js'
 
 // The numbered tests below write temporary rows to a real database, so they only run when asked:
@@ -633,4 +637,37 @@ test('TEST 17: Moderator review workflow (approve/reject) functions correctly', 
     },
     (err) => err.code === 'DUPLICATE_PAPER'
   )
+})
+
+const sampleText = (seed, words = 600) => {
+  const vocab = ['data', 'model', 'neural', 'graph', 'protein', 'signal', 'energy', 'climate', 'learning', 'network', 'sample', 'result', 'method', 'analysis', 'theory', 'system', 'cell', 'quantum', 'matrix', 'study']
+  let x = seed
+  return Array.from({ length: words }, () => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return vocab[x % vocab.length] + (x % 7) }).join(' ')
+}
+
+test('minhash similarity is high for a lightly edited copy and low for a different paper', () => {
+  const original = sampleText(7)
+  const words = original.split(' ')
+  const edited = words.map((w, i) => (i % 40 === 0 ? 'changed' : w)).join(' ')
+  const other = sampleText(99)
+  const a = minhashSignature(original).signature
+  assert.equal(a.length, SIGNATURE_SIZE)
+  assert.equal(signatureSimilarity(a, minhashSignature(original.toUpperCase()).signature), 1)
+  assert.ok(signatureSimilarity(a, minhashSignature(edited).signature) > 0.6)
+  assert.ok(signatureSimilarity(a, minhashSignature(other).signature) < 0.1)
+})
+
+test('minhash skips texts too short to compare', () => {
+  assert.equal(minhashSignature('a short scanned page').signature, null)
+  assert.equal(minhashSignature('').signature, null)
+})
+
+test('a near copy shares at least one LSH band with the original', () => {
+  const original = sampleText(3)
+  const edited = original.split(' ').map((w, i) => (i % 12 === 0 ? 'x' : w)).join(' ')
+  const a = signatureBands(minhashSignature(original).signature)
+  const b = signatureBands(minhashSignature(edited).signature)
+  assert.equal(a.length, SIGNATURE_SIZE / 2)
+  assert.ok(a.some((band, i) => band.hash === b[i].hash))
+  assert.ok(a.every((band) => Number.isInteger(band.hash) && band.hash >= -2147483648 && band.hash <= 2147483647))
 })

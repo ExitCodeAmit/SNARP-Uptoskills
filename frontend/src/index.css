@@ -2802,6 +2802,16 @@ button {
 .comment-form .btn { height: 32px; }
 .report-form { display: grid; gap: 8px; margin-top: 10px; padding: 12px; background: var(--raised); border-radius: var(--radius); }
 .report-form label { font-size: 0.88rem; font-weight: 600; }
+.report-paper { display: grid; gap: 12px; margin: 0 0 16px; text-align: left; }
+.report-paper-reasons { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.report-paper-reasons legend { margin-bottom: 6px; font-size: 0.85rem; font-weight: 600; }
+.report-paper-reasons label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.report-paper-reasons label.active { border-color: var(--text-2); background: var(--raised); }
+.report-paper-reasons input { margin-top: 3px; }
+.report-paper-reasons span { display: grid; gap: 1px; }
+.report-paper-reasons strong { font-size: 0.9rem; }
+.report-paper-reasons small { color: var(--text-3); font-size: 0.8rem; }
+.report-paper .field input, .report-paper .field textarea { width: 100%; }
 .load-more { margin-top: 16px; }
 .researcher-card { display: flex; align-items: center; gap: 12px; padding: 16px; color: var(--text); }
 .researcher-card span { display: grid; min-width: 0; }
@@ -4212,6 +4222,19 @@ details.review-section .review-card + .review-card { padding-top: 14px; border-t
 .security-event { display: inline-block; padding: 2px 8px; border: 1px solid var(--k-rule); border-radius: 2px; color: var(--k-fg2); font-family: var(--k-mono); font-size: 0.7rem; letter-spacing: 0.04em; white-space: nowrap; }
 .security-event.warn { border-color: var(--k-ochre); color: var(--k-ochre); }
 .security-event.bad { border-color: var(--k-red); color: var(--k-red); }
+.console-overlap { display: inline-block; margin-top: 4px; color: var(--k-ochre); font-family: var(--k-mono); font-size: 0.7rem; letter-spacing: 0.03em; }
+.console-similar { border-color: var(--k-ochre); }
+.console-similar ul { display: grid; gap: 10px; margin: 4px 0 0; padding: 0; list-style: none; }
+.console-similar li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: start; }
+.console-similar li small { display: block; margin-top: 3px; color: var(--k-meta); font-size: 0.78rem; }
+.console-overlap-score { color: var(--k-ochre); font-family: var(--k-serif); font-size: 1.35rem; font-weight: 500; line-height: 1.1; }
+.console-report-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 18px; margin: 4px 0 0; }
+.console-report-facts dt { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.console-report-facts dd { margin: 2px 0 0; min-width: 0; overflow-wrap: anywhere; }
+.console-report-facts small { display: block; color: var(--k-meta); font-size: 0.78rem; }
+.console-report-kind { justify-self: start; margin-bottom: -6px; border: 1px solid var(--k-rule); border-radius: 2px; background: transparent; box-shadow: none; }
+.console .papers-tabs button { border-radius: 2px; color: var(--k-fg2); }
+.console .papers-tabs button.active { background: var(--k-ink); color: var(--k-ink-on); }
 .console-table td code { font-family: var(--k-mono); font-size: 0.8rem; }
 @media (max-width: 980px) { .security-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
 .console-details { max-width: 320px; font-family: var(--k-mono); font-size: 0.72rem; overflow-wrap: anywhere; }
@@ -4280,7 +4303,8 @@ details.review-section .review-card + .review-card { padding-top: 14px; border-t
 .console-add .field small { display: block; margin-top: 6px; }
 .console-add > .btn { margin-top: 22px; }
 .console-add .field-error { flex-basis: 100%; margin: 0; }
-.console-cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.console-cards { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.console-cards.console-cards-wide { grid-template-columns: minmax(0, 1fr); }
 .console-mod, .console-report { display: grid; gap: 12px; padding: 18px; align-content: start; }
 .console-mod-head { display: flex; align-items: center; gap: 10px; }
 .console-mod-head > div:not(.avatar) { flex: 1; min-width: 0; display: grid; }

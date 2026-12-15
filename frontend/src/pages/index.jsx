@@ -24,6 +24,7 @@ import PaperChatThread, { AiMark } from './ChatPage'
 import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import { Stars, StatusTag } from './review'
 import PdfAttachment from '../components/PdfAttachment'
+import ReportPaper from '../components/ReportPaper'
 import { PdfReader } from '../components/Overlay'
 import { QueryTopics, Recommendations, RelatedPapers, SuggestBox } from '../components/Discover'
 import { useLoginGate } from '../login-gate'
@@ -573,6 +574,7 @@ export function PaperDetail({ user, onLogout }) {
   if (result.id === id && result.error) return <div className="page"><p className="alert" role="alert">{result.error}</p><Link to="/articles">Back to papers</Link></div>
   if (!paper) return <div className="page"><div className="panel empty" aria-busy="true">Loading paper…</div></div>
   const authors = (paper.authors ?? []).map((author) => typeof author === 'string' ? author : [author.name, author.affiliation].filter(Boolean).join(' · '))
+  const mine = Boolean(user) && (String(paper.user_id) === String(user.id) || (paper.authors ?? []).some((author) => author?.user_id != null && String(author.user_id) === String(user.id)))
   return <div className="page">
     <PageHeader title={paper.title} sub={`${paper.domain} · Published ${formatDate(paper.publication_date ?? paper.published_at ?? paper.reviewed_at ?? paper.created_at)}`} />
     <article className="panel paper-detail">
@@ -586,7 +588,7 @@ export function PaperDetail({ user, onLogout }) {
       {paper.tags?.length > 0 && <><h2>Keywords</h2><div className="tag-row">{paper.tags.map((tag) => <span key={tag} className="tag">{tag}</span>)}</div></>}
       <h2>Full paper</h2>
       <PdfAttachment paperId={paper.id} filename={paper.pdf_filename} size={paper.pdf_size} title={paper.title} />
-      <div className="article-actions"><AskAboutPaper paperId={paper.id} isGuest={!user} /><Link className="btn btn-ghost btn-sm" to="/articles">Back to papers</Link></div>
+      <div className="article-actions"><AskAboutPaper paperId={paper.id} isGuest={!user} /><Link className="btn btn-ghost btn-sm" to="/articles">Back to papers</Link>{user && !mine && <ReportPaper paperId={paper.id} />}</div>
     </article>
     <section className="panel paper-discussion" aria-label="Discussion">
       <h2>Discussion</h2>

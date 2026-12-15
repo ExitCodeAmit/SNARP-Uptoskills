@@ -43,7 +43,7 @@ import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChat
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
 import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
 import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
-import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate } from './dedup.js'
+import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate, saveFingerprint, signatureSimilarity } from './dedup.js'
 
 const FRONTEND_DIST = process.env.FRONTEND_DIST || fileURLToPath(new URL('../frontend/dist/', import.meta.url))
 const SERVE_FRONTEND = process.env.SERVE_FRONTEND !== 'false' && existsSync(join(FRONTEND_DIST, 'index.html'))
@@ -1999,6 +1999,27 @@ app.post('/api/chat/sessions/:id/messages', auth, chatLimiter, async (req, res) 
 
 // Index newly published papers in the background (at start-up and hourly).
 setTimeout(() => indexPendingPapers(pool, 50).catch((err) => log('error', 'paper_index_failed', { message: err.message })), 5000).unref()
+
+const refingerprint = (paperId, pdf) => watchInBackground(
+  extractPdfText(pdf).catch(() => '').then((text) => saveFingerprint(pool, paperId, text)),
+  'paper_fingerprint_failed',
+)
+
+async function fingerprintPapers(limit) {
+  let done = 0
+  while (done < limit) {
+    const { rows } = await pool.query(
+      'SELECT p.id, p.pdf_data FROM papers p WHERE NOT EXISTS (SELECT 1 FROM paper_fingerprints f WHERE f.paper_id = p.id) ORDER BY p.id LIMIT 1',
+    )
+    if (!rows[0]) break
+    const text = await extractPdfText(rows[0].pdf_data).catch(() => '')
+    await saveFingerprint(pool, rows[0].id, text)
+    done += 1
+  }
+  if (done) log('info', 'paper_fingerprints_backfilled', { count: done })
+}
+setTimeout(() => fingerprintPapers(200).catch((err) => log('error', 'paper_fingerprint_failed', { message: err.message })), 8000).unref()
+setInterval(() => fingerprintPapers(200).catch(() => {}), 60 * 60 * 1000).unref()
 setInterval(() => indexPendingPapers(pool, 50).catch(() => {}), 60 * 60 * 1000).unref()
 
 app.get('/api/users/suggestions', auth, async (req, res) => {
@@ -3701,6 +3722,106 @@ app.post('/api/posts/:id/report', auth, writeLimiter, async (req, res) => {
   res.status(201).json({ id: rows[0].id, status: 'pending' })
 })
 
+const PAPER_REPORT_REASONS = ['duplicate', 'plagiarism', 'other']
+
+function parseOriginal(value, req) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (!text) return {}
+  if (/^\d{1,12}$/.test(text)) return { paperId: text }
+  const local = text.match(/^\/?articles\/(\d{1,12})(?:[/?#].*)?$/i)
+  if (local) return { paperId: local[1] }
+  let url
+  try { url = new URL(text) } catch { return { error: true } }
+  if (!['http:', 'https:'].includes(url.protocol) || text.length > 500) return { error: true }
+  const ownHosts = [req.get('host'), ...TRUSTED_HOSTS].filter(Boolean).map((h) => h.toLowerCase())
+  const article = url.pathname.match(/^\/articles\/(\d{1,12})\/?$/)
+  if (article && ownHosts.includes(url.host.toLowerCase())) return { paperId: article[1] }
+  return { url: url.toString() }
+}
+
+app.post('/api/papers/:id/report', auth, writeLimiter, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Paper not found' })
+  const reason = req.body?.reason
+  if (!PAPER_REPORT_REASONS.includes(reason)) return res.status(400).json({ error: 'Choose why you are reporting this paper', field: 'reason' })
+  const details = typeof req.body?.details === 'string' ? req.body.details.trim() : ''
+  if (details.length > 1000) return res.status(400).json({ error: 'Details must be 1,000 characters or fewer', field: 'details' })
+  const original = parseOriginal(req.body?.original, req)
+  if (original.error) return res.status(400).json({ error: 'Paste a SNARP paper link or a web address starting with http', field: 'original' })
+  if (reason === 'other' && details.length < 10) return res.status(400).json({ error: 'Tell us what is wrong (at least 10 characters)', field: 'details' })
+  if (reason !== 'other' && !original.paperId && !original.url && details.length < 10) {
+    return res.status(400).json({ error: 'Link the original paper, or describe where it was published', field: 'original' })
+  }
+  const { rows: found } = await pool.query("SELECT id, user_id, authors FROM papers WHERE id = $1 AND status = 'published'", [req.params.id])
+  const paper = found[0]
+  if (!paper) return res.status(404).json({ error: 'Paper not found' })
+  const mine = String(paper.user_id) === String(req.userId) || (paper.authors ?? []).some((a) => a.user_id != null && String(a.user_id) === String(req.userId))
+  if (mine) return res.status(403).json({ error: 'You cannot report your own paper' })
+  if (original.paperId) {
+    if (String(original.paperId) === String(paper.id)) return res.status(400).json({ error: 'Link the original paper, not this one', field: 'original' })
+    const exists = await pool.query('SELECT 1 FROM papers WHERE id = $1', [original.paperId])
+    if (!exists.rowCount) return res.status(400).json({ error: 'That SNARP paper does not exist', field: 'original' })
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO paper_reports (paper_id, reported_by, reason, original_paper_id, original_url, details)
+     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (paper_id, reported_by) DO NOTHING RETURNING id`,
+    [paper.id, req.userId, reason, original.paperId ?? null, original.url ?? null, details],
+  )
+  if (!rows[0]) return res.status(409).json({ error: 'You have already reported this paper' })
+  res.status(201).json({ id: rows[0].id, status: 'pending' })
+})
+
+app.get('/api/admin/paper-reports', auth, deskOnly('reports.manage'), async (req, res) => {
+  const status = String(req.query.status ?? 'pending')
+  if (!['pending', 'reviewed', 'dismissed'].includes(status)) return res.status(400).json({ error: 'Status must be pending, reviewed, or dismissed' })
+  const { page, limit, offset } = pageParams(req.query)
+  const [{ rows }, countResult] = await Promise.all([
+    pool.query(`SELECT r.id, r.reason, r.details, r.original_url, r.status, r.created_at, r.decided_at,
+        r.paper_id, p.title AS paper_title, p.status AS paper_status, p.created_at AS paper_created_at, ps.name AS paper_submitter,
+        r.original_paper_id, o.title AS original_title, o.status AS original_status, o.created_at AS original_created_at, os.name AS original_submitter,
+        r.reported_by, reporter.name AS reporter_name, decider.name AS decided_by_name,
+        pf.signature AS paper_signature, ofp.signature AS original_signature,
+        (SELECT json_build_object('id', m.id, 'title', m.title, 'score', x.score::float) FROM (
+           SELECT other_id AS id, score FROM paper_similarities WHERE paper_id = r.paper_id
+           UNION ALL SELECT paper_id, score FROM paper_similarities WHERE other_id = r.paper_id) x
+         JOIN papers m ON m.id = x.id ORDER BY x.score DESC LIMIT 1) AS closest_match,
+        (SELECT count(*)::int FROM paper_reports other WHERE other.paper_id = r.paper_id) AS report_count
+      FROM paper_reports r
+      JOIN papers p ON p.id = r.paper_id JOIN users ps ON ps.id = p.user_id
+      JOIN users reporter ON reporter.id = r.reported_by
+      LEFT JOIN papers o ON o.id = r.original_paper_id LEFT JOIN users os ON os.id = o.user_id
+      LEFT JOIN users decider ON decider.id = r.decided_by
+      LEFT JOIN paper_fingerprints pf ON pf.paper_id = r.paper_id
+      LEFT JOIN paper_fingerprints ofp ON ofp.paper_id = r.original_paper_id
+      WHERE r.status = $1 ORDER BY r.created_at DESC, r.id DESC LIMIT $2 OFFSET $3`, [status, limit, offset]),
+    pool.query('SELECT count(*)::int AS total FROM paper_reports WHERE status = $1', [status]),
+  ])
+  const reports = rows.map(({ paper_signature: a, original_signature: b, ...row }) => ({
+    ...row,
+    original_score: a && b ? signatureSimilarity(a, b) : null,
+  }))
+  res.json({ reports, page, limit, total: countResult.rows[0].total })
+})
+
+app.patch('/api/admin/paper-reports/:id/:decision', auth, deskOnly('reports.manage'), async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Report not found' })
+  const decision = req.params.decision
+  if (!['reviewed', 'dismissed'].includes(decision)) return res.status(400).json({ error: 'Decision must be reviewed or dismissed' })
+  const { rows } = await pool.query(`
+    WITH changed AS (
+      UPDATE paper_reports SET status = $2, decided_by = $3, decided_at = now()
+      WHERE id = $1 AND status = 'pending' RETURNING id, status, paper_id
+    ), logged AS (
+      INSERT INTO audit_logs (actor_id, action, target_type, target_id, details)
+      SELECT $3, 'paper_report.' || $2, 'paper', paper_id::text, jsonb_build_object('reportId', id) FROM changed RETURNING id
+    )
+    SELECT changed.id, changed.status FROM changed`, [req.params.id, decision, req.userId])
+  if (!rows[0]) {
+    const exists = await pool.query('SELECT 1 FROM paper_reports WHERE id = $1', [req.params.id])
+    return res.status(exists.rowCount ? 409 : 404).json({ error: exists.rowCount ? 'Report has already been decided' : 'Report not found' })
+  }
+  res.json(rows[0])
+})
+
 const analyseLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 10,
@@ -3767,8 +3888,10 @@ app.post('/api/papers/submit', auth, requireAuthor, writeLimiter, paperUpload.si
   // Duplicate detection: the same PDF file, the same text (normalized) or the same DOI cannot be submitted twice.
   const fHash = fileHash(paper.pdfData)
   let cHash = null
+  let pdfText = ''
   try {
-    cHash = contentHash(await extractPdfText(paper.pdfData))
+    pdfText = await extractPdfText(paper.pdfData)
+    cHash = contentHash(pdfText)
   } catch {
     return res.status(400).json({ error: 'The uploaded PDF is corrupted, password-protected, or unreadable.', field: 'pdf' })
   }
@@ -3814,6 +3937,7 @@ app.post('/api/papers/submit', auth, requireAuthor, writeLimiter, paperUpload.si
 
   let result = inserted.rows[0]
   let statusCode = 201
+  if (result) watchInBackground(saveFingerprint(pool, result.id, pdfText), 'paper_fingerprint_failed')
   if (!result && idempotencyKey) {
     const existing = await pool.query(
       'SELECT id, title, status, created_at FROM papers WHERE user_id = $1 AND idempotency_key = $2',
@@ -3879,7 +4003,8 @@ const PAPER_LIST_COLUMNS = `p.id, p.title, p.abstract, p.doi, p.domain, p.tags, 
   p.created_at, p.updated_at, p.reviewed_at, p.published_at, p.review_started_at, p.rejection_reason, p.round, p.resubmitted_at,
   p.reviewed_by, p.assigned_to, submitter.name AS submitter_name, reviewer.name AS reviewer_name, assignee.name AS assignee_name,
   (SELECT count(*)::int FROM peer_reviews r WHERE r.paper_id = p.id AND r.round = p.round) AS review_count,
-  (SELECT round(avg(r.overall_rating), 1)::float FROM peer_reviews r WHERE r.paper_id = p.id AND r.round = p.round) AS avg_rating`
+  (SELECT round(avg(r.overall_rating), 1)::float FROM peer_reviews r WHERE r.paper_id = p.id AND r.round = p.round) AS avg_rating,
+  (SELECT max(ps.score)::float FROM paper_similarities ps WHERE ps.paper_id = p.id OR ps.other_id = p.id) AS similar_score`
 const PAPER_LIST_FROM = `FROM papers p JOIN users submitter ON submitter.id = p.user_id
   LEFT JOIN users reviewer ON reviewer.id = p.reviewed_by LEFT JOIN users assignee ON assignee.id = p.assigned_to`
 const NOT_OWN_PAPER = (param) => `p.user_id <> ${param} AND NOT p.authors @> jsonb_build_array(jsonb_build_object('user_id', ${param}::int))`
@@ -3943,7 +4068,7 @@ async function loadModerationPaper(id, req) {
     WHERE p.id = $1`, [id])
   const paper = rows[0]
   if (!paper) return null
-  const [{ rows: history }, { rows: notes }, { rows: reviews }] = await Promise.all([
+  const [{ rows: history }, { rows: notes }, { rows: reviews }, { rows: similar }] = await Promise.all([
     pool.query(`SELECT pr.id, pr.decision, pr.comment, pr.round, pr.created_at, pr.reviewer_id AS actor_id,
         u.name AS actor_name, u.role AS actor_role
       FROM paper_reviews pr LEFT JOIN users u ON u.id = pr.reviewer_id
@@ -3952,6 +4077,12 @@ async function loadModerationPaper(id, req) {
       FROM paper_notes n LEFT JOIN users u ON u.id = n.author_id
       WHERE n.paper_id = $1 ORDER BY n.created_at, n.id`, [id]),
     pool.query(`${REVIEW_SELECT} WHERE r.paper_id = $1 AND r.round = $2 ORDER BY r.created_at, r.id`, [id, paper.round]),
+    pool.query(`SELECT o.id, o.title, o.status, o.created_at, s.score::float AS score, u.name AS submitter_name, o.user_id = $2 AS same_submitter
+      FROM (SELECT id, max(score) AS score FROM (
+              SELECT other_id AS id, score FROM paper_similarities WHERE paper_id = $1
+              UNION ALL SELECT paper_id, score FROM paper_similarities WHERE other_id = $1) both_ways GROUP BY id) s
+      JOIN papers o ON o.id = s.id JOIN users u ON u.id = o.user_id
+      ORDER BY s.score DESC, o.id LIMIT 5`, [id, paper.user_id]),
   ])
   const own = String(paper.user_id) === String(req.userId) || (paper.authors ?? []).some((a) => String(a.user_id) === String(req.userId))
   const allowed = (action) => !moderationProblem({ paper, actorId: req.userId, actorRole: req.userRole, action })
@@ -3964,6 +4095,7 @@ async function loadModerationPaper(id, req) {
     notes: conflicted ? [] : notes,
     peer_reviews: conflicted ? anonymise(reviews) : reviews,
     peer_summary: roundSummary(reviews),
+    similar,
     actions: {
       start_review: allowed('start_review'),
       release: allowed('release'),
@@ -4724,6 +4856,7 @@ app.post('/api/papers/:id/coauthor-update', auth, writeLimiter, paperUpload.sing
     )
     await client.query('COMMIT')
     open = false
+    refingerprint(paper.id, req.file.buffer)
     res.json(updated[0])
   } catch (err) {
     if (open) await client.query('ROLLBACK')
@@ -4923,6 +5056,7 @@ app.post('/api/papers/:id/resubmit', auth, writeLimiter, paperUpload.single('pdf
     )
     await client.query('COMMIT')
     open = false
+    if (details.pdfData) refingerprint(paper.id, details.pdfData)
     res.json(next)
   } catch (err) {
     if (open) await client.query('ROLLBACK')

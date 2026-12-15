@@ -40,7 +40,7 @@ const ACTION_LABEL = {
   'paper.withdrawn': 'Withdrew paper', 'paper.resubmitted': 'Resubmitted paper', 'user.blocked': 'Blocked user', 'user.unblocked': 'Unblocked user',
   'user.role_changed': 'Changed role', 'moderator.added': 'Added moderator', 'moderator.removed': 'Removed moderator',
   'moderator.suspended': 'Suspended moderator', 'moderator.reactivated': 'Reactivated moderator', 'account.role_change': 'Switched account type',
-  'account.delete': 'Deleted account', 'account.password_reset': 'Reset password', 'report.reviewed': 'Resolved report', 'report.dismissed': 'Dismissed report',
+  'account.delete': 'Deleted account', 'account.password_reset': 'Reset password', 'report.reviewed': 'Resolved report', 'report.dismissed': 'Dismissed report', 'paper_report.reviewed': 'Resolved paper report', 'paper_report.dismissed': 'Dismissed paper report',
   'post.remove': 'Removed post', 'comment.remove': 'Removed comment', 'admin.login': 'Signed in to the desk',
   'admin.2fa_enabled': 'Turned on two-step sign-in', 'admin.2fa_disabled': 'Turned off two-step sign-in', 'admin.2fa_backup_codes': 'Made new backup codes', 'admin.2fa_reset': 'Reset two-step sign-in',
 }
@@ -246,6 +246,7 @@ function PaperList({ admin, view, onView, filters, onOpen }) {
                     <td data-label="Paper">
                       <button type="button" className="console-link" onClick={() => onOpen(paper.id)}>{paper.title}</button>
                       <small>{paper.domain}{paper.round > 1 ? ` · round ${paper.round}` : ''}{paper.review_count ? ` · ${paper.review_count} peer review${paper.review_count === 1 ? '' : 's'}` : ''}</small>
+                      {paper.similar_score != null && <span className="console-overlap">{overlap(paper.similar_score)} text overlap with another paper</span>}
                     </td>
                     <td data-label="Status"><StatusTag status={paper.status} round={paper.round} /></td>
                     <td data-label="Submitted by">{paper.submitter_name}</td>
@@ -264,7 +265,30 @@ function PaperList({ admin, view, onView, filters, onOpen }) {
   )
 }
 
-function PaperReview({ id, admin, onBack, notify }) {
+const overlap = (score) => `${Math.round(score * 100)}%`
+
+function SimilarPapers({ papers, onOpenPaper }) {
+  if (!papers?.length) return null
+  return (
+    <section className="panel review-section console-similar" aria-label="Similar papers">
+      <h3>Similar text found</h3>
+      <p className="muted-sm">These papers share a large part of their wording with this one. Open them side by side before deciding.</p>
+      <ul>
+        {papers.map((other) => (
+          <li key={other.id}>
+            <strong className="console-overlap-score">{overlap(other.score)}</strong>
+            <div>
+              <button type="button" className="console-link" onClick={() => onOpenPaper(other.id)}>{other.title}</button>
+              <small>{other.submitter_name}{other.same_submitter ? ' (same submitter)' : ''} · submitted {formatDate(other.created_at)} · <StatusTag status={other.status} /></small>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function PaperReview({ id, admin, onBack, onOpenPaper, notify }) {
   const { data: paper, error, loading, reload } = useApi(`/moderation/papers/${id}`)
   const [ask, dialog] = useConfirm()
   const [note, setNote] = useState('')
@@ -344,6 +368,7 @@ function PaperReview({ id, admin, onBack, notify }) {
       {paper.is_own && <p className="notice">You wrote or co-authored this paper, so you cannot moderate it.</p>}
       <div className="console-paper-grid">
         <div className="console-paper-main">
+          <SimilarPapers papers={paper.similar} onOpenPaper={onOpenPaper} />
           <section className="panel review-section">
             <h3>Abstract</h3>
             <ExpandableText text={paper.abstract} lines={8} className="review-abstract" />
@@ -525,7 +550,7 @@ export function ModeratorDashboard() {
         { id: 'activity', label: 'My activity', icon: ClockCounterClockwise },
       ]} />}
     >
-      {paperId ? <PaperReview id={paperId} admin={false} onBack={() => go(tab)} notify={notify} /> : (
+      {paperId ? <PaperReview key={paperId} id={paperId} admin={false} onBack={() => go(tab)} onOpenPaper={open} notify={notify} /> : (
         <>
           <div className="console-stats">
             <StatCard label="Waiting for a moderator" value={s?.pending} tone="warn" />
@@ -991,7 +1016,7 @@ function ModeratorsSection({ notify, ask, onOpenUser }) {
   )
 }
 
-function ReportsSection({ notify }) {
+function PostReports({ notify }) {
   const [status, setStatus] = useState('pending')
   const [page, setPage] = useState(1)
   const { data, error, loading, reload } = useApi(`/moderation/reports${query({ status, page })}`)
@@ -1006,11 +1031,7 @@ function ReportsSection({ notify }) {
   }
   return (
     <section aria-label="Reported posts">
-      <div className="console-chips" role="group" aria-label="Filter reports">
-        {[['pending', 'Pending'], ['reviewed', 'Resolved'], ['dismissed', 'Dismissed']].map(([id, label]) => (
-          <button key={id} type="button" className={`chip ${status === id ? 'active' : ''}`} aria-pressed={status === id} onClick={() => { setStatus(id); setPage(1) }}>{label}</button>
-        ))}
-      </div>
+      <StatusChips status={status} onChange={(next) => { setStatus(next); setPage(1) }} />
       {error && <p className="alert" role="alert">{error}</p>}
       {loading && !data ? <Loading /> : data?.reports.length ? (
         <>
@@ -1036,6 +1057,97 @@ function ReportsSection({ notify }) {
   )
 }
 
+const REPORT_REASON = { duplicate: 'Duplicate', plagiarism: 'Plagiarised', other: 'Other problem' }
+
+function StatusChips({ status, onChange }) {
+  return (
+    <div className="console-chips" role="group" aria-label="Filter reports">
+      {[['pending', 'Pending'], ['reviewed', 'Resolved'], ['dismissed', 'Dismissed']].map(([id, label]) => (
+        <button key={id} type="button" className={`chip ${status === id ? 'active' : ''}`} aria-pressed={status === id} onClick={() => onChange(id)}>{label}</button>
+      ))}
+    </div>
+  )
+}
+
+function PaperReports({ notify, onOpenPaper }) {
+  const [status, setStatus] = useState('pending')
+  const [page, setPage] = useState(1)
+  const { data, error, loading, reload } = useApi(`/admin/paper-reports${query({ status, page })}`)
+  const decide = async (report, decision) => {
+    try {
+      await api(`/admin/paper-reports/${report.id}/${decision}`, { method: 'PATCH' })
+      notify(decision === 'reviewed' ? 'Report marked as resolved.' : 'Report dismissed.')
+      reload()
+    } catch (err) {
+      notify(err.message, 'error')
+    }
+  }
+  return (
+    <section aria-label="Reported papers">
+      <StatusChips status={status} onChange={(next) => { setStatus(next); setPage(1) }} />
+      {error && <p className="alert" role="alert">{error}</p>}
+      {loading && !data ? <Loading /> : data?.reports.length ? (
+        <>
+          <ul className="console-cards console-cards-wide">
+            {data.reports.map((r) => (
+              <li key={r.id} className="panel console-report">
+                <p>
+                  <span className="security-event warn">{REPORT_REASON[r.reason]}</span>{' '}
+                  <strong>{r.reporter_name}</strong> reported <button type="button" className="console-link" onClick={() => onOpenPaper(r.paper_id)}>{r.paper_title}</button>
+                  <span className="muted-sm"> by {r.paper_submitter} · {timeAgo(r.created_at)}{r.report_count > 1 ? ` · ${r.report_count} reports on this paper` : ''}</span>
+                </p>
+                {r.details && <blockquote>{r.details}</blockquote>}
+                <dl className="console-report-facts">
+                  {r.original_paper_id && (
+                    <div>
+                      <dt>Original named</dt>
+                      <dd>
+                        <button type="button" className="console-link" onClick={() => onOpenPaper(r.original_paper_id)}>{r.original_title}</button>
+                        <small>{r.original_submitter} · submitted {formatDate(r.original_created_at)}{r.original_created_at > r.paper_created_at ? ' (after the reported paper)' : ''}</small>
+                      </dd>
+                    </div>
+                  )}
+                  {r.original_url && <div><dt>Original named</dt><dd><a href={r.original_url} target="_blank" rel="noreferrer noopener">{r.original_url}</a></dd></div>}
+                  {r.original_paper_id && (
+                    <div><dt>Text overlap with it</dt><dd>{r.original_score == null ? 'Not measured (no readable text)' : overlap(r.original_score)}</dd></div>
+                  )}
+                  {r.closest_match && r.closest_match.id !== Number(r.original_paper_id) && (
+                    <div><dt>Closest match on SNARP</dt><dd><button type="button" className="console-link" onClick={() => onOpenPaper(r.closest_match.id)}>{r.closest_match.title}</button> <small>{overlap(r.closest_match.score)} text overlap</small></dd></div>
+                  )}
+                  {!r.closest_match && !r.original_paper_id && <div><dt>On SNARP</dt><dd>No paper with similar text found</dd></div>}
+                  {r.decided_by_name && <div><dt>Decided</dt><dd>{r.decided_by_name} · {formatDateTime(r.decided_at)}</dd></div>}
+                </dl>
+                <div className="console-actions">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenPaper(r.paper_id)}>Open reported paper</button>
+                  {status === 'pending' && <>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => decide(r, 'reviewed')}><CheckCircle size={15} /> Resolve</button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(r, 'dismissed')}><XCircle size={15} /> Dismiss</button>
+                  </>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <Pager page={data.page} total={data.total} limit={data.limit} onPage={setPage} />
+        </>
+      ) : <Empty title="No reports" text="Papers reported by readers will appear here." />}
+    </section>
+  )
+}
+
+function ReportsSection({ notify, onOpenPaper }) {
+  const [kind, setKind] = useState('papers')
+  return (
+    <>
+      <div className="papers-tabs console-report-kind" role="tablist" aria-label="Report type">
+        {[['papers', 'Papers'], ['posts', 'Posts']].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={kind === id} className={kind === id ? 'active' : ''} onClick={() => setKind(id)}>{label}</button>
+        ))}
+      </div>
+      {kind === 'papers' ? <PaperReports notify={notify} onOpenPaper={onOpenPaper} /> : <PostReports notify={notify} />}
+    </>
+  )
+}
+
 const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'security']
 
 export function AdminDashboard({ settings = null }) {
@@ -1057,7 +1169,7 @@ export function AdminDashboard({ settings = null }) {
         { id: 'moderators', label: 'Moderators', icon: ShieldCheck },
         { id: 'papers', label: 'Research papers', icon: Article },
         { id: 'audit', label: 'Audit log', icon: ClockCounterClockwise },
-        { id: 'reports', label: 'Reported posts', icon: Flag },
+        { id: 'reports', label: 'Reports', icon: Flag },
         { id: 'security', label: 'Security', icon: ShieldWarning },
         ...(settings ? [{ id: 'settings', label: 'Settings', icon: GearSix }] : []),
       ]} />}
@@ -1066,10 +1178,10 @@ export function AdminDashboard({ settings = null }) {
       {tab === 'users' && <UsersSection key={userId ?? 'list'} userId={userId} onOpenUser={(id) => go('users', { user: id })} onBack={() => go('users')} notify={notify} ask={ask} onOpenPaper={(id) => go('papers', { paper: id })} />}
       {tab === 'moderators' && <ModeratorsSection notify={notify} ask={ask} onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'papers' && (paperId
-        ? <PaperReview id={paperId} admin onBack={() => go('papers', { status: view === 'all' ? '' : view })} notify={notify} />
+        ? <PaperReview key={paperId} id={paperId} admin onBack={() => go('papers', { status: view === 'all' ? '' : view })} onOpenPaper={(next) => go('papers', { paper: next })} notify={notify} />
         : <PaperList key={view} admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
       {tab === 'audit' && <AuditLog />}
-      {tab === 'reports' && <ReportsSection notify={notify} />}
+      {tab === 'reports' && <ReportsSection notify={notify} onOpenPaper={(next) => go('papers', { paper: next })} />}
       {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'settings' && settings}
     </Shell>
