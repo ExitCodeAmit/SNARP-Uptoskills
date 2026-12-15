@@ -63,6 +63,51 @@ export function passwordResetEmail({ name, link }) {
   return { subject: 'Reset your SNARP password', text, html }
 }
 
+function securityEmail({ heading, intro, rows, action, link, footer }) {
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#fafafa;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="100%" style="max-width:480px;background:#fff;border:1px solid #e4e4e7;border-radius:8px" cellpadding="0" cellspacing="0"><tr><td style="padding:28px">
+<p style="margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#c2481a">SNARP security</p>
+<h1 style="margin:0 0 16px;font-size:20px">${escapeHtml(heading)}</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(intro)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px;font-size:14px">${rows.map(([label, value]) => `<tr><td style="padding:3px 16px 3px 0;color:#71717a">${escapeHtml(label)}</td><td style="padding:3px 0">${escapeHtml(value)}</td></tr>`).join('')}</table>
+<p style="margin:0 0 20px"><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;background:#18181b;color:#fff;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(action)}</a></p>
+<p style="margin:16px 0 0;font-size:13px;color:#71717a">${escapeHtml(footer)}</p>
+</td></tr></table></td></tr></table></body></html>`
+  const text = [heading, '', intro, '', ...rows.map(([label, value]) => `${label}: ${value}`), '', `${action}: ${link}`, '', footer].join('\n')
+  return { html, text }
+}
+
+export function newSignInEmail({ name, device, ip, when, link, desk = false }) {
+  const first = String(name).trim().split(/\s+/)[0] || 'there'
+  const body = securityEmail({
+    heading: desk ? 'New sign-in to the admin desk' : 'New sign-in to your account',
+    intro: `Hi ${first}, your SNARP account was just used to sign in from a device or network it has not used recently.`,
+    rows: [['Device', device], ['Network', ip], ['Time', when]],
+    action: 'Review your devices',
+    link,
+    footer: 'If this was you, you can ignore this email. If not, sign that device out and change your password straight away.',
+  })
+  return { subject: desk ? 'New sign-in to the SNARP admin desk' : 'New sign-in to your SNARP account', ...body }
+}
+
+export function failedSignInEmail({ name, count, link, twoStep = false }) {
+  const first = String(name).trim().split(/\s+/)[0] || 'there'
+  const body = securityEmail({
+    heading: twoStep ? 'Wrong two-step codes on your account' : 'Failed sign-in attempts',
+    intro: twoStep
+      ? `Hi ${first}, someone entered your correct password but then ${count} wrong authenticator codes in the last 15 minutes.`
+      : `Hi ${first}, there were ${count} failed attempts to sign in to your SNARP account in the last 15 minutes.`,
+    rows: [],
+    action: twoStep ? 'Change your password' : 'Review your account',
+    link,
+    footer: twoStep
+      ? 'Your password may be known to someone else. Change it now.'
+      : 'If this was not you, consider changing your password. Repeated attempts are blocked automatically for 15 minutes.',
+  })
+  return { subject: twoStep ? 'Someone has your SNARP password' : 'Failed sign-in attempts on your SNARP account', ...body }
+}
+
 export const MAIL_PROVIDERS = ['brevo', 'smtp', 'log']
 export const BREVO_SEND_URL = 'https://api.brevo.com/v3/smtp/email'
 const BREVO_ACCOUNT_URL = 'https://api.brevo.com/v3/account'

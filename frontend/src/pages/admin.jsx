@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Flag, Lock, LockOpen,
-  MagnifyingGlass, NotePencil, Play, ShieldCheck, SquaresFour, UserMinus, UserPlus, Users, XCircle,
+  MagnifyingGlass, NotePencil, Play, ShieldCheck, ShieldWarning, SquaresFour, UserMinus, UserPlus, Users, XCircle,
 } from '@phosphor-icons/react'
 import { api, isAdminArea } from '../api'
 import { Avatar, PageHeader } from '../components/ui'
@@ -646,6 +646,96 @@ function AuditRows({ items, compact = false }) {
   )
 }
 
+const LOGIN_EVENT_LABEL = {
+  login: 'Signed in', desk_login: 'Signed in to the desk', login_failed: 'Wrong password', desk_failed: 'Desk sign-in refused',
+  two_step_failed: 'Wrong two-step code', new_sign_in: 'New device or network', rate_limited: 'Blocked by rate limit',
+}
+const LOGIN_EVENT_TONE = { login_failed: 'warn', desk_failed: 'bad', two_step_failed: 'bad', new_sign_in: 'warn', rate_limited: 'bad' }
+
+function SecuritySection({ onOpenUser }) {
+  const [kind, setKind] = useState('')
+  const { data, error, loading, reload } = useApi(`/admin/security${query({ kind })}`)
+  if (error) return <p className="alert" role="alert">{error}</p>
+  if (loading && !data) return <Loading text="Loading sign-in activity…" />
+  const { summary, ips, accounts, recent } = data
+  return (
+    <section aria-label="Security" className="security-section">
+      <h2 className="console-h2"><span>01</span> Last 24 hours</h2>
+      <div className="console-stats">
+        <StatCard label="Sign-ins" value={summary.logins} tone="ok" />
+        <StatCard label="Wrong passwords" value={summary.failed} tone="warn" hint={summary.failing_ips ? `From ${summary.failing_ips} ${summary.failing_ips === 1 ? 'address' : 'addresses'}` : undefined} />
+        <StatCard label="Wrong two-step codes" value={summary.two_step_failed} tone="bad" hint="Password was correct" />
+        <StatCard label="New devices" value={summary.new_sign_ins} tone="warn" hint="Owner was emailed" />
+        <StatCard label="Rate limited" value={summary.rate_limited} tone="bad" />
+      </div>
+      <div className="security-grid">
+        <div>
+          <h2 className="console-h2"><span>02</span> Addresses with most failures</h2>
+          {ips.length ? (
+            <div className="console-table-wrap">
+              <table className="console-table">
+                <thead><tr><th scope="col">Address</th><th scope="col">Failures</th><th scope="col">Accounts tried</th><th scope="col">Last</th></tr></thead>
+                <tbody>{ips.map((row) => (
+                  <tr key={row.ip || 'unknown'}>
+                    <td data-label="Address"><code>{row.ip || 'Unknown'}</code></td>
+                    <td data-label="Failures">{row.failures}</td>
+                    <td data-label="Accounts tried">{row.accounts}</td>
+                    <td data-label="Last">{timeAgo(row.last_at)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ) : <p className="muted-sm">No failed sign-ins today.</p>}
+        </div>
+        <div>
+          <h2 className="console-h2"><span>03</span> Accounts with most failures</h2>
+          {accounts.length ? (
+            <div className="console-table-wrap">
+              <table className="console-table">
+                <thead><tr><th scope="col">Account</th><th scope="col">Failures</th><th scope="col">Last</th></tr></thead>
+                <tbody>{accounts.map((row) => (
+                  <tr key={row.user_id}>
+                    <td data-label="Account"><button type="button" className="link-btn" onClick={() => onOpenUser(row.user_id)}>{row.name}</button><small>{row.email}</small></td>
+                    <td data-label="Failures">{row.failures}</td>
+                    <td data-label="Last">{timeAgo(row.last_at)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ) : <p className="muted-sm">No accounts under attack today.</p>}
+        </div>
+      </div>
+      <h2 className="console-h2"><span>04</span> Recent sign-in activity</h2>
+      <div className="console-toolbar">
+        <div className="field console-select">
+          <label htmlFor="security-kind">Event</label>
+          <select id="security-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">All events</option>
+            {Object.entries(LOGIN_EVENT_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={reload}><ArrowsClockwise size={15} /> Refresh</button>
+      </div>
+      {recent.length ? (
+        <div className="console-table-wrap">
+          <table className="console-table">
+            <thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">Account</th><th scope="col">Device</th><th scope="col">Address</th></tr></thead>
+            <tbody>{recent.map((row) => (
+              <tr key={row.id}>
+                <td data-label="When">{formatDateTime(row.created_at)}</td>
+                <td data-label="Event"><span className={`security-event ${LOGIN_EVENT_TONE[row.kind] ?? ''}`}>{LOGIN_EVENT_LABEL[row.kind] ?? row.kind}</span></td>
+                <td data-label="Account">{row.user_id ? <button type="button" className="link-btn" onClick={() => onOpenUser(row.user_id)}>{row.name ?? 'Deleted user'}</button> : <span className="muted-sm">Unknown email</span>}</td>
+                <td data-label="Device">{row.device || '-'}</td>
+                <td data-label="Address"><code>{row.ip || '-'}</code></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ) : <p className="muted-sm">Nothing recorded yet.</p>}
+    </section>
+  )
+}
+
 function AuditLog() {
   const [action, setAction] = useState('')
   const [q, setQ] = useState('')
@@ -948,7 +1038,7 @@ function ReportsSection({ notify }) {
   )
 }
 
-const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports']
+const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'security']
 
 export function AdminDashboard() {
   const [params, setParams] = useSearchParams()
@@ -969,6 +1059,7 @@ export function AdminDashboard() {
         { id: 'papers', label: 'Research papers', icon: Article },
         { id: 'audit', label: 'Audit log', icon: ClockCounterClockwise },
         { id: 'reports', label: 'Reported posts', icon: Flag },
+        { id: 'security', label: 'Security', icon: ShieldWarning },
       ]} />}
     >
       {tab === 'overview' && <Overview onOpen={go} />}
@@ -979,6 +1070,7 @@ export function AdminDashboard() {
         : <PaperList key={view} admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
       {tab === 'audit' && <AuditLog />}
       {tab === 'reports' && <ReportsSection notify={notify} />}
+      {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
     </Shell>
   )
 }

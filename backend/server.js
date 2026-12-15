@@ -18,6 +18,7 @@ import { createStoryRouter, storyAudienceSql } from './stories/routes.js'
 import { analysePdf } from './pdf-analysis.js'
 import { rankRecommendations } from './recommendations.js'
 import { createSessionToken, REMEMBERED_SESSION_SECONDS, TEMPORARY_SESSION_SECONDS, verifySessionToken } from './session.js'
+import { FAILED_ALERT_THRESHOLD, isNewSignIn, LOGIN_EVENT_KINDS, networkOf, NEW_SIGNIN_LOOKBACK_DAYS, normalizeIp, TWO_STEP_ALERT_THRESHOLD } from './security.js'
 import { clientOf, cookieNameFor, cookieOptions, csrfProblem, readSessionToken } from './sessionCookie.js'
 import { createTicket, decryptSecret, encryptSecret, generateBackupCodes, generateSecret, hashBackupCode, isBackupShape, isTotpShape, otpauthUrl, readTicket, ticketUser, verifyTotp } from './twofactor.js'
 import { runMigrations } from './migrate.js'
@@ -41,7 +42,7 @@ import { generateWithGemini } from './gemini.js'
 import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChatTitle, parseChatQuestion } from './chatSession.js'
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
 import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
-import { createMailer, createVerificationToken, hashToken, isTokenShape, passwordResetEmail, RESET_TTL_MINUTES, settleWithin, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
+import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, RESET_TTL_MINUTES, settleWithin, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
 import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate } from './dedup.js'
 
 const FRONTEND_DIST = process.env.FRONTEND_DIST || fileURLToPath(new URL('../frontend/dist/', import.meta.url))
@@ -202,9 +203,10 @@ const accountLoginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => `login:${normalizeEmail(req.body?.email)}`,
-  handler: (_req, res) => res.status(429).json({
-    error: 'Too many failed attempts for this account. Wait 15 minutes, then try again.',
-  }),
+  handler: (req, res) => {
+    recordLogin(null, 'rate_limited', req)
+    res.status(429).json({ error: 'Too many failed attempts for this account. Wait 15 minutes, then try again.' })
+  },
 })
 
 const loginLimiter = rateLimit({
@@ -214,6 +216,7 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: (req, res) => {
+    recordLogin(null, 'rate_limited', req)
     res.status(429).json({
       error: 'Too many failed login attempts. Please try again later.',
     })
@@ -286,15 +289,65 @@ const publicUser = ({
   skills,
   links,
 })
+const deviceOf = (req) => describeDevice(req?.get('user-agent')).slice(0, 80)
+const appBase = (req) => APP_URL || (IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
+
+const recordLogin = (userId, kind, req) => pool.query(
+  'INSERT INTO login_events (user_id, kind, ip, device) VALUES ($1, $2, $3, $4)',
+  [userId ?? null, kind, normalizeIp(req.ip).slice(0, 64), deviceOf(req)],
+).catch((err) => log('error', 'login_event_failed', { message: err.message }))
+
+async function watchSignIn(user, req, desk) {
+  const current = { device: deviceOf(req), network: networkOf(req.ip) }
+  const { rows } = await pool.query(
+    `SELECT DISTINCT device, ip FROM login_events
+     WHERE user_id = $1 AND kind IN ('login', 'desk_login') AND created_at > now() - make_interval(days => $2)
+     ORDER BY device, ip LIMIT 300`,
+    [user.id, NEW_SIGNIN_LOOKBACK_DAYS],
+  )
+  await recordLogin(user.id, desk ? 'desk_login' : 'login', req)
+  if (!isNewSignIn(current, rows.map((row) => ({ device: row.device, network: networkOf(row.ip) })))) return
+  await recordLogin(user.id, 'new_sign_in', req)
+  const when = new Date().toUTCString()
+  const { delivered } = await mailer.send({
+    to: user.email,
+    ...newSignInEmail({ name: user.name, device: current.device, ip: normalizeIp(req.ip) || 'Unknown', when, link: `${appBase(req)}/settings?tab=security`, desk }),
+  })
+  if (delivered) log('info', 'new_sign_in_alert_sent', { userId: user.id })
+}
+
+async function failedAttempt(user, kind, req) {
+  await recordLogin(user?.id, kind, req)
+  if (!user) return
+  const twoStep = kind === 'two_step_failed'
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS n FROM login_events
+     WHERE user_id = $1 AND kind = ANY($2::text[]) AND created_at > now() - interval '15 minutes'`,
+    [user.id, twoStep ? ['two_step_failed'] : ['login_failed', 'desk_failed']],
+  )
+  if (rows[0].n < (twoStep ? TWO_STEP_ALERT_THRESHOLD : FAILED_ALERT_THRESHOLD)) return
+  const claimed = await pool.query(
+    `UPDATE users SET failed_login_alert_at = now()
+     WHERE id = $1 AND (failed_login_alert_at IS NULL OR failed_login_alert_at < now() - interval '1 hour') RETURNING id`,
+    [user.id],
+  )
+  if (!claimed.rowCount) return
+  await mailer.send({ to: user.email, ...failedSignInEmail({ name: user.name, count: rows[0].n, link: `${appBase(req)}/settings?tab=security`, twoStep }) })
+  log('info', 'failed_sign_in_alert_sent', { userId: user.id, kind })
+}
+
+const watchInBackground = (promise, event) => promise.catch((err) => log('error', event, { message: err.message }))
+
 async function issue(user, remember = true, req = null, { mfa = false } = {}) {
   if (user.blocked_at) throw Object.assign(new Error(BLOCKED_MESSAGE), { status: 403 })
+  if (req) watchInBackground(watchSignIn(user, req, mfa), 'sign_in_watch_failed')
   const sessionId = randomUUID()
   const expiresIn = remember ? REMEMBERED_SESSION_SECONDS : TEMPORARY_SESSION_SECONDS
   const expiresAt = new Date(Date.now() + expiresIn * 1000)
   await pool.query('DELETE FROM auth_sessions WHERE expires_at <= now() OR revoked_at < now() - interval \'30 days\'')
   await pool.query(
-    'INSERT INTO auth_sessions (id, user_id, expires_at, user_agent, remember, mfa_at) VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() END)',
-    [sessionId, user.id, expiresAt, String(req?.get('user-agent') ?? '').slice(0, 400), remember, mfa]
+    'INSERT INTO auth_sessions (id, user_id, expires_at, user_agent, remember, mfa_at, network) VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() END, $7)',
+    [sessionId, user.id, expiresAt, String(req?.get('user-agent') ?? '').slice(0, 400), remember, mfa, req ? networkOf(req.ip) : '']
   )
   await pool.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id])
   const { token } = createSessionToken(user.id, sessionId, JWT_SECRET, remember)
@@ -462,6 +515,7 @@ app.post('/api/auth/login', loginLimiter, accountLoginLimiter, async (req, res) 
   const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email])
   const passwordMatches = await bcrypt.compare(password, rows[0]?.password_hash ?? DUMMY_PASSWORD_HASH)
   if (!rows[0] || !passwordMatches) {
+    watchInBackground(failedAttempt(rows[0], 'login_failed', req), 'failed_attempt_watch_failed')
     return res.status(401).json({ error: 'Incorrect email or password' })
   }
   if (!rows[0].email_verified_at) {
@@ -482,6 +536,7 @@ app.post('/api/admin/login', loginLimiter, accountLoginLimiter, async (req, res)
   const passwordMatches = await bcrypt.compare(password, rows[0]?.password_hash ?? DUMMY_PASSWORD_HASH)
   const user = rows[0]
   if (!user || !passwordMatches || !can(user.role, 'admin.access') || !user.email_verified_at) {
+    watchInBackground(failedAttempt(user, 'desk_failed', req), 'failed_attempt_watch_failed')
     return res.status(401).json({ error: 'These details do not open the admin desk' })
   }
   if (user.blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
@@ -542,6 +597,7 @@ app.post('/api/admin/login/verify', loginLimiter, twoStepLimiter, async (req, re
 
   if (ticket.mode === 'setup') {
     if (!isTotpShape(code) || !(await useTotp(user, code))) {
+      watchInBackground(failedAttempt(user, 'two_step_failed', req), 'failed_attempt_watch_failed')
       return res.status(400).json({ error: 'That code did not match. Check the time on your phone and try the newest code.', field: 'code' })
     }
     const client = await pool.connect()
@@ -572,10 +628,37 @@ app.post('/api/admin/login/verify', loginLimiter, twoStepLimiter, async (req, re
     )
     if (used.rowCount === 1) method = 'backup_code'
   }
+  if (!method) watchInBackground(failedAttempt(user, 'two_step_failed', req), 'failed_attempt_watch_failed')
   if (!method) return res.status(400).json({ error: 'That code did not work. Use the newest code from your app or an unused backup code.', field: 'code' })
   const session = await issue(user, false, req, { mfa: true })
   await audit(pool, user.id, 'admin.login', 'user', user.id, { method })
   sendSession(req, res, session, method === 'backup_code' ? { backupCodesLeft: await backupCodesLeft(user.id) } : {})
+})
+
+app.get('/api/admin/security', auth, requireAdmin, async (req, res) => {
+  const kind = LOGIN_EVENT_KINDS.includes(req.query.kind) ? req.query.kind : ''
+  const FAILED = "('login_failed', 'desk_failed', 'two_step_failed')"
+  const [summary, ips, accounts, recent] = await Promise.all([
+    pool.query(`SELECT
+        count(*) FILTER (WHERE kind IN ('login', 'desk_login'))::int AS logins,
+        count(*) FILTER (WHERE kind IN ('login_failed', 'desk_failed'))::int AS failed,
+        count(*) FILTER (WHERE kind = 'two_step_failed')::int AS two_step_failed,
+        count(*) FILTER (WHERE kind = 'new_sign_in')::int AS new_sign_ins,
+        count(*) FILTER (WHERE kind = 'rate_limited')::int AS rate_limited,
+        count(DISTINCT ip) FILTER (WHERE kind IN ${FAILED})::int AS failing_ips
+      FROM login_events WHERE created_at > now() - interval '24 hours'`),
+    pool.query(`SELECT ip, count(*)::int AS failures, count(DISTINCT user_id)::int AS accounts, max(created_at) AS last_at
+      FROM login_events WHERE (kind IN ${FAILED} OR kind = 'rate_limited') AND created_at > now() - interval '24 hours'
+      GROUP BY ip ORDER BY failures DESC, last_at DESC LIMIT 10`),
+    pool.query(`SELECT e.user_id, u.name, u.email, u.role, count(*)::int AS failures, max(e.created_at) AS last_at
+      FROM login_events e JOIN users u ON u.id = e.user_id
+      WHERE e.kind IN ${FAILED} AND e.created_at > now() - interval '24 hours'
+      GROUP BY e.user_id, u.name, u.email, u.role ORDER BY failures DESC, last_at DESC LIMIT 10`),
+    pool.query(`SELECT e.id, e.kind, e.ip, e.device, e.created_at, e.user_id, u.name, u.role
+      FROM login_events e LEFT JOIN users u ON u.id = e.user_id
+      WHERE ($1 = '' OR e.kind = $1) ORDER BY e.created_at DESC, e.id DESC LIMIT 50`, [kind]),
+  ])
+  res.json({ summary: summary.rows[0], ips: ips.rows, accounts: accounts.rows, recent: recent.rows })
 })
 
 app.get('/api/admin/2fa', auth, requireAdmin, async (req, res) => {
@@ -3346,6 +3429,10 @@ const cleanReelFiles = async () => {
   }
 }
 setInterval(cleanReelFiles, 60 * 60 * 1000).unref()
+setInterval(() => {
+  pool.query("DELETE FROM login_events WHERE created_at < now() - interval '90 days'")
+    .catch((err) => log('error', 'login_events_cleanup_failed', { message: err.message }))
+}, 6 * 60 * 60 * 1000).unref()
 
 // SNARP Docs: collaborative research documents (REST here, live editing over the /collaboration WebSocket).
 const collaboration = createCollaborationServer({ pool, jwtSecret: JWT_SECRET })
