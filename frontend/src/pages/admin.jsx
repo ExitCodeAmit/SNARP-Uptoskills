@@ -363,7 +363,7 @@ function PaperReview({ id, admin, onBack, notify }) {
                 <ul className="console-reviews">
                   {paper.peer_reviews.map((review) => (
                     <li key={review.id}>
-                      <strong>{review.reviewer_name ?? 'Reviewer'} · {review.overall_rating}/5 · {review.recommendation.replace('_', ' ')}</strong>
+                      <strong>{review.reviewer_name ?? review.reviewer_label ?? 'Reviewer'} · {review.overall_rating}/5 · {review.recommendation.replace('_', ' ')}</strong>
                       <ExpandableText text={review.comments} lines={4} />
                       {review.confidential_comments && <p className="muted-sm"><Lock size={12} /> Confidential: {review.confidential_comments}</p>}
                     </li>

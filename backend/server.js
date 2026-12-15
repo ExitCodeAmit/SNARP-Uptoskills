@@ -266,7 +266,7 @@ const passwordLimiter = rateLimit({
   handler: (_req, res) => res.status(429).json({ error: 'Too many password attempts. Please try again later.' }),
 })
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } })
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 20, fieldSize: 64 * 1024 } })
 const paperUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PDF_BYTES, files: 1 } })
 
 const publicUser = ({
@@ -3819,13 +3819,14 @@ async function loadModerationPaper(id, req) {
   ])
   const own = String(paper.user_id) === String(req.userId) || (paper.authors ?? []).some((a) => String(a.user_id) === String(req.userId))
   const allowed = (action) => !moderationProblem({ paper, actorId: req.userId, actorRole: req.userRole, action })
+  const conflicted = own && !admin
   return {
     ...paper,
     submitter_email: admin ? paper.submitter_email : undefined,
     is_own: own,
     history,
-    notes,
-    peer_reviews: reviews,
+    notes: conflicted ? [] : notes,
+    peer_reviews: conflicted ? anonymise(reviews) : reviews,
     peer_summary: roundSummary(reviews),
     actions: {
       start_review: allowed('start_review'),
@@ -4387,7 +4388,8 @@ app.get('/api/reviews/papers/:id', auth, requireReviewer, async (req, res) => {
   const paper = rows[0]
   const reviewedBefore = paper && (await pool.query('SELECT 1 FROM peer_reviews WHERE paper_id = $1 AND reviewer_id = $2', [paper.id, req.userId])).rowCount > 0
   const coauthor = paper && (paper.authors ?? []).some((a) => String(a.user_id) === String(req.userId))
-  if (!paper || (!moderator && (String(paper.user_id) === String(req.userId) || coauthor || (!isOpenForReview(paper.status) && !reviewedBefore)))) {
+  const ownPaper = paper && (String(paper.user_id) === String(req.userId) || coauthor)
+  if (!paper || (ownPaper && !isSuperAdmin(req)) || (!moderator && !isOpenForReview(paper.status) && !reviewedBefore)) {
     return res.status(404).json({ error: 'Paper not found' })
   }
   const { rows: reviews } = await pool.query(`${REVIEW_SELECT} WHERE r.paper_id = $1 ORDER BY r.round, r.created_at, r.id`, [paper.id])

@@ -1727,21 +1727,21 @@ export function createStoryRouter({ pool, auth, isPgId }) {
           sh.display_order,
           sh.created_at,
           sh.updated_at,
-          count(shi.id)::int AS story_count,
+          (SELECT count(*)::int FROM story_highlight_items ci JOIN stories cvs ON cvs.id = ci.story_id WHERE ci.highlight_id = sh.id AND ${storyAudienceSql('cvs', '$2')}) AS story_count,
           (
             SELECT CASE WHEN cs.image_id IS NOT NULL THEN '/api/images/' || cs.image_id::text WHEN cs.media_id IS NOT NULL THEN '/api/story-media/' || cs.media_id::text END
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_media_url,
           (
             SELECT cs.kind
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_type,
           (
             SELECT cs.background
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_background_style
          FROM story_highlights sh
          LEFT JOIN story_highlight_items shi ON shi.highlight_id = sh.id
@@ -1774,21 +1774,21 @@ export function createStoryRouter({ pool, auth, isPgId }) {
           sh.display_order,
           sh.created_at,
           sh.updated_at,
-          count(shi.id)::int AS story_count,
+          (SELECT count(*)::int FROM story_highlight_items ci JOIN stories cvs ON cvs.id = ci.story_id WHERE ci.highlight_id = sh.id AND ${storyAudienceSql('cvs', '$2')}) AS story_count,
           (
             SELECT CASE WHEN cs.image_id IS NOT NULL THEN '/api/images/' || cs.image_id::text WHEN cs.media_id IS NOT NULL THEN '/api/story-media/' || cs.media_id::text END
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_media_url,
           (
             SELECT cs.kind
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_type,
           (
             SELECT cs.background
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_background_style
          FROM story_highlights sh
          LEFT JOIN story_highlight_items shi ON shi.highlight_id = sh.id
@@ -2217,21 +2217,21 @@ export function createStoryRouter({ pool, auth, isPgId }) {
           sh.display_order,
           sh.created_at,
           sh.updated_at,
-          count(shi.id)::int AS story_count,
+          (SELECT count(*)::int FROM story_highlight_items ci JOIN stories cvs ON cvs.id = ci.story_id WHERE ci.highlight_id = sh.id AND ${storyAudienceSql('cvs', '$2')}) AS story_count,
           (
             SELECT CASE WHEN cs.image_id IS NOT NULL THEN '/api/images/' || cs.image_id::text WHEN cs.media_id IS NOT NULL THEN '/api/story-media/' || cs.media_id::text END
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_media_url,
           (
             SELECT cs.kind
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_type,
           (
             SELECT cs.background
             FROM stories cs
-            WHERE cs.id = COALESCE(sh.cover_story_id, (SELECT shi2.story_id FROM story_highlight_items shi2 WHERE shi2.highlight_id = sh.id ORDER BY shi2.display_order ASC, shi2.created_at ASC LIMIT 1))
+            WHERE cs.id = (SELECT shi2.story_id FROM story_highlight_items shi2 JOIN stories cover ON cover.id = shi2.story_id WHERE shi2.highlight_id = sh.id AND ${storyAudienceSql('cover', '$2')} ORDER BY (shi2.story_id = sh.cover_story_id) DESC, shi2.display_order ASC, shi2.created_at ASC LIMIT 1)
           ) AS cover_background_style
          FROM story_highlights sh
          LEFT JOIN story_highlight_items shi ON shi.highlight_id = sh.id

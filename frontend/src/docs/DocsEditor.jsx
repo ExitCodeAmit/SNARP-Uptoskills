@@ -92,7 +92,7 @@ const TextAlign = Extension.create({
         textAlign: {
           default: 'left',
           parseHTML: (el) => (['left', 'center', 'right', 'justify'].includes(el.style.textAlign) ? el.style.textAlign : 'left'),
-          renderHTML: (attrs) => (attrs.textAlign && attrs.textAlign !== 'left' ? { style: `text-align: ${attrs.textAlign}` } : {}),
+          renderHTML: (attrs) => (['center', 'right', 'justify'].includes(attrs.textAlign) ? { style: `text-align: ${attrs.textAlign}` } : {}),
         },
       },
     }]
@@ -140,6 +140,8 @@ function authorMark(user) {
   })
 }
 
+const safeColor = (value) => (/^#[0-9a-f]{6}$/i.test(String(value ?? '')) ? value : '#8a8f98')
+
 function caretExtension(provider, user) {
   return CollaborationCaret.configure({
     provider,
@@ -147,15 +149,15 @@ function caretExtension(provider, user) {
     render: (person) => {
       const caret = document.createElement('span')
       caret.className = 'docs-caret'
-      caret.style.borderColor = person.color
+      caret.style.borderColor = safeColor(person.color)
       const label = document.createElement('span')
       label.className = 'docs-caret-label'
-      label.style.backgroundColor = person.color
+      label.style.backgroundColor = safeColor(person.color)
       label.append(document.createTextNode(person.name || 'Collaborator'))
       caret.append(label)
       return caret
     },
-    selectionRender: (person) => ({ class: 'docs-selection', style: `background-color: ${person.color}33` }),
+    selectionRender: (person) => ({ class: 'docs-selection', style: `background-color: ${safeColor(person.color)}33` }),
   })
 }
 

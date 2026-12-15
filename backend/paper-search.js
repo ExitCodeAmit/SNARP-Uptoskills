@@ -44,7 +44,7 @@ export function buildPaperDiscovery({ q = '', author = '', domain = '', tag = ''
       p.reviewed_at, p.published_at, p.created_at, u.name AS submitter_name
       FROM papers p JOIN users u ON u.id = p.user_id
       WHERE ${where}
-      ORDER BY ${SORTS[sort] ?? SORTS.newest}
+      ORDER BY ${Object.hasOwn(SORTS, sort) ? SORTS[sort] : SORTS.newest}
       LIMIT $${limitParam} OFFSET $${offsetParam}`,
     values,
     page: currentPage,
