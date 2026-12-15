@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Image as ImageIcon, X, UserPlus, Article, Star, ArrowUp, ArrowSquareOut, LinkSimple, PencilSimpleLine, Flag,
+  Image as ImageIcon, X, UserPlus, Article, Star, ArrowUp, ArrowSquareOut, LinkSimple, PencilSimpleLine,
 } from '@phosphor-icons/react'
 import { api } from './api'
 import { Avatar } from './components/ui'
@@ -10,7 +10,6 @@ import { ExpandableText } from './components/RichText'
 import Stories from './components/Stories'
 import PdfAttachment from './components/PdfAttachment'
 import CardMenu from './components/CardMenu'
-import { ReportPaperDialog } from './components/ReportPaper'
 import { useViewTracker } from './views'
 import { ROLE_LABEL, timeAgo } from './format'
 import { useLoginGate, useGuestNudges } from './login-gate'
@@ -43,11 +42,6 @@ export function FeedPaper({ paper, viewer, onUpdate, onLogout }) {
   const authors = (paper.authors ?? []).map((author) => typeof author === 'string' ? author : author.name).filter(Boolean)
   const tags = paper.tags ?? []
   const shownTags = tags.slice(0, MAX_TAGS)
-  const askToLogin = useLoginGate()
-  const [reporting, setReporting] = useState(false)
-  const [reported, setReported] = useState(false)
-  const mine = Boolean(viewer) && (String(paper.user_id) === String(viewer.id)
-    || (paper.authors ?? []).some((author) => author && typeof author === 'object' && String(author.user_id) === String(viewer.id)))
   return (
     <li className="panel post feed-paper" id={`paper-${paper.id}`}>
       <header className="feed-card-head">
@@ -62,10 +56,8 @@ export function FeedPaper({ paper, viewer, onUpdate, onLogout }) {
         <CardMenu label="Paper options" items={[
           { label: 'View details', icon: ArrowSquareOut, to: `/articles/${paper.id}` },
           { label: 'Copy link', icon: LinkSimple, onClick: () => navigator.clipboard?.writeText(`${location.origin}/articles/${paper.id}`).catch(() => {}) },
-          ...(mine || reported ? [] : [{ label: 'Report', icon: Flag, onClick: () => (askToLogin ? askToLogin('report') : setReporting(true)) }]),
         ]} />
       </header>
-      {reporting && <ReportPaperDialog paperId={paper.id} onClose={() => setReporting(false)} onSent={() => setReported(true)} />}
       <div className="feed-paper-box">
         {paper.domain && <span className="feed-paper-domain">{paper.domain}</span>}
         <h2 className="feed-paper-title"><Link to={`/articles/${paper.id}`}>{paper.title}</Link></h2>

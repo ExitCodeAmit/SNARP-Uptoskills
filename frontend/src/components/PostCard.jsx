@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Trash, PencilSimple, ThumbsUp, ChatCircle, ShareFat, Flag, BookmarkSimple, X, Eye, UsersThree, Heart, LinkSimple } from '@phosphor-icons/react'
+import { Trash, PencilSimple, ThumbsUp, ChatCircle, ShareFat, Flag, BookmarkSimple, X, Eye, UsersThree, Heart } from '@phosphor-icons/react'
 import { api } from '../api'
 import { Avatar } from './ui'
 import { Overlay } from './Overlay'
@@ -9,7 +9,7 @@ import { ExpandableText, Linkify } from './RichText'
 import { SaveButton } from '../Saved'
 import { useLoginGate } from '../login-gate'
 import ReportContentDialog from './ReportContentDialog'
-import CardMenu from './CardMenu'
+import { ReportPaperDialog } from './ReportPaper'
 
 const MAX = 5000
 const compactViews = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
@@ -30,7 +30,7 @@ const KINDS = {
   },
 }
 
-export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpdate, onLogout, children }) {
+export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpdate, onLogout, showReport = true, children }) {
   const endpoints = KINDS[kind]
   const isGuest = !viewerId
   const [commentsOpen, setCommentsOpen] = useState(false)
@@ -44,6 +44,8 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   const threaded = kind === 'post'
   const [reportOpen, setReportOpen] = useState(false)
   const [reportSent, setReportSent] = useState(false)
+  const ownContent = !isGuest && (String(post.user_id) === String(viewerId)
+    || (kind === 'paper' && (post.authors ?? []).some((author) => author && typeof author === 'object' && String(author.user_id) === String(viewerId))))
   const [notice, setNotice] = useState('')
   const [likers, setLikers] = useState(null)
   const [error, setError] = useState('')
@@ -224,9 +226,10 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
           ? <button type="button" onClick={() => askToLogin('save')} title="Save"><BookmarkSimple size={16} /> Save</button>
           : <SaveButton itemType="paper" itemId={post.id} isSaved={!!post.saved_item_id} savedFolderId={post.saved_folder_id} savedItemId={post.saved_item_id} />)}
         {children}
-        {kind === 'post' && String(post.user_id) !== String(viewerId) && (
-          <button className="post-report" onClick={() => (askToLogin ? askToLogin('report') : setReportOpen(true))} aria-haspopup="dialog" disabled={reportSent} title="Report">
-            <Flag size={16} /> {reportSent ? 'Reported' : 'Report'}
+        {showReport && (
+          <button className="post-report" onClick={() => (askToLogin ? askToLogin('report') : setReportOpen(true))} aria-haspopup="dialog"
+            disabled={reportSent || ownContent} title={ownContent ? `You cannot report your own ${kind}` : reportSent ? 'Reported' : `Report this ${kind}`}>
+            <Flag size={16} weight={reportSent ? 'fill' : 'regular'} /> {reportSent ? 'Reported' : 'Report'}
           </button>
         )}
         {post.view_count != null && (
@@ -337,7 +340,9 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
           )}
         </Overlay>
       )}
-      {reportOpen && <ReportContentDialog contentType="post" contentId={post.id} onClose={() => setReportOpen(false)} onSent={() => setReportSent(true)} />}
+      {reportOpen && (kind === 'paper'
+        ? <ReportPaperDialog paperId={post.id} onClose={() => setReportOpen(false)} onSent={() => setReportSent(true)} />
+        : <ReportContentDialog contentType="post" contentId={post.id} onClose={() => setReportOpen(false)} onSent={() => setReportSent(true)} />)}
     </>
   )
 }
@@ -347,8 +352,6 @@ export default function PostCard({ post, viewerId, viewerRole, onUpdate, onRemov
   const [editing, setEditing] = useState(false)
   const [editBody, setEditBody] = useState('')
   const [confirming, setConfirming] = useState(false)
-  const [reporting, setReporting] = useState(false)
-  const [reported, setReported] = useState(false)
   const [error, setError] = useState('')
   const mine = Boolean(viewerId) && String(post.user_id) === String(viewerId)
   const canModerate = Boolean(viewerRole) && MODERATOR_ROLES.includes(viewerRole)
@@ -387,23 +390,17 @@ export default function PostCard({ post, viewerId, viewerRole, onUpdate, onRemov
               {timeAgo(post.created_at)}
             </time>
           </div>
-          {(mine || canModerate) && !editing && (confirming ? (
+          {mine && !editing && (confirming ? (
             <span className="confirm">
-              <button className="link-danger" onClick={remove}>{mine ? 'Delete' : 'Remove post'}</button>
+              <button className="link-danger" onClick={remove}>Delete</button>
               <button className="link-muted" onClick={() => setConfirming(false)}>Cancel</button>
             </span>
           ) : (
             <span className="post-owner-actions">
-              {mine && <button className="icon-btn" onClick={() => { setEditing(true); setEditBody(post.body); setError('') }} aria-label="Edit post" title="Edit"><PencilSimple size={16} /></button>}
-              <button className="icon-btn" onClick={() => setConfirming(true)} aria-label={mine ? 'Delete post' : 'Remove post as moderator'} title={mine ? 'Delete' : 'Remove as moderator'}><Trash size={16} /></button>
+              <button className="icon-btn" onClick={() => { setEditing(true); setEditBody(post.body); setError('') }} aria-label="Edit post" title="Edit"><PencilSimple size={16} /></button>
+              <button className="icon-btn" onClick={() => setConfirming(true)} aria-label="Delete post" title="Delete"><Trash size={16} /></button>
             </span>
           ))}
-          {!mine && !editing && (
-            <CardMenu label="Post options" items={[
-              { label: 'Copy link', icon: LinkSimple, onClick: () => navigator.clipboard?.writeText(`${location.origin}/post/${post.id}`).catch(() => {}) },
-              ...(reported ? [] : [{ label: 'Report', icon: Flag, onClick: () => (askToLogin ? askToLogin('report') : setReporting(true)) }]),
-            ]} />
-          )}
         </div>
         {editing ? (
           <div className="post-edit-form">
@@ -423,7 +420,6 @@ export default function PostCard({ post, viewerId, viewerRole, onUpdate, onRemov
             loading="lazy"
           />
         )}
-        {reporting && <ReportContentDialog contentType="post" contentId={post.id} onClose={() => setReporting(false)} onSent={() => setReported(true)} />}
         <PostActions post={post} viewerId={viewerId} canModerate={canModerate} onUpdate={onUpdate} onLogout={onLogout}>
           {askToLogin
             ? <button type="button" onClick={() => askToLogin('save')} title="Save"><BookmarkSimple size={16} /> Save</button>

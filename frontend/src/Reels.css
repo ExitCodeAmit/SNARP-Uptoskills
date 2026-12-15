@@ -284,6 +284,22 @@
   gap: 12px;
 }
 
+.reels-page .reel-rail > button.reported > svg {
+  color: var(--danger);
+}
+
+.reels-page .reel-rail > button:disabled {
+  cursor: default;
+}
+
+.reels-page .reel-rail > button:disabled:not(.reported) {
+  opacity: 0.45;
+}
+
+.reels-page .reel-rail > button:disabled > svg {
+  transform: none;
+}
+
 @media (max-width: 680px) {
   .reel-ambient {
     display: none;

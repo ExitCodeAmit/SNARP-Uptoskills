@@ -1590,13 +1590,9 @@ button {
   margin-left: auto;
 }
 
-.post-head > .card-menu {
-  margin-left: auto;
-}
-
-.post-head > .post-owner-actions + .card-menu,
-.post-head > .confirm + .card-menu {
-  margin-left: 0;
+.post-actions .post-report:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 .post-actions-link {

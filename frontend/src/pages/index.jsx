@@ -593,7 +593,7 @@ export function PaperDetail({ user, onLogout }) {
     </article>
     <section className="panel paper-discussion" aria-label="Discussion">
       <h2>Discussion</h2>
-      <PostActions post={paper} kind="paper" viewerId={user?.id ?? null} canModerate={Boolean(user && ['admin', 'moderator'].includes(user.role))} onLogout={onLogout}
+      <PostActions post={paper} kind="paper" viewerId={user?.id ?? null} canModerate={Boolean(user && ['admin', 'moderator'].includes(user.role))} onLogout={onLogout} showReport={false}
         onUpdate={(updated) => setResult((current) => ({ ...current, paper: { ...current.paper, ...updated } }))} />
     </section>
     <RelatedPapers paperId={paper.id} />

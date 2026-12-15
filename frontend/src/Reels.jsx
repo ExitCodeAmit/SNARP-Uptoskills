@@ -355,7 +355,6 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
   const [error, setError] = useState('')
   const lastTap = useRef(0)
   const mine = String(reel.user_id) === String(viewer.id)
-  const canRemove = mine || MODERATOR_ROLES.includes(viewer.role)
   const start = reel.trim_start ?? 0
   const end = reel.trim_end ?? reel.duration ?? null
   const natural = reel.width && reel.height ? { width: reel.width, height: reel.height } : null
@@ -453,9 +452,7 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
 
   const remove = async () => {
     setMenu(false)
-    if (!(await askConfirm(mine
-      ? { title: 'Delete this reel?', message: 'This cannot be undone.', confirmText: 'Delete' }
-      : { title: 'Remove this reel?', message: 'It will be removed for everyone.', confirmText: 'Remove' }))) return
+    if (!(await askConfirm({ title: 'Delete this reel?', message: 'This cannot be undone.', confirmText: 'Delete' }))) return
     try {
       await api(`/reels/${reel.id}`, { method: 'DELETE' })
       onRemove(reel.id)
@@ -620,6 +617,11 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
         <button type="button" className={reel.saved_by_me ? 'saved' : ''} onClick={toggleSave} aria-pressed={!!reel.saved_by_me} aria-label={reel.saved_by_me ? 'Remove from saved' : 'Save'}>
           <BookmarkSimple size={26} weight={reel.saved_by_me ? 'fill' : 'regular'} /><span>{reel.saved_by_me ? 'Saved' : 'Save'}</span>
         </button>
+        <button type="button" className={reported ? 'reported' : ''} disabled={mine || reported}
+          onClick={() => { videoRef.current?.pause(); setPaused(true); setReporting(true) }} aria-haspopup="dialog"
+          aria-label={mine ? 'You cannot report your own reel' : reported ? 'Reported' : 'Report this reel'} title={mine ? 'You cannot report your own reel' : reported ? 'Reported' : 'Report'}>
+          <Flag size={25} weight={reported ? 'fill' : 'regular'} /><span>{reported ? 'Reported' : 'Report'}</span>
+        </button>
         <div className="reel-more">
           <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="More options"><DotsThree size={26} weight="bold" /></button>
           {menu && (
@@ -636,12 +638,7 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
                 </button>
               )}
               <button type="button" role="menuitem" onClick={copyLink}><LinkIcon size={16} /> Copy link</button>
-              {!mine && (
-                <button type="button" role="menuitem" disabled={reported} onClick={() => { setMenu(false); videoRef.current?.pause(); setPaused(true); setReporting(true) }}>
-                  <Flag size={16} /> {reported ? 'Reported' : 'Report'}
-                </button>
-              )}
-              {canRemove && <button type="button" role="menuitem" className="danger" onClick={remove}><Trash size={16} /> {mine ? 'Delete' : 'Remove reel'}</button>}
+              {mine && <button type="button" role="menuitem" className="danger" onClick={remove}><Trash size={16} /> Delete</button>}
               <button type="button" role="menuitem" onClick={() => setMenu(false)}>Cancel</button>
             </div>
           )}
