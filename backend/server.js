@@ -65,6 +65,7 @@ const log = (level, event, fields = {}) => console.log(JSON.stringify({
 }))
 const REQUIRE_EMAIL_VERIFICATION = process.env.REQUIRE_EMAIL_VERIFICATION !== 'false'
 const APP_URL = (process.env.APP_URL || '').trim().replace(/\/$/, '')
+const TRUSTED_HOSTS = (() => { try { return APP_URL ? [new URL(APP_URL).host] : [] } catch { return [] } })()
 const mailer = createMailer({ log })
 const configuredMaxPdfBytes = Number(process.env.PAPER_MAX_PDF_BYTES || '')
 const MAX_PDF_BYTES = Number.isSafeInteger(configuredMaxPdfBytes) && configuredMaxPdfBytes > 0
@@ -179,7 +180,7 @@ app.use((req, res, next) => {
 })
 app.use(express.json({ limit: '100kb' }))
 app.use('/api', (req, res, next) => {
-  const problem = csrfProblem(req)
+  const problem = csrfProblem(req, { trustedHosts: TRUSTED_HOSTS })
   if (problem) return res.status(403).json({ error: problem, code: 'csrf' })
   next()
 })

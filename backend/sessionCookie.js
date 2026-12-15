@@ -35,22 +35,27 @@ export function hasSessionCookie(req) {
   return Boolean(cookies[SITE_COOKIE] || cookies[DESK_COOKIE])
 }
 
-export function sameOrigin(req) {
+const hostsOf = (value) => String(value ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean)
+
+export function sameOrigin(req, trustedHosts = []) {
   const source = req.headers.origin || req.headers.referer
   if (!source) return true
+  let host
   try {
-    return new URL(source).host === req.headers.host
+    host = new URL(source).host.toLowerCase()
   } catch {
     return false
   }
+  const allowed = [...hostsOf(req.headers.host), ...hostsOf(req.headers['x-forwarded-host']), ...trustedHosts.map((h) => h.toLowerCase())]
+  return allowed.includes(host)
 }
 
-export function csrfProblem(req) {
+export function csrfProblem(req, { trustedHosts = [] } = {}) {
   if (SAFE_METHODS.has(req.method)) return null
   if (req.headers.authorization) return null
   if (!hasSessionCookie(req)) return null
   if (!clientOf(req)) return 'Missing request header. Reload the page and try again.'
-  if (!sameOrigin(req)) return 'This request came from another site and was blocked.'
+  if (!sameOrigin(req, trustedHosts)) return 'This request came from another site and was blocked.'
   return null
 }
 

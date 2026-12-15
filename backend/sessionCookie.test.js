@@ -27,4 +27,9 @@ test('csrfProblem blocks cookie requests without the client header or from anoth
   assert.match(csrfProblem(req({ cookie, 'x-snarp-client': 'web', origin: 'https://evil.example' })), /another site/)
   assert.equal(csrfProblem(req({ cookie, 'x-snarp-client': 'web', origin: 'https://snarp.test' })), null)
   assert.equal(csrfProblem(req({ cookie, 'x-snarp-client': 'web' })), null)
+  const proxied = { cookie, 'x-snarp-client': 'web', origin: 'http://localhost:5173', host: 'localhost:5000' }
+  assert.match(csrfProblem(req(proxied)), /another site/)
+  assert.equal(csrfProblem(req({ ...proxied, 'x-forwarded-host': 'localhost:5173' })), null)
+  assert.equal(csrfProblem(req(proxied), { trustedHosts: ['localhost:5173'] }), null)
+  assert.match(csrfProblem(req({ ...proxied, origin: 'https://evil.example' }), { trustedHosts: ['localhost:5173'] }), /another site/)
 })
