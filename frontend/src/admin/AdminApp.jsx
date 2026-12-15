@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { ArrowSquareOut, Copy, DownloadSimple, Eye, EyeSlash, Moon, ShieldCheck, SignOut, Sun } from '@phosphor-icons/react'
-import { api, clearAdminToken, getAdminToken, saveAdminToken } from '../api'
+import { api, hasSession, markSignedIn, markSignedOut } from '../api'
 import { AdminDashboard } from '../pages/admin'
 import { setThemePreference, useApplyTheme } from '../theme'
 
@@ -62,7 +62,7 @@ function DeskLogin({ onSignedIn }) {
   const [useBackup, setUseBackup] = useState(false)
 
   const finish = (session) => {
-    saveAdminToken(session.token)
+    markSignedIn()
     onSignedIn(session.user)
     navigate('/admin', { replace: true })
   }
@@ -283,10 +283,10 @@ function DeskBar({ user, onSignOut, theme }) {
 
 function Desk() {
   const theme = useApplyTheme()
-  const [session, setSession] = useState(() => ({ status: getAdminToken() ? 'checking' : 'out', user: null }))
+  const [session, setSession] = useState(() => ({ status: hasSession() ? 'checking' : 'out', user: null }))
 
   useEffect(() => {
-    const signedOut = () => { clearAdminToken(); setSession({ status: 'out', user: null }) }
+    const signedOut = () => { markSignedOut(); setSession({ status: 'out', user: null }) }
     window.addEventListener('snarp:desk-signed-out', signedOut)
     return () => window.removeEventListener('snarp:desk-signed-out', signedOut)
   }, [])
@@ -296,14 +296,14 @@ function Desk() {
     api('/auth/me')
       .then((user) => {
         if (user.role === 'admin') setSession({ status: 'in', user })
-        else { clearAdminToken(); setSession({ status: 'out', user: null }) }
+        else { markSignedOut(); setSession({ status: 'out', user: null }) }
       })
-      .catch(() => { clearAdminToken(); setSession({ status: 'out', user: null }) })
+      .catch(() => { markSignedOut(); setSession({ status: 'out', user: null }) })
   }, [session.status])
 
   const signOut = async () => {
     try { await api('/auth/logout', { method: 'POST' }) } catch {}
-    clearAdminToken()
+    markSignedOut()
     setSession({ status: 'out', user: null })
   }
 

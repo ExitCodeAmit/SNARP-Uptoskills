@@ -8,7 +8,7 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 
-import { api, getToken, saveToken, clearToken, isAdminArea } from './api'
+import { api, hasSession, markSignedIn, markSignedOut, isAdminArea } from './api'
 import { clearTheme } from './theme'
 import Auth from './Auth'
 import { LoginGateProvider } from './components/LoginPrompt'
@@ -72,23 +72,23 @@ export default function App() {
 
 function SiteApp() {
   const [user, setUser] = useState(null)
-  const [checking, setChecking] = useState(() => !!getToken())
+  const [checking, setChecking] = useState(() => hasSession())
 
   useEffect(() => {
-    const blocked = () => { clearToken(); setUser(null) }
+    const blocked = () => { markSignedOut(); setUser(null) }
     window.addEventListener('snarp:account-blocked', blocked)
     return () => window.removeEventListener('snarp:account-blocked', blocked)
   }, [])
 
   useEffect(() => {
-    if (!getToken()) return
+    if (!hasSession()) return
 
     api('/auth/me')
       .then(setUser)
       .catch((err) => {
         clearTheme()
         if (err.status === 401 || err.code === 'account_blocked') {
-          clearToken()
+          markSignedOut()
         }
       })
       .finally(() => {
@@ -96,8 +96,8 @@ function SiteApp() {
       })
   }, [])
 
-  const onAuth = useCallback(({ token, user }, remember = true) => {
-    saveToken(token, remember)
+  const onAuth = useCallback(({ user }) => {
+    markSignedIn()
     setUser(user)
   }, [])
 
@@ -107,12 +107,12 @@ function SiteApp() {
     } catch {
     }
 
-    clearToken()
+    markSignedOut()
     setUser(null)
   }
 
   const accountDeleted = () => {
-    clearToken()
+    markSignedOut()
     setUser(null)
   }
 

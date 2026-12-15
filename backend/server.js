@@ -18,6 +18,7 @@ import { createStoryRouter, storyAudienceSql } from './stories/routes.js'
 import { analysePdf } from './pdf-analysis.js'
 import { rankRecommendations } from './recommendations.js'
 import { createSessionToken, REMEMBERED_SESSION_SECONDS, TEMPORARY_SESSION_SECONDS, verifySessionToken } from './session.js'
+import { clientOf, cookieNameFor, cookieOptions, csrfProblem, readSessionToken } from './sessionCookie.js'
 import { createTicket, decryptSecret, encryptSecret, generateBackupCodes, generateSecret, hashBackupCode, isBackupShape, isTotpShape, otpauthUrl, readTicket, ticketUser, verifyTotp } from './twofactor.js'
 import { runMigrations } from './migrate.js'
 import { validateProfileUpdate } from './profile.js'
@@ -176,6 +177,11 @@ app.use((req, res, next) => {
   next()
 })
 app.use(express.json({ limit: '100kb' }))
+app.use('/api', (req, res, next) => {
+  const problem = csrfProblem(req)
+  if (problem) return res.status(403).json({ error: problem, code: 'csrf' })
+  next()
+})
 
 const signupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -292,11 +298,21 @@ async function issue(user, remember = true, req = null, { mfa = false } = {}) {
   )
   await pool.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id])
   const { token } = createSessionToken(user.id, sessionId, JWT_SECRET, remember)
-  return { token, user: publicUser(user) }
+  return { token, user: publicUser(user), persistMs: remember ? expiresIn * 1000 : null }
 }
 
+const cookieSecure = (req) => IS_PRODUCTION || req.secure
+
+function sendSession(req, res, session, extra = {}, status = 200) {
+  const { token, user, persistMs } = session
+  res.cookie(cookieNameFor(req), token, cookieOptions({ secure: cookieSecure(req), maxAgeMs: persistMs }))
+  res.status(status).json({ ...(clientOf(req) ? {} : { token }), user, ...extra })
+}
+
+const clearSessionCookie = (req, res) => res.clearCookie(cookieNameFor(req), cookieOptions({ secure: cookieSecure(req) }))
+
 async function auth(req, res, next) {
-  const token = req.headers.authorization?.replace(/^Bearer /, '')
+  const { token } = readSessionToken(req)
   let payload
   try {
     payload = verifySessionToken(token, JWT_SECRET)
@@ -332,22 +348,16 @@ async function auth(req, res, next) {
 }
 
 async function optionalAuth(req, res, next) {
-  const authorization = req.headers.authorization
-
-  // No token means guest user
-  if (!authorization) return next()
-
-  // If a token is provided, it must be valid
-  const match = authorization.match(/^Bearer\s+(.+)$/i)
-  if (!match) {
-    return res.status(401).json({ error: 'Please log in again' })
-  }
+  const { token, viaCookie, malformed } = readSessionToken(req)
+  if (!token && !malformed) return next()
+  const guest = () => (viaCookie ? next() : res.status(401).json({ error: 'Please log in again' }))
+  if (malformed) return guest()
 
   let payload
   try {
-    payload = verifySessionToken(match[1].trim(), JWT_SECRET)
+    payload = verifySessionToken(token, JWT_SECRET)
   } catch {
-    return res.status(401).json({ error: 'Please log in again' })
+    return guest()
   }
 
   try {
@@ -375,7 +385,7 @@ async function optionalAuth(req, res, next) {
     }
 
     if (!rows[0]?.valid) {
-      return res.status(401).json({ error: 'Please log in again' })
+      return guest()
     }
 
     if (rows[0].stale) {
@@ -435,7 +445,7 @@ app.post('/api/auth/signup', signupLimiter, async (req, res) => {
        VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN NULL ELSE now() END) RETURNING *`,
       [name, email, hash, role, REQUIRE_EMAIL_VERIFICATION]
     )
-    if (!REQUIRE_EMAIL_VERIFICATION) return res.status(201).json(await issue(rows[0], true, req))
+    if (!REQUIRE_EMAIL_VERIFICATION) return sendSession(req, res, await issue(rows[0], true, req), {}, 201)
     // Wait a short time for the email; if it is still sending, the account is created anyway and
     // delivery carries on in the background (email_sent is null). The user can always resend.
     const emailSent = await settleWithin(sendVerification(rows[0], req), SIGNUP_MAIL_WAIT_MS)
@@ -462,7 +472,7 @@ app.post('/api/auth/login', loginLimiter, accountLoginLimiter, async (req, res) 
   }
   if (rows[0].blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
   const remember = req.body?.remember !== false
-  res.json(await issue(rows[0], remember, req))
+  sendSession(req, res, await issue(rows[0], remember, req))
 })
 
 app.post('/api/admin/login', loginLimiter, accountLoginLimiter, async (req, res) => {
@@ -550,7 +560,7 @@ app.post('/api/admin/login/verify', loginLimiter, twoStepLimiter, async (req, re
     }
     const session = await issue(user, false, req, { mfa: true })
     await audit(pool, user.id, 'admin.login', 'user', user.id, { method: 'totp' })
-    return res.json({ ...session, backupCodes })
+    return sendSession(req, res, session, { backupCodes })
   }
 
   let method = null
@@ -565,7 +575,7 @@ app.post('/api/admin/login/verify', loginLimiter, twoStepLimiter, async (req, re
   if (!method) return res.status(400).json({ error: 'That code did not work. Use the newest code from your app or an unused backup code.', field: 'code' })
   const session = await issue(user, false, req, { mfa: true })
   await audit(pool, user.id, 'admin.login', 'user', user.id, { method })
-  res.json({ ...session, ...(method === 'backup_code' ? { backupCodesLeft: await backupCodesLeft(user.id) } : {}) })
+  sendSession(req, res, session, method === 'backup_code' ? { backupCodesLeft: await backupCodesLeft(user.id) } : {})
 })
 
 app.get('/api/admin/2fa', auth, requireAdmin, async (req, res) => {
@@ -638,7 +648,7 @@ app.post('/api/auth/verify-email', verifyLimiter, async (req, res) => {
     [rows[0].user_id]
   )
   await pool.query('DELETE FROM email_verifications WHERE user_id = $1 AND used_at IS NULL', [rows[0].user_id])
-  res.json(await issue(users[0], true, req))
+  sendSession(req, res, await issue(users[0], true, req))
 })
 
 app.post('/api/auth/forgot-password', verifyLimiter, resendLimiter, async (req, res) => {
@@ -729,6 +739,16 @@ app.post('/api/auth/resend-verification', verifyLimiter, resendLimiter, async (r
 
 app.post('/api/auth/logout', auth, async (req, res) => {
   await pool.query('UPDATE auth_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [req.sessionId])
+  clearSessionCookie(req, res)
+  res.status(204).end()
+})
+
+app.post('/api/auth/cookie', auth, async (req, res) => {
+  const { token, viaCookie } = readSessionToken(req)
+  if (viaCookie) return res.status(204).end()
+  const { rows } = await pool.query('SELECT remember, expires_at FROM auth_sessions WHERE id = $1', [req.sessionId])
+  const persistMs = rows[0]?.remember ? Math.max(0, new Date(rows[0].expires_at).getTime() - Date.now()) : null
+  res.cookie(cookieNameFor(req), token, cookieOptions({ secure: cookieSecure(req), maxAgeMs: persistMs }))
   res.status(204).end()
 })
 
@@ -903,6 +923,7 @@ app.delete('/api/auth/me', auth, passwordLimiter, async (req, res) => {
   } finally {
     client.release()
   }
+  clearSessionCookie(req, res)
   res.status(204).end()
 })
 

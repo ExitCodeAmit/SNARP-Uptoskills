@@ -4,10 +4,10 @@ import '@fontsource-variable/geist'
 import './index.css'
 import './theme-breeze.css'
 import App from './App.jsx'
-import { getToken } from './api'
+import { hasSession } from './api'
 import { applyStoredTheme } from './theme'
 
-if (getToken()) applyStoredTheme()
+if (hasSession()) applyStoredTheme()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

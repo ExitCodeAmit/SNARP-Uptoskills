@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowClockwise, ArrowUp, Question, Sparkle, Stop, X } from '@phosphor-icons/react'
-import { api, getToken } from '../api'
+import { api, clientHeaders, sessionReady } from '../api'
 
 const STORE = 'snarp-guide-chat'
 const MAX_INPUT = 2000
@@ -142,10 +142,11 @@ export default function Assistant({ user }) {
     const controller = new AbortController()
     abortRef.current = controller
     try {
-      const token = getToken()
+      await sessionReady()
       const res = await fetch('/api/assistant/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...clientHeaders() },
         body: JSON.stringify({ messages: history.map(({ role, content }) => ({ role, content })), page: pathname + search }),
         signal: controller.signal,
       })
