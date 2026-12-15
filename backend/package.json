@@ -10,6 +10,7 @@
     "reset-password": "node --env-file-if-exists=.env scripts/reset-password.mjs",
     "mail:test": "node --env-file-if-exists=.env scripts/check-mail.mjs",
     "make-super-admin": "node --env-file-if-exists=.env scripts/make-super-admin.mjs",
+    "reset-admin-2fa": "node --env-file-if-exists=.env scripts/reset-admin-2fa.mjs",
     "migrate": "node --env-file-if-exists=.env migrate.js",
     "seed:demo": "node --env-file-if-exists=.env seed-demo-papers.js"
   },

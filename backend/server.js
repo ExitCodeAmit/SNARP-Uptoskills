@@ -18,6 +18,7 @@ import { createStoryRouter, storyAudienceSql } from './stories/routes.js'
 import { analysePdf } from './pdf-analysis.js'
 import { rankRecommendations } from './recommendations.js'
 import { createSessionToken, REMEMBERED_SESSION_SECONDS, TEMPORARY_SESSION_SECONDS, verifySessionToken } from './session.js'
+import { createTicket, decryptSecret, encryptSecret, generateBackupCodes, generateSecret, hashBackupCode, isBackupShape, isTotpShape, otpauthUrl, readTicket, ticketUser, verifyTotp } from './twofactor.js'
 import { runMigrations } from './migrate.js'
 import { validateProfileUpdate } from './profile.js'
 import { buildPaperDiscovery } from './paper-search.js'
@@ -80,6 +81,7 @@ if (Buffer.byteLength(process.env.JWT_SECRET, 'utf8') < 32) {
   throw new Error('JWT_SECRET must be at least 32 bytes')
 }
 const JWT_SECRET = process.env.JWT_SECRET
+const TOTP_KEY = process.env.TOTP_ENCRYPTION_KEY || JWT_SECRET
 const BLOCKED_MESSAGE = 'This account has been suspended. Contact the platform administrator if you think this is a mistake.'
 const DUMMY_PASSWORD_HASH = await bcrypt.hash(randomBytes(32).toString('hex'), 10)
 const isPgId = (value) => /^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 2147483647
@@ -278,15 +280,15 @@ const publicUser = ({
   skills,
   links,
 })
-async function issue(user, remember = true, req = null) {
+async function issue(user, remember = true, req = null, { mfa = false } = {}) {
   if (user.blocked_at) throw Object.assign(new Error(BLOCKED_MESSAGE), { status: 403 })
   const sessionId = randomUUID()
   const expiresIn = remember ? REMEMBERED_SESSION_SECONDS : TEMPORARY_SESSION_SECONDS
   const expiresAt = new Date(Date.now() + expiresIn * 1000)
   await pool.query('DELETE FROM auth_sessions WHERE expires_at <= now() OR revoked_at < now() - interval \'30 days\'')
   await pool.query(
-    'INSERT INTO auth_sessions (id, user_id, expires_at, user_agent, remember) VALUES ($1, $2, $3, $4, $5)',
-    [sessionId, user.id, expiresAt, String(req?.get('user-agent') ?? '').slice(0, 400), remember]
+    'INSERT INTO auth_sessions (id, user_id, expires_at, user_agent, remember, mfa_at) VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() END)',
+    [sessionId, user.id, expiresAt, String(req?.get('user-agent') ?? '').slice(0, 400), remember, mfa]
   )
   await pool.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id])
   const { token } = createSessionToken(user.id, sessionId, JWT_SECRET, remember)
@@ -305,7 +307,7 @@ async function auth(req, res, next) {
   try {
     const { rows } = await pool.query(
       `SELECT u.role, u.blocked_at, s.revoked_at IS NULL AND s.expires_at > now() AS valid,
-         s.last_seen_at < now() - interval '5 minutes' AS stale
+         s.last_seen_at < now() - interval '5 minutes' AS stale, s.mfa_at IS NOT NULL AND u.totp_enabled_at IS NOT NULL AS mfa
        FROM auth_sessions s JOIN users u ON u.id = s.user_id
        WHERE s.id = $1 AND s.user_id = $2`,
       [payload.jti, payload.sub]
@@ -322,6 +324,7 @@ async function auth(req, res, next) {
     req.userId = payload.sub
     req.sessionId = payload.jti
     req.userRole = rows[0].role
+    req.sessionMfa = rows[0].mfa === true
     return next()
   } catch (err) {
     return next(err)
@@ -399,7 +402,15 @@ const isModerator = (req) => can(req.userRole, 'papers.moderate')
 const isSuperAdmin = (req) => can(req.userRole, 'admin.access')
 const isReviewer = (req) => ['author', 'moderator', 'admin'].includes(req.userRole)
 const requireModerator = requirePermission('papers.moderate', 'Moderator or Super Admin access required')
-const requireAdmin = requirePermission('admin.access', 'Super Admin access required')
+const requireTwoStep = (req, res, next) => {
+  if (!req.sessionMfa) return res.status(403).json({ error: 'Sign in to the admin desk with your authenticator code to continue', code: 'mfa_required' })
+  next()
+}
+const deskOnly = (permission) => {
+  const allowed = requirePermission(permission, 'Super Admin access required')
+  return (req, res, next) => allowed(req, res, () => requireTwoStep(req, res, next))
+}
+const requireAdmin = deskOnly('admin.access')
 
 function requireEventOrganizer(req, res, next) {
   if (!['author', 'moderator', 'admin'].includes(req.userRole)) {
@@ -464,9 +475,112 @@ app.post('/api/admin/login', loginLimiter, accountLoginLimiter, async (req, res)
     return res.status(401).json({ error: 'These details do not open the admin desk' })
   }
   if (user.blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
-  const session = await issue(user, false, req)
-  await audit(pool, user.id, 'admin.login', 'user', user.id, {})
-  res.json(session)
+  if (user.totp_enabled_at && user.totp_secret) {
+    return res.json({ twoFactor: 'verify', ticket: createTicket(user.id, 'verify', JWT_SECRET) })
+  }
+  const secret = generateSecret()
+  await pool.query('UPDATE users SET totp_secret = $1, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = $2', [encryptSecret(secret, TOTP_KEY), user.id])
+  res.json({ twoFactor: 'setup', ticket: createTicket(user.id, 'setup', JWT_SECRET), secret, otpauthUrl: otpauthUrl(secret, user.email) })
+})
+
+const twoStepLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 6,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `2fa:${ticketUser(req.body?.ticket) ?? req.ip}`,
+  handler: (_req, res) => res.status(429).json({ error: 'Too many wrong codes. Wait 15 minutes, then sign in again.' }),
+})
+
+async function useTotp(user, code) {
+  let secret
+  try { secret = decryptSecret(user.totp_secret, TOTP_KEY) } catch { return false }
+  const step = verifyTotp(secret, code, { lastStep: user.totp_last_step })
+  if (step == null) return false
+  const { rowCount } = await pool.query(
+    'UPDATE users SET totp_last_step = $1 WHERE id = $2 AND (totp_last_step IS NULL OR totp_last_step < $1)',
+    [step, user.id],
+  )
+  return rowCount === 1
+}
+
+async function newBackupCodes(db, userId) {
+  const codes = generateBackupCodes()
+  await db.query('DELETE FROM admin_backup_codes WHERE user_id = $1', [userId])
+  await db.query(
+    'INSERT INTO admin_backup_codes (user_id, code_hash) SELECT $1, unnest($2::text[])',
+    [userId, codes.map(hashBackupCode)],
+  )
+  return codes
+}
+
+const backupCodesLeft = async (userId) => (await pool.query(
+  'SELECT count(*)::int AS n FROM admin_backup_codes WHERE user_id = $1 AND used_at IS NULL', [userId],
+)).rows[0].n
+
+app.post('/api/admin/login/verify', loginLimiter, twoStepLimiter, async (req, res) => {
+  const ticket = readTicket(req.body?.ticket, JWT_SECRET)
+  if (!ticket) return res.status(401).json({ error: 'This sign-in expired. Enter your email and password again.', code: 'ticket_expired' })
+  const code = String(req.body?.code ?? '')
+  const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [ticket.userId])
+  const user = rows[0]
+  if (!user || !can(user.role, 'admin.access') || !user.totp_secret || (ticket.mode === 'verify') !== !!user.totp_enabled_at) {
+    return res.status(401).json({ error: 'This sign-in expired. Enter your email and password again.', code: 'ticket_expired' })
+  }
+  if (user.blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
+
+  if (ticket.mode === 'setup') {
+    if (!isTotpShape(code) || !(await useTotp(user, code))) {
+      return res.status(400).json({ error: 'That code did not match. Check the time on your phone and try the newest code.', field: 'code' })
+    }
+    const client = await pool.connect()
+    let backupCodes
+    try {
+      await client.query('BEGIN')
+      await client.query('UPDATE users SET totp_enabled_at = now() WHERE id = $1', [user.id])
+      backupCodes = await newBackupCodes(client, user.id)
+      await audit(client, user.id, 'admin.2fa_enabled', 'user', user.id, {})
+      await client.query('COMMIT')
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {})
+      throw err
+    } finally {
+      client.release()
+    }
+    const session = await issue(user, false, req, { mfa: true })
+    await audit(pool, user.id, 'admin.login', 'user', user.id, { method: 'totp' })
+    return res.json({ ...session, backupCodes })
+  }
+
+  let method = null
+  if (isTotpShape(code) && await useTotp(user, code)) method = 'totp'
+  else if (isBackupShape(code)) {
+    const used = await pool.query(
+      'UPDATE admin_backup_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING id',
+      [user.id, hashBackupCode(code)],
+    )
+    if (used.rowCount === 1) method = 'backup_code'
+  }
+  if (!method) return res.status(400).json({ error: 'That code did not work. Use the newest code from your app or an unused backup code.', field: 'code' })
+  const session = await issue(user, false, req, { mfa: true })
+  await audit(pool, user.id, 'admin.login', 'user', user.id, { method })
+  res.json({ ...session, ...(method === 'backup_code' ? { backupCodesLeft: await backupCodesLeft(user.id) } : {}) })
+})
+
+app.get('/api/admin/2fa', auth, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query('SELECT totp_enabled_at FROM users WHERE id = $1', [req.userId])
+  res.json({ enabled_at: rows[0]?.totp_enabled_at ?? null, backup_codes_left: await backupCodesLeft(req.userId) })
+})
+
+app.post('/api/admin/2fa/backup-codes', auth, requireAdmin, twoStepLimiter, async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.userId])
+  if (!isTotpShape(req.body?.code) || !(await useTotp(rows[0], req.body.code))) {
+    return res.status(400).json({ error: 'Enter the current 6-digit code from your authenticator app', field: 'code' })
+  }
+  const backupCodes = await newBackupCodes(pool, req.userId)
+  await audit(pool, req.userId, 'admin.2fa_backup_codes', 'user', req.userId, {})
+  res.json({ backupCodes })
 })
 
 const SIGNUP_MAIL_WAIT_MS = 8_000
@@ -3834,7 +3948,7 @@ app.post('/api/moderation/papers/:id/notes', auth, requireModerator, writeLimite
   res.status(201).json({ ...result.note, author_name: rows[0]?.name ?? null })
 })
 
-app.get('/api/moderation/reports', auth, requirePermission('reports.manage', 'Super Admin access required'), async (req, res) => {
+app.get('/api/moderation/reports', auth, deskOnly('reports.manage'), async (req, res) => {
   const status = String(req.query.status ?? 'pending')
   if (!['pending', 'reviewed', 'dismissed'].includes(status)) {
     return res.status(400).json({ error: 'Status must be pending, reviewed, or dismissed' })
@@ -3854,7 +3968,7 @@ app.get('/api/moderation/reports', auth, requirePermission('reports.manage', 'Su
   res.json({ reports: rows, page, limit, total: countResult.rows[0].total })
 })
 
-app.patch('/api/moderation/reports/:id/:decision', auth, requirePermission('reports.manage', 'Super Admin access required'), async (req, res) => {
+app.patch('/api/moderation/reports/:id/:decision', auth, deskOnly('reports.manage'), async (req, res) => {
   if (!isSafeId(req.params.id)) return res.status(404).json({ error: 'Report not found' })
   const decision = req.params.decision
   if (!['reviewed', 'dismissed'].includes(decision)) return res.status(400).json({ error: 'Decision must be reviewed or dismissed' })
@@ -4129,7 +4243,7 @@ app.patch('/api/admin/papers/:id/status', auth, requireAdmin, writeLimiter, asyn
   res.json(await loadModerationPaper(result.id, req))
 })
 
-app.get('/api/admin/audit-logs', auth, requirePermission('audit.read', 'Super Admin access required'), async (req, res) => {
+app.get('/api/admin/audit-logs', auth, deskOnly('audit.read'), async (req, res) => {
   const { page, limit, offset } = pageParams(req.query, { max: 100, fallback: 50 })
   const values = []
   const conditions = []
