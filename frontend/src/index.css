@@ -4413,6 +4413,8 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 .desk-security-facts dt { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .desk-security-facts dd { margin: 2px 0 0; color: var(--k-fg); font-weight: 600; }
 .desk-security code { font-family: var(--k-mono); font-size: 0.8rem; }
+.desk-security-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.desk-security .desk-login-back { justify-self: start; }
 @media (max-width: 860px) {
   .desk-login { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .desk-login-copy { gap: 18px; padding: 28px 20px 24px; border-right: 0; border-bottom: 1px solid var(--k-rule); }

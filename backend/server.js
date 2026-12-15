@@ -42,7 +42,7 @@ import { generateWithGemini } from './gemini.js'
 import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChatTitle, parseChatQuestion } from './chatSession.js'
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
 import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
-import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, RESET_TTL_MINUTES, settleWithin, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
+import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
 import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate } from './dedup.js'
 
 const FRONTEND_DIST = process.env.FRONTEND_DIST || fileURLToPath(new URL('../frontend/dist/', import.meta.url))
@@ -376,7 +376,7 @@ async function auth(req, res, next) {
   try {
     const { rows } = await pool.query(
       `SELECT u.role, u.blocked_at, s.revoked_at IS NULL AND s.expires_at > now() AS valid,
-         s.last_seen_at < now() - interval '5 minutes' AS stale, s.mfa_at IS NOT NULL AND u.totp_enabled_at IS NOT NULL AS mfa
+         s.last_seen_at < now() - interval '5 minutes' AS stale, s.mfa_at IS NOT NULL AS mfa
        FROM auth_sessions s JOIN users u ON u.id = s.user_id
        WHERE s.id = $1 AND s.user_id = $2`,
       [payload.jti, payload.sub]
@@ -466,7 +466,7 @@ const isSuperAdmin = (req) => can(req.userRole, 'admin.access')
 const isReviewer = (req) => ['author', 'moderator', 'admin'].includes(req.userRole)
 const requireModerator = requirePermission('papers.moderate', 'Moderator or Super Admin access required')
 const requireTwoStep = (req, res, next) => {
-  if (!req.sessionMfa) return res.status(403).json({ error: 'Sign in to the admin desk with your authenticator code to continue', code: 'mfa_required' })
+  if (!req.sessionMfa) return res.status(403).json({ error: 'Sign in to the admin desk to continue', code: 'mfa_required' })
   next()
 }
 const deskOnly = (permission) => {
@@ -543,9 +543,9 @@ app.post('/api/admin/login', loginLimiter, accountLoginLimiter, async (req, res)
   if (user.totp_enabled_at && user.totp_secret) {
     return res.json({ twoFactor: 'verify', ticket: createTicket(user.id, 'verify', JWT_SECRET) })
   }
-  const secret = generateSecret()
-  await pool.query('UPDATE users SET totp_secret = $1, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = $2', [encryptSecret(secret, TOTP_KEY), user.id])
-  res.json({ twoFactor: 'setup', ticket: createTicket(user.id, 'setup', JWT_SECRET), secret, otpauthUrl: otpauthUrl(secret, user.email) })
+  const session = await issue(user, false, req, { mfa: true })
+  await audit(pool, user.id, 'admin.login', 'user', user.id, { method: 'password' })
+  sendSession(req, res, session, { twoFactor: 'off' })
 })
 
 const twoStepLimiter = rateLimit({
@@ -590,34 +590,10 @@ app.post('/api/admin/login/verify', loginLimiter, twoStepLimiter, async (req, re
   const code = String(req.body?.code ?? '')
   const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [ticket.userId])
   const user = rows[0]
-  if (!user || !can(user.role, 'admin.access') || !user.totp_secret || (ticket.mode === 'verify') !== !!user.totp_enabled_at) {
+  if (!user || !can(user.role, 'admin.access') || !user.totp_secret || !user.totp_enabled_at || ticket.mode !== 'verify') {
     return res.status(401).json({ error: 'This sign-in expired. Enter your email and password again.', code: 'ticket_expired' })
   }
   if (user.blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'account_blocked' })
-
-  if (ticket.mode === 'setup') {
-    if (!isTotpShape(code) || !(await useTotp(user, code))) {
-      watchInBackground(failedAttempt(user, 'two_step_failed', req), 'failed_attempt_watch_failed')
-      return res.status(400).json({ error: 'That code did not match. Check the time on your phone and try the newest code.', field: 'code' })
-    }
-    const client = await pool.connect()
-    let backupCodes
-    try {
-      await client.query('BEGIN')
-      await client.query('UPDATE users SET totp_enabled_at = now() WHERE id = $1', [user.id])
-      backupCodes = await newBackupCodes(client, user.id)
-      await audit(client, user.id, 'admin.2fa_enabled', 'user', user.id, {})
-      await client.query('COMMIT')
-    } catch (err) {
-      await client.query('ROLLBACK').catch(() => {})
-      throw err
-    } finally {
-      client.release()
-    }
-    const session = await issue(user, false, req, { mfa: true })
-    await audit(pool, user.id, 'admin.login', 'user', user.id, { method: 'totp' })
-    return sendSession(req, res, session, { backupCodes })
-  }
 
   let method = null
   if (isTotpShape(code) && await useTotp(user, code)) method = 'totp'
@@ -666,8 +642,80 @@ app.get('/api/admin/2fa', auth, requireAdmin, async (req, res) => {
   res.json({ enabled_at: rows[0]?.totp_enabled_at ?? null, backup_codes_left: await backupCodesLeft(req.userId) })
 })
 
+app.post('/api/admin/2fa/setup', auth, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query('SELECT email, totp_enabled_at FROM users WHERE id = $1', [req.userId])
+  if (rows[0].totp_enabled_at) return res.status(409).json({ error: 'Two-step sign-in is already on' })
+  const secret = generateSecret()
+  await pool.query('UPDATE users SET totp_secret = $1, totp_last_step = NULL WHERE id = $2', [encryptSecret(secret, TOTP_KEY), req.userId])
+  res.json({ secret, otpauthUrl: otpauthUrl(secret, rows[0].email) })
+})
+
+app.post('/api/admin/2fa/enable', auth, requireAdmin, twoStepLimiter, async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.userId])
+  const user = rows[0]
+  if (user.totp_enabled_at) return res.status(409).json({ error: 'Two-step sign-in is already on' })
+  if (!user.totp_secret) return res.status(400).json({ error: 'Start the setup again to get a new QR code', code: 'setup_expired' })
+  if (!isTotpShape(req.body?.code) || !(await useTotp(user, req.body.code))) {
+    return res.status(400).json({ error: 'That code did not match. Check the time on your phone and try the newest code.', field: 'code' })
+  }
+  const client = await pool.connect()
+  let backupCodes
+  try {
+    await client.query('BEGIN')
+    await client.query('UPDATE users SET totp_enabled_at = now() WHERE id = $1', [user.id])
+    backupCodes = await newBackupCodes(client, user.id)
+    await client.query(
+      'UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND mfa_at IS NOT NULL AND revoked_at IS NULL',
+      [user.id, req.sessionId],
+    )
+    await audit(client, user.id, 'admin.2fa_enabled', 'user', user.id, {})
+    await client.query('COMMIT')
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+  res.json({ backupCodes })
+})
+
+app.post('/api/admin/2fa/disable', auth, requireAdmin, twoStepLimiter, async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.userId])
+  const user = rows[0]
+  if (!user.totp_enabled_at) return res.status(409).json({ error: 'Two-step sign-in is already off' })
+  if (!(await bcrypt.compare(String(req.body?.password ?? ''), user.password_hash))) {
+    return res.status(400).json({ error: 'That password is not right', field: 'password' })
+  }
+  const code = String(req.body?.code ?? '')
+  let ok = isTotpShape(code) && await useTotp(user, code)
+  if (!ok && isBackupShape(code)) {
+    ok = (await pool.query('SELECT 1 FROM admin_backup_codes WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL', [user.id, hashBackupCode(code)])).rowCount === 1
+  }
+  if (!ok) {
+    watchInBackground(failedAttempt(user, 'two_step_failed', req), 'failed_attempt_watch_failed')
+    return res.status(400).json({ error: 'That code did not work. Use the newest code from your app or an unused backup code.', field: 'code' })
+  }
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query('UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = $1', [user.id])
+    await client.query('DELETE FROM admin_backup_codes WHERE user_id = $1', [user.id])
+    await audit(client, user.id, 'admin.2fa_disabled', 'user', user.id, {})
+    await client.query('COMMIT')
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+  const when = new Date().toUTCString()
+  watchInBackground(mailer.send({ to: user.email, ...twoStepOffEmail({ name: user.name, when, link: `${appBase(req)}/admin` }) }), 'two_step_off_mail_failed')
+  res.json({ ok: true })
+})
+
 app.post('/api/admin/2fa/backup-codes', auth, requireAdmin, twoStepLimiter, async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.userId])
+  if (!rows[0].totp_enabled_at) return res.status(409).json({ error: 'Turn on two-step sign-in first' })
   if (!isTotpShape(req.body?.code) || !(await useTotp(rows[0], req.body.code))) {
     return res.status(400).json({ error: 'Enter the current 6-digit code from your authenticator app', field: 'code' })
   }

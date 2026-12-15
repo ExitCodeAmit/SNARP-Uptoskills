@@ -42,7 +42,7 @@ const ACTION_LABEL = {
   'moderator.suspended': 'Suspended moderator', 'moderator.reactivated': 'Reactivated moderator', 'account.role_change': 'Switched account type',
   'account.delete': 'Deleted account', 'account.password_reset': 'Reset password', 'report.reviewed': 'Resolved report', 'report.dismissed': 'Dismissed report',
   'post.remove': 'Removed post', 'comment.remove': 'Removed comment', 'admin.login': 'Signed in to the desk',
-  'admin.2fa_enabled': 'Turned on two-step sign-in', 'admin.2fa_backup_codes': 'Made new backup codes', 'admin.2fa_reset': 'Reset two-step sign-in',
+  'admin.2fa_enabled': 'Turned on two-step sign-in', 'admin.2fa_disabled': 'Turned off two-step sign-in', 'admin.2fa_backup_codes': 'Made new backup codes', 'admin.2fa_reset': 'Reset two-step sign-in',
 }
 const AUDIT_FILTERS = [['', 'All actions'], ['paper.', 'Papers'], ['user.', 'Users'], ['moderator.', 'Moderators'], ['account.', 'Accounts'], ['report.', 'Reports'], ['post.', 'Posts']]
 

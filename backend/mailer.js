@@ -91,6 +91,19 @@ export function newSignInEmail({ name, device, ip, when, link, desk = false }) {
   return { subject: desk ? 'New sign-in to the SNARP admin desk' : 'New sign-in to your SNARP account', ...body }
 }
 
+export function twoStepOffEmail({ name, when, link }) {
+  const first = String(name).trim().split(/\s+/)[0] || 'there'
+  const body = securityEmail({
+    heading: 'Two-step sign-in turned off',
+    intro: `Hi ${first}, two-step sign-in was just turned off for your SNARP admin desk. The desk now asks only for your password.`,
+    rows: [['Time', when]],
+    action: 'Open the desk',
+    link,
+    footer: 'If you did not do this, change your password now and turn two-step sign-in back on from Security in the desk bar.',
+  })
+  return { subject: 'Two-step sign-in was turned off on your SNARP desk', ...body }
+}
+
 export function failedSignInEmail({ name, count, link, twoStep = false }) {
   const first = String(name).trim().split(/\s+/)[0] || 'there'
   const body = securityEmail({
