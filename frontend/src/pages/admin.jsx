@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Flag, Lock, LockOpen,
-  GearSix, MagnifyingGlass, NotePencil, Play, ShieldCheck, ShieldWarning, SquaresFour, UserMinus, UserPlus, Users, XCircle,
+  GearSix, MagnifyingGlass, NotePencil, Play, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, XCircle,
 } from '@phosphor-icons/react'
 import { api, isAdminArea } from '../api'
 import { Avatar, PageHeader } from '../components/ui'
@@ -531,7 +531,7 @@ export function AccessDenied({ title, text }) {
 
 export function ModeratorDashboard() {
   const [params, setParams] = useSearchParams()
-  const tab = ['queue', 'mine', 'reviewed', 'activity'].includes(params.get('tab')) ? params.get('tab') : 'queue'
+  const tab = ['queue', 'mine', 'reviewed', 'activity', 'reports'].includes(params.get('tab')) ? params.get('tab') : 'queue'
   const paperId = /^\d+$/.test(params.get('paper') ?? '') ? params.get('paper') : null
   const [notify, toasts] = useToasts()
   const summary = useApi(`/moderation/summary${query({ v: paperId ? 'detail' : tab })}`)
@@ -548,9 +548,12 @@ export function ModeratorDashboard() {
         { id: 'mine', label: 'My reviews', icon: Play, badge: s?.mine },
         { id: 'reviewed', label: 'Reviewed by me', icon: CheckCircle },
         { id: 'activity', label: 'My activity', icon: ClockCounterClockwise },
+        { id: 'reports', label: 'Reported posts', icon: Flag, badge: s?.post_reports },
       ]} />}
     >
-      {paperId ? <PaperReview key={paperId} id={paperId} admin={false} onBack={() => go(tab)} onOpenPaper={open} notify={notify} /> : (
+      {paperId ? <PaperReview key={paperId} id={paperId} admin={false} onBack={() => go(tab)} onOpenPaper={open} notify={notify} /> : tab === 'reports' ? (
+        <PostReports notify={notify} onChange={summary.reload} />
+      ) : (
         <>
           <div className="console-stats">
             <StatCard label="Waiting for a moderator" value={s?.pending} tone="warn" />
@@ -1016,19 +1019,33 @@ function ModeratorsSection({ notify, ask, onOpenUser }) {
   )
 }
 
-function PostReports({ notify }) {
+function PostReports({ notify, onChange }) {
   const [status, setStatus] = useState('pending')
   const [page, setPage] = useState(1)
+  const [ask, dialog] = useConfirm()
   const { data, error, loading, reload } = useApi(`/moderation/reports${query({ status, page })}`)
+  const refresh = () => { reload(); onChange?.() }
   const decide = async (report, decision) => {
     try {
       await api(`/moderation/reports/${report.id}/${decision}`, { method: 'PATCH' })
-      notify(decision === 'reviewed' ? 'Report marked as resolved.' : 'Report dismissed.')
-      reload()
+      notify(decision === 'reviewed' ? 'Report resolved. The post stays up.' : 'Report dismissed.')
+      refresh()
     } catch (err) {
       notify(err.message, 'error')
     }
   }
+  const remove = (report) => ask({
+    title: `Remove this post by ${report.post_author_name ?? 'this member'}?`,
+    body: 'The post is deleted for everyone. The author gets your note as a notification and by email, and everyone who reported it is told it was removed.',
+    confirmLabel: 'Remove post',
+    tone: 'danger',
+    reason: { label: 'Message to the author', min: 10, max: 1000, placeholder: 'Say which rule the post broke, for example: this post shares another person\'s phone number.' },
+    run: async (message) => {
+      await api(`/moderation/reports/${report.id}/remove-post`, { method: 'POST', body: { message } })
+      notify('Post removed and the author has been told why.')
+      refresh()
+    },
+  })
   return (
     <section aria-label="Reported posts">
       <StatusChips status={status} onChange={(next) => { setStatus(next); setPage(1) }} />
@@ -1038,12 +1055,23 @@ function PostReports({ notify }) {
           <ul className="console-cards">
             {data.reports.map((r) => (
               <li key={r.id} className="panel console-report">
-                <p><strong>{r.reporter_name}</strong> reported a post by <SiteLink to={`/users/${r.post_author_id}?post=${r.post_id}`}>{r.post_author_name}</SiteLink> <span className="muted-sm">· {timeAgo(r.created_at)}</span></p>
+                <p>
+                  <strong>{r.reporter_name}</strong> reported a post by{' '}
+                  {r.post_id ? <SiteLink to={`/users/${r.post_author_id}?post=${r.post_id}`}>{r.post_author_name}</SiteLink> : <span>{r.post_author_name ?? 'a deleted account'}</span>}
+                  {' '}<span className="muted-sm">· {timeAgo(r.created_at)}{r.report_count > 1 ? ` · ${r.report_count} reports on this post` : ''}</span>
+                </p>
                 <blockquote>{r.reason}</blockquote>
                 {r.post_body && <ExpandableText text={r.post_body} lines={4} />}
+                {r.post_removed ? (
+                  <p className="console-report-outcome">
+                    Post removed{r.decided_by_name ? ` by ${r.decided_by_name}` : ''}{r.decided_at ? ` · ${timeAgo(r.decided_at)}` : ''}
+                    {r.author_message && <span>Note to the author: {r.author_message}</span>}
+                  </p>
+                ) : !r.post_id && <p className="muted-sm">The post is no longer on SNARP.</p>}
                 {status === 'pending' && (
                   <div className="console-actions">
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => decide(r, 'reviewed')}><CheckCircle size={15} /> Resolve</button>
+                    {r.post_id && <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={() => remove(r)}><Trash size={15} /> Remove post</button>}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => decide(r, 'reviewed')}><CheckCircle size={15} /> Keep post</button>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(r, 'dismissed')}><XCircle size={15} /> Dismiss</button>
                   </div>
                 )}
@@ -1053,6 +1081,7 @@ function PostReports({ notify }) {
           <Pager page={data.page} total={data.total} limit={data.limit} onPage={setPage} />
         </>
       ) : <Empty title="No reports" text="Reported posts will appear here." />}
+      {dialog}
     </section>
   )
 }

@@ -42,7 +42,7 @@ import { generateWithGemini } from './gemini.js'
 import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChatTitle, parseChatQuestion } from './chatSession.js'
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
 import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
-import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
+import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, postRemovedEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
 import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate, saveFingerprint, signatureSimilarity } from './dedup.js'
 
 const FRONTEND_DIST = process.env.FRONTEND_DIST || fileURLToPath(new URL('../frontend/dist/', import.meta.url))
@@ -3709,8 +3709,8 @@ app.post('/api/posts/:id/report', auth, writeLimiter, async (req, res) => {
   if (!post.rows[0]) return res.status(404).json({ error: 'Post not found' })
   if (String(post.rows[0].user_id) === String(req.userId)) return res.status(403).json({ error: 'You cannot report your own post' })
   const { rows } = await pool.query(
-    `INSERT INTO reports (post_id, reported_by, reason)
-     SELECT p.id, $2, $3 FROM posts p WHERE p.id = $1
+    `INSERT INTO reports (post_id, reported_by, reason, post_author_id, post_excerpt)
+     SELECT p.id, $2, $3, p.user_id, left(p.body, 500) FROM posts p WHERE p.id = $1
      ON CONFLICT (post_id, reported_by) DO NOTHING RETURNING id`,
     [req.params.id, req.userId, reason]
   )
@@ -4187,7 +4187,8 @@ app.get('/api/moderation/summary', auth, requireModerator, async (req, res) => {
       count(*) FILTER (WHERE status = 'under_review' AND assigned_to = $1)::int AS mine,
       count(*) FILTER (WHERE status = 'revision_requested')::int AS revision_requested,
       count(*) FILTER (WHERE status = 'approved')::int AS approved,
-      (SELECT count(*)::int FROM paper_reviews WHERE reviewer_id = $1 AND decision IN ('approved', 'rejected', 'revision_requested')) AS my_decisions
+      (SELECT count(*)::int FROM paper_reviews WHERE reviewer_id = $1 AND decision IN ('approved', 'rejected', 'revision_requested')) AS my_decisions,
+      (SELECT count(*)::int FROM reports WHERE status = 'pending') AS post_reports
     FROM papers p`, [req.userId])
   res.json(rows[0])
 })
@@ -4238,19 +4239,26 @@ app.post('/api/moderation/papers/:id/notes', auth, requireModerator, writeLimite
   res.status(201).json({ ...result.note, author_name: rows[0]?.name ?? null })
 })
 
-app.get('/api/moderation/reports', auth, deskOnly('reports.manage'), async (req, res) => {
+const postModerator = (req, res, next) => requirePermission('posts.moderate', 'Moderator or Super Admin access required')(req, res, () => (
+  req.userRole === 'admin' ? requireTwoStep(req, res, next) : next()
+))
+
+app.get('/api/moderation/reports', auth, postModerator, async (req, res) => {
   const status = String(req.query.status ?? 'pending')
   if (!['pending', 'reviewed', 'dismissed'].includes(status)) {
     return res.status(400).json({ error: 'Status must be pending, reviewed, or dismissed' })
   }
   const { page, limit, offset } = pageParams(req.query)
   const [{ rows }, countResult] = await Promise.all([
-    pool.query(`SELECT r.id, r.post_id, r.reported_by, r.reason, r.status, r.created_at,
-        reporter.name AS reporter_name, post.user_id AS post_author_id,
-        author.name AS post_author_name, post.body AS post_body, post.image_id
-      FROM reports r JOIN posts post ON post.id = r.post_id
+    pool.query(`SELECT r.id, r.post_id, r.reported_by, r.reason, r.status, r.created_at, r.decided_at,
+        r.post_removed, r.author_message, reporter.name AS reporter_name,
+        coalesce(post.user_id, r.post_author_id) AS post_author_id, author.name AS post_author_name,
+        coalesce(post.body, r.post_excerpt) AS post_body, post.image_id, decider.name AS decided_by_name,
+        (SELECT count(*)::int FROM reports o WHERE o.post_id = r.post_id) AS report_count
+      FROM reports r LEFT JOIN posts post ON post.id = r.post_id
       JOIN users reporter ON reporter.id = r.reported_by
-      JOIN users author ON author.id = post.user_id
+      LEFT JOIN users author ON author.id = coalesce(post.user_id, r.post_author_id)
+      LEFT JOIN users decider ON decider.id = r.decided_by
       WHERE r.status = $1 ORDER BY r.created_at DESC, r.id DESC LIMIT $2 OFFSET $3`,
     [status, limit, offset]),
     pool.query('SELECT count(*)::int AS total FROM reports WHERE status = $1', [status]),
@@ -4258,13 +4266,70 @@ app.get('/api/moderation/reports', auth, deskOnly('reports.manage'), async (req,
   res.json({ reports: rows, page, limit, total: countResult.rows[0].total })
 })
 
-app.patch('/api/moderation/reports/:id/:decision', auth, deskOnly('reports.manage'), async (req, res) => {
+app.post('/api/moderation/reports/:id/remove-post', auth, postModerator, async (req, res) => {
+  if (!isSafeId(req.params.id)) return res.status(404).json({ error: 'Report not found' })
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : ''
+  if (message.length < 10 || message.length > 1000) {
+    return res.status(400).json({ error: 'Write a note of 10 to 1000 characters telling the author why the post is removed', field: 'message' })
+  }
+  const client = await pool.connect()
+  let removed
+  try {
+    await client.query('BEGIN')
+    const { rows: [report] } = await client.query('SELECT id, post_id, status FROM reports WHERE id = $1 FOR UPDATE', [req.params.id])
+    if (!report) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Report not found' }) }
+    if (report.status !== 'pending' || !report.post_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Report has already been reviewed' }) }
+    const { rows: [post] } = await client.query(
+      `SELECT p.id, p.user_id, p.body, p.image_id, u.name, u.email, u.role FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = $1 FOR UPDATE OF p`, [report.post_id])
+    if (!post) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'This post was already deleted' }) }
+    if (String(post.user_id) === String(req.userId)) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'You cannot remove your own post from here' }) }
+    if (req.userRole !== 'admin' && ['moderator', 'admin'].includes(post.role)) {
+      await client.query('ROLLBACK')
+      return res.status(403).json({ error: 'Only the Super Admin can remove a post by a moderator' })
+    }
+    const excerpt = String(post.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    const { rows: reporters } = await client.query(
+      `UPDATE reports SET status = 'reviewed', post_removed = true, author_message = $2, decided_by = $3, decided_at = now(),
+         post_author_id = coalesce(post_author_id, $4), post_excerpt = coalesce(post_excerpt, left($5, 500))
+       WHERE post_id = $1 AND status = 'pending' RETURNING reported_by`,
+      [post.id, message, req.userId, post.user_id, post.body ?? ''])
+    await client.query('DELETE FROM posts WHERE id = $1', [post.id])
+    if (post.image_id) await client.query('DELETE FROM images WHERE id = $1', [post.image_id])
+    await client.query(
+      `INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
+       VALUES ($1, NULL, 'post_removed', 'report', $2, $3)`,
+      [post.user_id, report.id, `A moderator removed your post${excerpt ? ` "${excerpt.slice(0, 60)}"` : ''}. Note: ${message}`.slice(0, 500)])
+    await client.query(
+      `INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
+       SELECT DISTINCT r, NULL::int, 'report_update', 'report', $2::bigint, 'Thanks for your report. The post you reported has been removed.'
+       FROM unnest($1::int[]) AS r`,
+      [reporters.map((r) => r.reported_by), report.id])
+    await client.query(
+      `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details)
+       VALUES ($1, 'post.remove', 'post', $2, jsonb_build_object('authorId', $3::int, 'reportId', $4::bigint, 'message', $5::text, 'reports', $6::int))`,
+      [req.userId, String(post.id), post.user_id, report.id, message, reporters.length])
+    await client.query('COMMIT')
+    removed = post
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+  watchInBackground(mailer.send({
+    to: removed.email,
+    ...postRemovedEmail({ name: removed.name, excerpt: String(removed.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 160), message, link: `${appBase(req)}/notifications` }),
+  }), 'post_removed_mail_failed')
+  res.json({ id: String(req.params.id), status: 'reviewed', postRemoved: true })
+})
+
+app.patch('/api/moderation/reports/:id/:decision', auth, postModerator, async (req, res) => {
   if (!isSafeId(req.params.id)) return res.status(404).json({ error: 'Report not found' })
   const decision = req.params.decision
   if (!['reviewed', 'dismissed'].includes(decision)) return res.status(400).json({ error: 'Decision must be reviewed or dismissed' })
   const { rows } = await pool.query(`
     WITH changed AS (
-      UPDATE reports SET status = $2
+      UPDATE reports SET status = $2, decided_by = $3, decided_at = now()
       WHERE id = $1 AND status = 'pending'
       RETURNING id, status, post_id
     ), logged AS (

@@ -63,11 +63,11 @@ export function passwordResetEmail({ name, link }) {
   return { subject: 'Reset your SNARP password', text, html }
 }
 
-function securityEmail({ heading, intro, rows, action, link, footer }) {
+function securityEmail({ heading, intro, rows, action, link, footer, kicker = 'SNARP security' }) {
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#fafafa;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="100%" style="max-width:480px;background:#fff;border:1px solid #e4e4e7;border-radius:8px" cellpadding="0" cellspacing="0"><tr><td style="padding:28px">
-<p style="margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#c2481a">SNARP security</p>
+<p style="margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#c2481a">${escapeHtml(kicker)}</p>
 <h1 style="margin:0 0 16px;font-size:20px">${escapeHtml(heading)}</h1>
 <p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(intro)}</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px;font-size:14px">${rows.map(([label, value]) => `<tr><td style="padding:3px 16px 3px 0;color:#71717a">${escapeHtml(label)}</td><td style="padding:3px 0">${escapeHtml(value)}</td></tr>`).join('')}</table>
@@ -119,6 +119,20 @@ export function failedSignInEmail({ name, count, link, twoStep = false }) {
       : 'If this was not you, consider changing your password. Repeated attempts are blocked automatically for 15 minutes.',
   })
   return { subject: twoStep ? 'Someone has your SNARP password' : 'Failed sign-in attempts on your SNARP account', ...body }
+}
+
+export function postRemovedEmail({ name, excerpt, message, link }) {
+  const first = String(name).trim().split(/\s+/)[0] || 'there'
+  const body = securityEmail({
+    kicker: 'SNARP community',
+    heading: 'Your post was removed',
+    intro: `Hi ${first}, a SNARP moderator removed one of your posts after it was reported.`,
+    rows: [['Post', excerpt || 'Image post'], ['Moderator note', message]],
+    action: 'Read the note in SNARP',
+    link,
+    footer: 'Please keep posts within the community rules. Repeated removals can lead to your account being blocked.',
+  })
+  return { subject: 'A moderator removed your SNARP post', ...body }
 }
 
 export const MAIL_PROVIDERS = ['brevo', 'smtp', 'log']

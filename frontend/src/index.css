@@ -4234,6 +4234,8 @@ details.review-section .review-card + .review-card { padding-top: 14px; border-t
 .console-report-facts small { display: block; color: var(--k-meta); font-size: 0.78rem; }
 .console-report-kind { justify-self: start; margin-bottom: -6px; border: 1px solid var(--k-rule); border-radius: 2px; background: transparent; box-shadow: none; }
 .console .papers-tabs button { border-radius: 2px; color: var(--k-fg2); }
+.console-report-outcome { display: grid; gap: 4px; margin: 0; padding: 10px 12px; border: 1px solid var(--k-rule); border-radius: 2px; font-size: 0.86rem; }
+.console-report-outcome span { color: var(--k-fg2); }
 .console .papers-tabs button.active { background: var(--k-ink); color: var(--k-ink-on); }
 .console-table td code { font-family: var(--k-mono); font-size: 0.8rem; }
 @media (max-width: 980px) { .security-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; } }

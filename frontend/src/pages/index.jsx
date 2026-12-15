@@ -892,6 +892,7 @@ const NOTIF_ICON = {
   follow: UserPlus, paper_like: Heart, paper_comment: ChatCircle, review_request: SealCheck, coauthor: Users, story_mention: UserCircle, reel_like: Heart, reel_comment: ChatCircle, reel_comment_like: Heart, reel_comment_reply: ChatCircle, reel_tag: UserCircle, doc_invite: UserPlus, doc_joined: Users,
   story_poll_vote: ChartBar, story_question_response: ChatCenteredDots, story_question_answered: ChatCenteredDots, story_quiz_answer: CheckCircle,
   story_reshare: ShareFat, story_reaction: Heart, story_reply: ChatCircle,
+  post_removed: Warning, report_update: ShieldCheck,
 }
 
 export function Notifications({ user }) {
@@ -924,6 +925,7 @@ export function Notifications({ user }) {
     // Story activity (PR #21) points at a story; open the stories of whoever it is about.
     if (item.kind?.startsWith('story_')) return item.kind === 'story_reshare' || item.kind === 'story_question_answered' ? `/?story=${item.actor_id ?? user.id}` : `/?story=${user.id}`
     if (['reel_like', 'reel_comment', 'reel_comment_like', 'reel_comment_reply', 'reel_tag'].includes(item.kind)) return `/reels?reel=${item.entity_id}`
+    if (item.kind === 'post_removed' || item.kind === 'report_update') return '/notifications'
     if (item.kind === 'doc_invite' || item.kind === 'doc_joined') return '/docs'
     if (item.kind === 'review_request') return `/reviews/${item.entity_id}`
     if (item.kind === 'coauthor' && item.entity_type === 'paper') return `/my-submissions/${item.entity_id}`

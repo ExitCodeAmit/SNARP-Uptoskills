@@ -23,6 +23,7 @@ const PERMISSIONS = Object.freeze({
   'reports.manage': [SUPER_ADMIN],
   'papers.override': [SUPER_ADMIN],
   'papers.moderate': [SUPER_ADMIN, MODERATOR],
+  'posts.moderate': [SUPER_ADMIN, MODERATOR],
   'papers.read_any': [SUPER_ADMIN, MODERATOR],
   'papers.submit': [SUPER_ADMIN, AUTHOR],
 })
