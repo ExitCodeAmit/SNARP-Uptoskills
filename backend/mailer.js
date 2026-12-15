@@ -99,7 +99,7 @@ export function twoStepOffEmail({ name, when, link }) {
     rows: [['Time', when]],
     action: 'Open the desk',
     link,
-    footer: 'If you did not do this, change your password now and turn two-step sign-in back on from Security in the desk bar.',
+    footer: 'If you did not do this, change your password now and turn two-step sign-in back on from Settings in the desk bar.',
   })
   return { subject: 'Two-step sign-in was turned off on your SNARP desk', ...body }
 }

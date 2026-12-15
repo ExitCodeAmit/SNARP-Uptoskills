@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
-  Heart, ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Sun, Moon, Desktop, Trash, UserPlus, BookmarkSimple, DeviceMobile, SignOut,
+  Heart, ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Trash, UserPlus, BookmarkSimple,
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
   Buildings, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
-  ChartBar, ChatCenteredDots, ShareFat, Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, TextAa, UserCheck,
+  ChartBar, ChatCenteredDots, ShareFat, Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
   Hash, SquaresFour, SortAscending,
 } from '@phosphor-icons/react'
-import { TEXT_SIZES, useDisplay, useTheme } from '../theme'
 import { Avatar, PageHeader } from '../components/ui'
 import PostCard, { PostActions } from '../components/PostCard'
 import { StoryViewer } from '../components/Stories'
@@ -22,9 +21,8 @@ import { askConfirm } from '../components/confirm'
 import { recordView } from '../views'
 import useChat from '../useChat'
 import PaperChatThread, { AiMark } from './ChatPage'
-import PasswordMeter from '../components/PasswordMeter'
+import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import { Stars, StatusTag } from './review'
-import { passwordProblem } from '../password'
 import PdfAttachment from '../components/PdfAttachment'
 import { PdfReader } from '../components/Overlay'
 import { QueryTopics, Recommendations, RelatedPapers, SuggestBox } from '../components/Discover'
@@ -1747,12 +1745,6 @@ export function MySubmissions() {
   </div>
 }
 
-const THEME_OPTIONS = [
-  { value: 'system', label: 'System', icon: Desktop },
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-]
-
 const SETTINGS_TABS = [
   { key: 'profile', label: 'Profile', hint: 'Photo, name and research details', icon: UserCircle },
   { key: 'appearance', label: 'Appearance', hint: 'Theme, text size and motion', icon: Palette },
@@ -1866,7 +1858,6 @@ const MESSAGE_AUDIENCES = [
   { value: 'following', title: 'People you follow', icon: UserCheck, text: 'Only people you follow' },
 ]
 
-const TEXT_SIZE_LABELS = { small: 'Small', default: 'Default', large: 'Large' }
 
 function usePreferences() {
   const [prefs, setPrefs] = useState(null)
@@ -2000,103 +1991,7 @@ function PrivacySection() {
   )
 }
 
-function DisplaySection() {
-  const { text, motion, setDisplay } = useDisplay()
-  return (
-    <section className="panel settings-section">
-      <div className="settings-section-head">
-        <h2>Display</h2>
-        <p>On this device.</p>
-      </div>
-      <div className="settings-fields">
-        <div className="switch-row settings-row">
-          <span><strong id="text-size-label">Text size</strong></span>
-          <div className="papers-tabs settings-segment" role="radiogroup" aria-labelledby="text-size-label">
-            {TEXT_SIZES.map((size) => (
-              <button key={size} type="button" role="radio" aria-checked={text === size} className={text === size ? 'active' : ''} onClick={() => setDisplay({ text: size })}>
-                <TextAa size={size === 'small' ? 13 : size === 'large' ? 19 : 16} /> {TEXT_SIZE_LABELS[size]}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="switch-row">
-          <span><strong>Reduce motion</strong><small>Fewer animations</small></span>
-          <input type="checkbox" role="switch" className="switch" checked={motion === 'reduce'} onChange={(e) => setDisplay({ motion: e.target.checked ? 'reduce' : 'full' })} />
-        </label>
-      </div>
-    </section>
-  )
-}
-
-function SessionsSection() {
-  const [sessions, setSessions] = useState(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState('')
-
-  const load = () => api('/auth/sessions').then(setSessions).catch((err) => setError(err.message))
-  useEffect(() => { load() }, [])
-
-  const revoke = async (id) => {
-    setBusy(id ?? 'others')
-    setError('')
-    try {
-      await api(id ? `/auth/sessions/${id}` : '/auth/sessions', { method: 'DELETE' })
-      await load()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy('')
-    }
-  }
-
-  const others = sessions?.filter((session) => !session.current).length ?? 0
-  return (
-    <section className="panel settings-section">
-      <div className="settings-section-head">
-        <h2>Devices</h2>
-        <p>Sign out of any you don't recognise.</p>
-      </div>
-      <div className="settings-fields">
-        {error && <p className="alert" role="alert">{error}</p>}
-        {!sessions ? <p className="muted">Loading…</p> : (
-          <ul className="session-list">
-            {sessions.map((session) => {
-              const mobile = /Android|iOS/.test(session.device)
-              return (
-                <li key={session.id}>
-                  <span className="session-icon">{mobile ? <DeviceMobile size={18} /> : <Desktop size={18} />}</span>
-                  <div className="session-info">
-                    <strong>{session.device}{session.current && <span className="session-current">This device</span>}</strong>
-                    <span>
-                      Signed in {timeAgo(session.created_at)}
-                      {!session.current && <> · active {timeAgo(session.last_seen_at)}</>}
-                      {!session.remember && <> · ends when the browser closes</>}
-                    </span>
-                  </div>
-                  {!session.current && (
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => revoke(session.id)}>
-                      {busy === session.id ? 'Signing out…' : 'Sign out'}
-                    </button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        {others > 0 && (
-          <div className="form-actions">
-            <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={() => revoke(null)}>
-              <SignOut size={16} /> {busy === 'others' ? 'Signing out…' : `Sign out of ${others} other device${others === 1 ? '' : 's'}`}
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
-  )
-}
-
 export function Settings({ user, onUserUpdate, onAccountDeleted }) {
-  const theme = useTheme()
   const [params, setParams] = useSearchParams()
   const [profile, setProfile] = useState(() => ({
     name: user.name ?? '',
@@ -2113,8 +2008,6 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
   const [photoError, setPhotoError] = useState('')
   const [photoSaving, setPhotoSaving] = useState(false)
   const photoInput = useRef(null)
-  const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' })
-  const [passwordState, setPasswordState] = useState({ saving: false, error: '', done: false })
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deletePassword, setDeletePassword] = useState('')
   const [deleteState, setDeleteState] = useState({ saving: false, error: '' })
@@ -2148,27 +2041,6 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
       setSaveError(err.message)
     } finally {
       setSaving(false)
-    }
-  }
-
-  const changePassword = async (event) => {
-    event.preventDefault()
-    if (passwords.next !== passwords.confirm) {
-      setPasswordState({ saving: false, error: 'New passwords do not match', done: false })
-      return
-    }
-    const weakness = passwordProblem(passwords.next, { email: user.email, name: user.name })
-    if (weakness) {
-      setPasswordState({ saving: false, error: weakness, done: false })
-      return
-    }
-    setPasswordState({ saving: true, error: '', done: false })
-    try {
-      await api('/auth/me/password', { method: 'PUT', body: { currentPassword: passwords.current, newPassword: passwords.next } })
-      setPasswords({ current: '', next: '', confirm: '' })
-      setPasswordState({ saving: false, error: '', done: true })
-    } catch (err) {
-      setPasswordState({ saving: false, error: err.message, done: false })
     }
   }
 
@@ -2315,23 +2187,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           </form>}
           </>}
           {tab === 'appearance' && <>
-          <section className="panel settings-section">
-            <div className="settings-section-head">
-              <h2>Theme</h2>
-              <p>On this device.</p>
-            </div>
-            <div className="settings-fields">
-              <div className="theme-options" role="radiogroup" aria-label="Theme">
-                {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
-                  <button key={value} type="button" role="radio" aria-checked={theme.preference === value}
-                    className={`theme-option ${theme.preference === value ? 'active' : ''}`} onClick={() => theme.setPreference(value)}>
-                    <span className={`theme-swatch theme-swatch-${value}`} aria-hidden="true"><i /><i /><i /></span>
-                    <span><Icon size={16} /> {label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </section>
+          <ThemeSection />
           <DisplaySection />
           </>}
           {tab === 'notifications' && <NotificationsSection />}
@@ -2366,37 +2222,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           </>}
           {tab === 'help' && <HelpContent />}
           {tab === 'security' && <>
-          <form className="panel settings-section" onSubmit={changePassword}>
-            <div className="settings-section-head">
-              <h2>Password</h2>
-              <p>Signs you out on other devices.</p>
-            </div>
-            <div className="settings-fields">
-              {passwordState.done && <p className="notice" role="status">Password changed.</p>}
-              {passwordState.error && <p className="alert" role="alert">{passwordState.error}</p>}
-              <div className="field">
-                <label htmlFor="s-current-password">Current password</label>
-                <input id="s-current-password" type="password" autoComplete="current-password" required value={passwords.current}
-                  onChange={(e) => setPasswords((current) => ({ ...current, current: e.target.value }))} />
-              </div>
-              <div className="form-row">
-                <div className="field">
-                  <label htmlFor="s-new-password">New password</label>
-                  <input id="s-new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.next}
-                    onChange={(e) => setPasswords((current) => ({ ...current, next: e.target.value }))} />
-                  <PasswordMeter password={passwords.next} context={{ email: user.email, name: user.name }} />
-                </div>
-                <div className="field">
-                  <label htmlFor="s-confirm-password">Confirm new password</label>
-                  <input id="s-confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.confirm}
-                    onChange={(e) => setPasswords((current) => ({ ...current, confirm: e.target.value }))} />
-                </div>
-              </div>
-              <div className="form-actions settings-save">
-                <button className="btn btn-primary" disabled={passwordState.saving}>{passwordState.saving ? 'Changing…' : 'Change password'}</button>
-              </div>
-            </div>
-          </form>
+          <PasswordSection user={user} />
             <SessionsSection />
           </>}
         </div>

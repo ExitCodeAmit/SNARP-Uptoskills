@@ -4406,15 +4406,16 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 .desk-backup-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 0; padding: 14px 16px; border: 1px solid var(--k-rule); border-radius: 4px; background: var(--k-bg); list-style: none; }
 .desk-backup-list code { font-family: var(--k-mono); font-size: 0.9rem; letter-spacing: 0.06em; color: var(--k-fg); }
 .desk-backup-actions { display: flex; gap: 8px; }
-.desk-security form { display: grid; gap: 12px; }
-.desk-security .field input { width: 100%; height: 42px; }
+.desk-two-step { display: grid; gap: 12px; align-content: start; }
+.desk-settings { display: grid; gap: 18px; }
+.desk-two-step .field input { width: 100%; height: 42px; }
 .desk-security-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .desk-security-facts div { padding: 10px 12px; border: 1px solid var(--k-rule); border-radius: 4px; }
 .desk-security-facts dt { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .desk-security-facts dd { margin: 2px 0 0; color: var(--k-fg); font-weight: 600; }
-.desk-security code { font-family: var(--k-mono); font-size: 0.8rem; }
+.desk-two-step code { font-family: var(--k-mono); font-size: 0.8rem; }
 .desk-security-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.desk-security .desk-login-back { justify-self: start; }
+.desk-two-step .desk-login-back { justify-self: start; }
 @media (max-width: 860px) {
   .desk-login { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .desk-login-copy { gap: 18px; padding: 28px 20px 24px; border-right: 0; border-bottom: 1px solid var(--k-rule); }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Flag, Lock, LockOpen,
-  MagnifyingGlass, NotePencil, Play, ShieldCheck, ShieldWarning, SquaresFour, UserMinus, UserPlus, Users, XCircle,
+  GearSix, MagnifyingGlass, NotePencil, Play, ShieldCheck, ShieldWarning, SquaresFour, UserMinus, UserPlus, Users, XCircle,
 } from '@phosphor-icons/react'
 import { api, isAdminArea } from '../api'
 import { Avatar, PageHeader } from '../components/ui'
@@ -1040,9 +1040,10 @@ function ReportsSection({ notify }) {
 
 const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'security']
 
-export function AdminDashboard() {
+export function AdminDashboard({ settings = null }) {
   const [params, setParams] = useSearchParams()
-  const tab = ADMIN_TABS.includes(params.get('tab')) ? params.get('tab') : 'overview'
+  const requested = params.get('tab')
+  const tab = ADMIN_TABS.includes(requested) || (settings && requested === 'settings') ? requested : 'overview'
   const paperId = /^\d+$/.test(params.get('paper') ?? '') ? params.get('paper') : null
   const userId = /^\d+$/.test(params.get('user') ?? '') ? params.get('user') : null
   const view = STATUS_FILTERS.some(([id]) => id === params.get('status')) ? params.get('status') : 'all'
@@ -1060,6 +1061,7 @@ export function AdminDashboard() {
         { id: 'audit', label: 'Audit log', icon: ClockCounterClockwise },
         { id: 'reports', label: 'Reported posts', icon: Flag },
         { id: 'security', label: 'Security', icon: ShieldWarning },
+        ...(settings ? [{ id: 'settings', label: 'Settings', icon: GearSix }] : []),
       ]} />}
     >
       {tab === 'overview' && <Overview onOpen={go} />}
@@ -1071,6 +1073,7 @@ export function AdminDashboard() {
       {tab === 'audit' && <AuditLog />}
       {tab === 'reports' && <ReportsSection notify={notify} />}
       {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
+      {tab === 'settings' && settings}
     </Shell>
   )
 }

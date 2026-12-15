@@ -1,0 +1,193 @@
+import { useEffect, useState } from 'react'
+import { Desktop, DeviceMobile, Moon, SignOut, Sun, TextAa } from '@phosphor-icons/react'
+import { api } from '../api'
+import { timeAgo } from '../format'
+import { passwordProblem } from '../password'
+import { TEXT_SIZES, useDisplay, useTheme } from '../theme'
+import PasswordMeter from './PasswordMeter'
+
+const THEME_OPTIONS = [
+  { value: 'system', label: 'System', icon: Desktop },
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+]
+
+const TEXT_SIZE_LABELS = { small: 'Small', default: 'Default', large: 'Large' }
+
+export function ThemeSection() {
+  const theme = useTheme()
+  return (
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Theme</h2>
+        <p>On this device.</p>
+      </div>
+      <div className="settings-fields">
+        <div className="theme-options" role="radiogroup" aria-label="Theme">
+          {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+            <button key={value} type="button" role="radio" aria-checked={theme.preference === value}
+              className={`theme-option ${theme.preference === value ? 'active' : ''}`} onClick={() => theme.setPreference(value)}>
+              <span className={`theme-swatch theme-swatch-${value}`} aria-hidden="true"><i /><i /><i /></span>
+              <span><Icon size={16} /> {label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function DisplaySection() {
+  const { text, motion, setDisplay } = useDisplay()
+  return (
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Display</h2>
+        <p>On this device.</p>
+      </div>
+      <div className="settings-fields">
+        <div className="switch-row settings-row">
+          <span><strong id="text-size-label">Text size</strong></span>
+          <div className="papers-tabs settings-segment" role="radiogroup" aria-labelledby="text-size-label">
+            {TEXT_SIZES.map((size) => (
+              <button key={size} type="button" role="radio" aria-checked={text === size} className={text === size ? 'active' : ''} onClick={() => setDisplay({ text: size })}>
+                <TextAa size={size === 'small' ? 13 : size === 'large' ? 19 : 16} /> {TEXT_SIZE_LABELS[size]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="switch-row">
+          <span><strong>Reduce motion</strong><small>Fewer animations</small></span>
+          <input type="checkbox" role="switch" className="switch" checked={motion === 'reduce'} onChange={(e) => setDisplay({ motion: e.target.checked ? 'reduce' : 'full' })} />
+        </label>
+      </div>
+    </section>
+  )
+}
+
+export function SessionsSection() {
+  const [sessions, setSessions] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState('')
+
+  const load = () => api('/auth/sessions').then(setSessions).catch((err) => setError(err.message))
+  useEffect(() => { load() }, [])
+
+  const revoke = async (id) => {
+    setBusy(id ?? 'others')
+    setError('')
+    try {
+      await api(id ? `/auth/sessions/${id}` : '/auth/sessions', { method: 'DELETE' })
+      await load()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const others = sessions?.filter((session) => !session.current).length ?? 0
+  return (
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Devices</h2>
+        <p>Sign out of any you don't recognise.</p>
+      </div>
+      <div className="settings-fields">
+        {error && <p className="alert" role="alert">{error}</p>}
+        {!sessions ? <p className="muted">Loading…</p> : (
+          <ul className="session-list">
+            {sessions.map((session) => {
+              const mobile = /Android|iOS/.test(session.device)
+              return (
+                <li key={session.id}>
+                  <span className="session-icon">{mobile ? <DeviceMobile size={18} /> : <Desktop size={18} />}</span>
+                  <div className="session-info">
+                    <strong>{session.device}{session.current && <span className="session-current">This device</span>}</strong>
+                    <span>
+                      Signed in {timeAgo(session.created_at)}
+                      {!session.current && <> · active {timeAgo(session.last_seen_at)}</>}
+                      {!session.remember && <> · ends when the browser closes</>}
+                    </span>
+                  </div>
+                  {!session.current && (
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => revoke(session.id)}>
+                      {busy === session.id ? 'Signing out…' : 'Sign out'}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {others > 0 && (
+          <div className="form-actions">
+            <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={() => revoke(null)}>
+              <SignOut size={16} /> {busy === 'others' ? 'Signing out…' : `Sign out of ${others} other device${others === 1 ? '' : 's'}`}
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+export function PasswordSection({ user }) {
+  const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' })
+  const [passwordState, setPasswordState] = useState({ saving: false, error: '', done: false })
+
+  const changePassword = async (event) => {
+    event.preventDefault()
+    if (passwords.next !== passwords.confirm) {
+      setPasswordState({ saving: false, error: 'New passwords do not match', done: false })
+      return
+    }
+    const weakness = passwordProblem(passwords.next, { email: user.email, name: user.name })
+    if (weakness) {
+      setPasswordState({ saving: false, error: weakness, done: false })
+      return
+    }
+    setPasswordState({ saving: true, error: '', done: false })
+    try {
+      await api('/auth/me/password', { method: 'PUT', body: { currentPassword: passwords.current, newPassword: passwords.next } })
+      setPasswords({ current: '', next: '', confirm: '' })
+      setPasswordState({ saving: false, error: '', done: true })
+    } catch (err) {
+      setPasswordState({ saving: false, error: err.message, done: false })
+    }
+  }
+
+  return (
+    <form className="panel settings-section" onSubmit={changePassword}>
+      <div className="settings-section-head">
+        <h2>Password</h2>
+        <p>Signs you out on other devices.</p>
+      </div>
+      <div className="settings-fields">
+        {passwordState.done && <p className="notice" role="status">Password changed.</p>}
+        {passwordState.error && <p className="alert" role="alert">{passwordState.error}</p>}
+        <div className="field">
+          <label htmlFor="s-current-password">Current password</label>
+          <input id="s-current-password" type="password" autoComplete="current-password" required value={passwords.current}
+            onChange={(e) => setPasswords((current) => ({ ...current, current: e.target.value }))} />
+        </div>
+        <div className="form-row">
+          <div className="field">
+            <label htmlFor="s-new-password">New password</label>
+            <input id="s-new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.next}
+              onChange={(e) => setPasswords((current) => ({ ...current, next: e.target.value }))} />
+            <PasswordMeter password={passwords.next} context={{ email: user.email, name: user.name }} />
+          </div>
+          <div className="field">
+            <label htmlFor="s-confirm-password">Confirm new password</label>
+            <input id="s-confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.confirm}
+              onChange={(e) => setPasswords((current) => ({ ...current, confirm: e.target.value }))} />
+          </div>
+        </div>
+        <div className="form-actions settings-save">
+          <button className="btn btn-primary" disabled={passwordState.saving}>{passwordState.saving ? 'Changing…' : 'Change password'}</button>
+        </div>
+      </div>
+    </form>
+  )
+}

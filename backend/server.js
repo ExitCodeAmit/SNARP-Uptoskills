@@ -28,7 +28,7 @@ import { buildProfile, recommendPapers, relatedTopics, similarPapers, suggestTop
 import { validateCommunity, validateCommunityPost } from './community.js'
 import { validateMessageBody, validateRecipientId } from './messaging.js'
 import { validateEvent } from './event.js'
-import { rateLimit } from 'express-rate-limit'
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import { describeDevice, emailProblem, nameProblem, normalizeEmail, passwordProblem } from './credentials.js'
 import { anonymise, average, CRITERIA, RECOMMENDATIONS, validateResubmission, validateReview } from './peer-review.js'
 import { blockProblem, can, moderationProblem, nextStatus, overrideProblem, PAPER_STATUSES, requirePermission, roleChangeProblem } from './rbac.js'
@@ -554,7 +554,7 @@ const twoStepLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => `2fa:${ticketUser(req.body?.ticket) ?? req.ip}`,
+  keyGenerator: (req) => `2fa:${ticketUser(req.body?.ticket) ?? (req.userId ? `user:${req.userId}` : ipKeyGenerator(req.ip))}`,
   handler: (_req, res) => res.status(429).json({ error: 'Too many wrong codes. Wait 15 minutes, then sign in again.' }),
 })
 
