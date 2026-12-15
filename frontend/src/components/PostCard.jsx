@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Trash, PencilSimple, ThumbsUp, ChatCircle, ShareFat, Flag, BookmarkSimple, X, Eye, UsersThree } from '@phosphor-icons/react'
+import { Trash, PencilSimple, ThumbsUp, ChatCircle, ShareFat, Flag, BookmarkSimple, X, Eye, UsersThree, Heart } from '@phosphor-icons/react'
 import { api } from '../api'
 import { Avatar } from './ui'
 import { Overlay } from './Overlay'
@@ -35,7 +35,11 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   const [comments, setComments] = useState(null)
   const [scrollEnd, setScrollEnd] = useState(0)
   const listRef = useRef(null)
+  const inputRef = useRef(null)
   const [draft, setDraft] = useState('')
+  const [replyTo, setReplyTo] = useState(null)
+  const [openThreads, setOpenThreads] = useState(() => new Set())
+  const threaded = kind === 'post'
   const [reportOpen, setReportOpen] = useState(false)
   const [reportReason, setReportReason] = useState('')
   const [reportSent, setReportSent] = useState(false)
@@ -58,7 +62,51 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
     try { setComments(await api(`${endpoints.base(post.id)}/comments`)) }
     catch (err) { setComments([]); handleError(err) }
   }
-  const closeComments = () => { setCommentsOpen(false); setError('') }
+  const closeComments = () => { setCommentsOpen(false); setError(''); setReplyTo(null) }
+
+  const threads = useMemo(() => {
+    const list = comments ?? []
+    const ids = new Set(list.map((item) => String(item.id)))
+    const replies = new Map()
+    for (const item of list) {
+      if (item.parent_id == null || !ids.has(String(item.parent_id))) continue
+      const key = String(item.parent_id)
+      replies.set(key, [...(replies.get(key) ?? []), item])
+    }
+    return list.filter((item) => item.parent_id == null || !ids.has(String(item.parent_id)))
+      .map((item) => ({ comment: item, replies: replies.get(String(item.id)) ?? [] }))
+  }, [comments])
+
+  const startReply = (comment) => {
+    if (askToLogin) { closeComments(); return askToLogin('comment') }
+    setReplyTo({ id: comment.id, root: String(comment.parent_id ?? comment.id), name: comment.author_name })
+    if (String(comment.user_id) !== String(viewerId) && !draft.trim()) setDraft(`@${comment.author_name} `)
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
+  const cancelReply = () => {
+    if (replyTo && draft.trim() === `@${replyTo.name}`) setDraft('')
+    setReplyTo(null)
+  }
+
+  const toggleThread = (id) => setOpenThreads((current) => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+
+  const likeComment = async (comment) => {
+    if (askToLogin) { closeComments(); return askToLogin('like') }
+    const liked = !comment.liked_by_me
+    const patch = (values) => setComments((current) => (current ?? []).map((item) => (item.id === comment.id ? { ...item, ...values } : item)))
+    patch({ liked_by_me: liked, like_count: Math.max(0, (comment.like_count ?? 0) + (liked ? 1 : -1)) })
+    try {
+      patch(await api(`/comments/${comment.id}/like`, { method: 'PUT', body: { liked } }))
+    } catch (err) {
+      patch({ liked_by_me: comment.liked_by_me, like_count: comment.like_count })
+      handleError(err)
+    }
+  }
 
   useEffect(() => {
     const list = listRef.current
@@ -82,10 +130,15 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
     setBusy(true)
     setError('')
     try {
-      const comment = await api(`${endpoints.base(post.id)}/comments`, { method: 'POST', body: { body: draft } })
+      const comment = await api(`${endpoints.base(post.id)}/comments`, { method: 'POST', body: { body: draft, ...(replyTo ? { parentId: replyTo.id } : {}) } })
       setComments((current) => [...(current ?? []), comment])
       setDraft('')
-      setScrollEnd((value) => value + 1)
+      if (replyTo) {
+        const root = replyTo.root
+        setOpenThreads((current) => new Set(current).add(root))
+        setReplyTo(null)
+        requestAnimationFrame(() => document.getElementById(`post-comment-row-${comment.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+      } else setScrollEnd((value) => value + 1)
       onUpdate({ ...post, comment_count: (post.comment_count ?? 0) + 1 })
     } catch (err) { handleError(err) }
     finally { setBusy(false) }
@@ -94,8 +147,10 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   const deleteComment = async (comment) => {
     try {
       await api(endpoints.comment(comment.id), { method: 'DELETE' })
-      setComments((current) => (current ?? []).filter((item) => item.id !== comment.id))
-      onUpdate({ ...post, comment_count: Math.max(0, (post.comment_count ?? 1) - 1) })
+      const gone = (comments ?? []).filter((item) => item.id === comment.id || String(item.parent_id) === String(comment.id))
+      setComments((current) => (current ?? []).filter((item) => !gone.includes(item)))
+      if (replyTo && gone.some((item) => String(item.id) === String(replyTo.id))) setReplyTo(null)
+      onUpdate({ ...post, comment_count: Math.max(0, (post.comment_count ?? gone.length) - gone.length) })
     } catch (err) { handleError(err) }
   }
 
@@ -132,6 +187,32 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
     } catch (err) { handleError(err) }
     finally { setBusy(false) }
   }
+
+  const canRemove = (comment) => !isGuest && (String(comment.user_id) === String(viewerId) || String(post.user_id) === String(viewerId) || canModerate)
+
+  const threadRow = (comment, reply = false) => (
+    <div className={`comment-row reel-comment ${reply ? 'is-reply' : ''}`} key={comment.id} id={`post-comment-row-${comment.id}`}>
+      <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" />
+      <div>
+        <p className="comment-head">
+          <Link to={`/users/${comment.user_id}`} onClick={closeComments}><strong>{comment.author_name}</strong></Link>
+          <time dateTime={comment.created_at}>{timeAgo(comment.created_at)}</time>
+        </p>
+        <p><Linkify text={comment.body} /></p>
+        <div className="reel-comment-actions">
+          {comment.like_count > 0 && <span>{comment.like_count === 1 ? '1 like' : `${compactViews.format(comment.like_count)} likes`}</span>}
+          <button type="button" onClick={() => startReply(comment)}>Reply</button>
+          {canRemove(comment) && (
+            <button type="button" className="link-danger" onClick={() => deleteComment(comment)}>{String(comment.user_id) === String(viewerId) ? 'Delete' : 'Remove'}</button>
+          )}
+        </div>
+      </div>
+      <button type="button" className={`reel-comment-like ${comment.liked_by_me ? 'liked' : ''}`} onClick={() => likeComment(comment)}
+        aria-pressed={!!comment.liked_by_me} aria-label={comment.liked_by_me ? 'Unlike comment' : 'Like comment'}>
+        <Heart size={15} weight={comment.liked_by_me ? 'fill' : 'regular'} key={comment.liked_by_me ? 'on' : 'off'} />
+      </button>
+    </div>
+  )
 
   const likes = post.like_count ?? 0
   const commentCount = post.comment_count ?? 0
@@ -190,7 +271,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
         </Overlay>
       )}
       {commentsOpen && (
-        <Overlay className="comments-sheet" labelledBy={`comments-title-${kind}-${post.id}`} onClose={closeComments}>
+        <Overlay className={`comments-sheet ${threaded ? 'thread-comments-sheet' : ''}`} labelledBy={`comments-title-${kind}-${post.id}`} onClose={closeComments}>
           <span className="comments-grip" aria-hidden="true" />
           <header className="comments-sheet-head">
             <h2 id={`comments-title-${kind}-${post.id}`}>Comments <span>{commentCount}</span></h2>
@@ -213,7 +294,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
               [0, 1, 2].map((i) => <div className="comment-row" key={i} aria-hidden="true"><span className="avatar avatar-sm skeleton" /><span className="skeleton skeleton-line" /></div>)
             ) : comments.length === 0 ? (
               <p className="comments-empty"><ChatCircle size={28} /> <strong>No comments yet</strong><span>Start the conversation.</span></p>
-            ) : comments.map((comment) => (
+            ) : !threaded ? comments.map((comment) => (
               <div className="comment-row" key={comment.id}>
                 <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" />
                 <div>
@@ -223,11 +304,25 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
                   </p>
                   <p><Linkify text={comment.body} /></p>
                 </div>
-                {!isGuest && (String(comment.user_id) === String(viewerId) || String(post.user_id) === String(viewerId) || canModerate) && (
+                {canRemove(comment) && (
                   <button className="link-danger" onClick={() => deleteComment(comment)}>{String(comment.user_id) === String(viewerId) ? 'Delete' : 'Remove'}</button>
                 )}
               </div>
-            ))}
+            )) : threads.map(({ comment, replies }) => {
+              const key = String(comment.id)
+              const shown = openThreads.has(key)
+              return (
+                <div className="reel-thread" key={comment.id}>
+                  {threadRow(comment)}
+                  {replies.length > 0 && (
+                    <button type="button" className="reel-thread-toggle" onClick={() => toggleThread(key)} aria-expanded={shown}>
+                      {shown ? 'Hide replies' : `View ${replies.length === 1 ? '1 reply' : `${replies.length} replies`}`}
+                    </button>
+                  )}
+                  {shown && <div className="reel-thread-replies">{replies.map((item) => threadRow(item, true))}</div>}
+                </div>
+              )
+            })}
           </div>
           {error && <p className="field-error comments-sheet-error" role="alert">{error}</p>}
           {askToLogin ? (
@@ -235,11 +330,21 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
               <button type="button" onClick={() => { closeComments(); askToLogin('comment') }}>Log in to add a comment…</button>
             </div>
           ) : (
-            <form className="comments-sheet-form" onSubmit={addComment}>
-              <label className="sr-only" htmlFor={`comment-${kind}-${post.id}`}>Add a comment</label>
-              <input id={`comment-${kind}-${post.id}`} maxLength={2000} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Add a comment…" autoComplete="off" />
-              <button disabled={busy || !draft.trim()}>Post</button>
-            </form>
+            <div className="reel-comment-compose">
+              {replyTo && (
+                <p className="reel-replying">
+                  Replying to <strong>{replyTo.name}</strong>
+                  <button type="button" onClick={cancelReply} aria-label="Cancel reply"><X size={14} /></button>
+                </p>
+              )}
+              <form className="comments-sheet-form" onSubmit={addComment}>
+                <label className="sr-only" htmlFor={`comment-${kind}-${post.id}`}>{replyTo ? `Reply to ${replyTo.name}` : 'Add a comment'}</label>
+                <input ref={inputRef} id={`comment-${kind}-${post.id}`} maxLength={2000} value={draft} onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Escape' && replyTo) { event.stopPropagation(); cancelReply() } }}
+                  placeholder={replyTo ? `Reply to ${replyTo.name}…` : 'Add a comment…'} autoComplete="off" />
+                <button disabled={busy || !draft.trim()}>{replyTo ? 'Reply' : 'Post'}</button>
+              </form>
+            </div>
           )}
         </Overlay>
       )}

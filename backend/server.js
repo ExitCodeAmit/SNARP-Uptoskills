@@ -3625,16 +3625,20 @@ app.put('/api/posts/:id/like', auth, async (req, res) => {
   )
   res.json(rows[0])
 })
+const POST_COMMENT_COLUMNS = `c.id, c.post_id, c.user_id, c.parent_id, c.body, c.created_at, c.updated_at,
+  u.name AS author_name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS author_role,
+  CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS author_avatar_url,
+  (SELECT count(*)::int FROM comment_likes cl WHERE cl.comment_id = c.id) AS like_count,
+  EXISTS (SELECT 1 FROM comment_likes cl WHERE cl.comment_id = c.id AND cl.user_id = $2) AS liked_by_me`
+
 app.get('/api/posts/:id/comments', optionalAuth, async (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'Post not found' })
   const { rows } = await pool.query(
     `SELECT * FROM (
-       SELECT c.id, c.post_id, c.user_id, c.body, c.created_at, c.updated_at,
-         u.name AS author_name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS author_role,
-         CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS author_avatar_url
+       SELECT ${POST_COMMENT_COLUMNS}
        FROM comments c JOIN users u ON u.id = c.user_id
        WHERE c.post_id = $1 AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL)
-       ORDER BY c.created_at DESC, c.id DESC LIMIT 50
+       ORDER BY c.created_at DESC, c.id DESC LIMIT 300
      ) recent_comments ORDER BY created_at, id`,
     [req.params.id, req.userId ?? null]
   )
@@ -3661,25 +3665,59 @@ app.post('/api/posts/:id/comments', auth, writeLimiter, async (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'Post not found' })
   const body = typeof req.body?.body === 'string' ? req.body.body.trim() : ''
   if (!body || body.length > 2000) return res.status(400).json({ error: 'Comment must be 1-2,000 characters', field: 'body' })
+  const rawParent = req.body?.parentId
+  if (rawParent != null && !isPgBigId(String(rawParent))) return res.status(400).json({ error: 'parentId must be a comment id', field: 'parentId' })
+  let parent = null
+  if (rawParent != null) {
+    const found = await pool.query('SELECT id, user_id, parent_id FROM comments WHERE id = $1 AND post_id = $2', [String(rawParent), req.params.id])
+    if (!found.rows[0]) return res.status(404).json({ error: 'The comment you are replying to was deleted' })
+    parent = found.rows[0]
+  }
+  const parentId = parent ? (parent.parent_id ?? parent.id) : null
+  const parentAuthor = parent ? parent.user_id : null
   const { rows } = await pool.query(`WITH inserted AS (
-      INSERT INTO comments (post_id, user_id, body)
-      SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM posts WHERE id = $1)
+      INSERT INTO comments (post_id, user_id, body, parent_id)
+      SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM posts WHERE id = $1)
       RETURNING id, post_id, user_id
     ), notified AS (
       INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
       SELECT p.user_id, inserted.user_id, 'comment', 'post', p.id, actor.name || ' commented on your post'
       FROM inserted JOIN posts p ON p.id = inserted.post_id JOIN users actor ON actor.id = inserted.user_id
-      WHERE p.user_id <> inserted.user_id RETURNING id
-    ) SELECT id FROM inserted`, [req.params.id, req.userId, body])
+      WHERE p.user_id <> inserted.user_id AND p.user_id IS DISTINCT FROM $5::int RETURNING id
+    ), replied AS (
+      INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
+      SELECT $5::int, inserted.user_id, 'comment_reply', 'post', inserted.post_id, actor.name || ' replied to your comment'
+      FROM inserted JOIN users actor ON actor.id = inserted.user_id
+      WHERE $5::int IS NOT NULL AND $5::int <> inserted.user_id RETURNING id
+    ) SELECT id FROM inserted`, [req.params.id, req.userId, body, parentId, parentAuthor])
   if (!rows[0]) return res.status(404).json({ error: 'Post not found' })
-  const comment = await pool.query(
-    `SELECT c.id, c.post_id, c.user_id, c.body, c.created_at, c.updated_at,
-      u.name AS author_name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS author_role,
-      CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS author_avatar_url
-     FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = $1`,
-    [rows[0].id]
-  )
+  const comment = await pool.query(`SELECT ${POST_COMMENT_COLUMNS} FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, [rows[0].id, req.userId])
   res.status(201).json(comment.rows[0])
+})
+
+app.put('/api/comments/:id/like', auth, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Comment not found' })
+  if (typeof req.body?.liked !== 'boolean') return res.status(400).json({ error: 'liked must be true or false' })
+  const found = await pool.query('SELECT 1 FROM comments WHERE id = $1', [req.params.id])
+  if (!found.rows[0]) return res.status(404).json({ error: 'Comment not found' })
+  if (req.body.liked) {
+    await pool.query(`WITH inserted AS (
+        INSERT INTO comment_likes (comment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING comment_id, user_id
+      ), notified AS (
+        INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
+        SELECT c.user_id, inserted.user_id, 'comment_like', 'post', c.post_id, actor.name || ' liked your comment'
+        FROM inserted JOIN comments c ON c.id = inserted.comment_id JOIN users actor ON actor.id = inserted.user_id
+        WHERE c.user_id <> inserted.user_id RETURNING id
+      ) SELECT comment_id FROM inserted`, [req.params.id, req.userId])
+  } else {
+    await pool.query('DELETE FROM comment_likes WHERE comment_id = $1 AND user_id = $2', [req.params.id, req.userId])
+  }
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS like_count, EXISTS (SELECT 1 FROM comment_likes WHERE comment_id = $1 AND user_id = $2) AS liked_by_me
+     FROM comment_likes WHERE comment_id = $1`,
+    [req.params.id, req.userId],
+  )
+  res.json(rows[0])
 })
 
 app.delete('/api/comments/:id', auth, async (req, res) => {

@@ -198,7 +198,7 @@ function ReelComments({ reel, viewer, onCount, onClose }) {
   )
 
   return (
-    <Overlay className="comments-sheet reel-comments-sheet" labelledBy={`reel-comments-${reel.id}`} onClose={onClose}>
+    <Overlay className="comments-sheet thread-comments-sheet" labelledBy={`reel-comments-${reel.id}`} onClose={onClose}>
       <span className="comments-grip" aria-hidden="true" />
       <header className="comments-sheet-head">
         <h2 id={`reel-comments-${reel.id}`}>Comments <span>{reel.comment_count}</span></h2>
