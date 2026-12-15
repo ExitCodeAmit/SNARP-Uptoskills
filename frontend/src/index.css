@@ -1586,13 +1586,19 @@ button {
   color: var(--text);
 }
 
-.post-actions .post-report {
+.post-head > .card-menu {
   margin-left: auto;
 }
 
-.post-actions .post-report:disabled {
+.post-head > .post-owner-actions + .card-menu,
+.post-head > .confirm + .card-menu {
+  margin-left: 0;
+}
+
+.card-menu-list button:disabled,
+.reel-menu button:disabled {
   cursor: default;
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .post-actions-link {

@@ -27,12 +27,12 @@ export default function CardMenu({ items, label = 'More options' }) {
       </button>
       {open && (
         <div className="card-menu-list" role="menu">
-          {items.map(({ label: text, icon: Icon, to, onClick, danger }) => (to ? (
+          {items.map(({ label: text, icon: Icon, to, onClick, danger, disabled, title }) => (to ? (
             <Link key={text} to={to} role="menuitem" className={danger ? 'danger' : ''} onClick={() => setOpen(false)}>
               {Icon && <Icon size={17} />} {text}
             </Link>
           ) : (
-            <button key={text} type="button" role="menuitem" className={danger ? 'danger' : ''} onClick={() => { setOpen(false); onClick() }}>
+            <button key={text} type="button" role="menuitem" className={danger ? 'danger' : ''} disabled={disabled} title={title} onClick={() => { setOpen(false); onClick() }}>
               {Icon && <Icon size={17} />} {text}
             </button>
           )))}

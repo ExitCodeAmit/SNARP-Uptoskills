@@ -617,11 +617,6 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
         <button type="button" className={reel.saved_by_me ? 'saved' : ''} onClick={toggleSave} aria-pressed={!!reel.saved_by_me} aria-label={reel.saved_by_me ? 'Remove from saved' : 'Save'}>
           <BookmarkSimple size={26} weight={reel.saved_by_me ? 'fill' : 'regular'} /><span>{reel.saved_by_me ? 'Saved' : 'Save'}</span>
         </button>
-        <button type="button" className={reported ? 'reported' : ''} disabled={mine || reported}
-          onClick={() => { videoRef.current?.pause(); setPaused(true); setReporting(true) }} aria-haspopup="dialog"
-          aria-label={mine ? 'You cannot report your own reel' : reported ? 'Reported' : 'Report this reel'} title={mine ? 'You cannot report your own reel' : reported ? 'Reported' : 'Report'}>
-          <Flag size={25} weight={reported ? 'fill' : 'regular'} /><span>{reported ? 'Reported' : 'Report'}</span>
-        </button>
         <div className="reel-more">
           <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="More options"><DotsThree size={26} weight="bold" /></button>
           {menu && (
@@ -638,6 +633,10 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
                 </button>
               )}
               <button type="button" role="menuitem" onClick={copyLink}><LinkIcon size={16} /> Copy link</button>
+              <button type="button" role="menuitem" disabled={mine || reported} title={mine ? 'You cannot report your own reel' : undefined}
+                onClick={() => { setMenu(false); videoRef.current?.pause(); setPaused(true); setReporting(true) }}>
+                <Flag size={16} /> {reported ? 'Reported' : 'Report'}
+              </button>
               {mine && <button type="button" role="menuitem" className="danger" onClick={remove}><Trash size={16} /> Delete</button>}
               <button type="button" role="menuitem" onClick={() => setMenu(false)}>Cancel</button>
             </div>
