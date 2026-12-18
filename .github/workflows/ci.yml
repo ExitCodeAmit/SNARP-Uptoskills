@@ -71,6 +71,8 @@ jobs:
             backend/package-lock.json
             frontend/package-lock.json
       - name: Build
+        env:
+          NODE_ENV: development
         run: npm run build
       - name: Start server
         run: |
@@ -94,7 +96,7 @@ jobs:
         run: npm run restore-check --prefix backend
       - name: Server log
         if: always()
-        run: cat server.log
+        run: '[ -f server.log ] && cat server.log || echo "No server.log found"'
 
   docker:
     runs-on: ubuntu-latest

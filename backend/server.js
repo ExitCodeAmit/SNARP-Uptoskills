@@ -293,7 +293,11 @@ const publicUser = ({
   links,
 })
 const deviceOf = (req) => describeDevice(req?.get('user-agent')).slice(0, 80)
-const appBase = (req) => APP_URL || (IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
+// In local development the API and Vite frontend run on separate ports. Links in emails
+// must open the frontend so its client-side routes can handle verification and password resets.
+const appBase = (req) => APP_URL || (!IS_PRODUCTION && !SERVE_FRONTEND
+  ? 'http://localhost:5173'
+  : IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
 
 const recordLogin = (userId, kind, req) => pool.query(
   'INSERT INTO login_events (user_id, kind, ip, device) VALUES ($1, $2, $3, $4)',
@@ -739,7 +743,7 @@ async function sendVerification(user, req) {
      VALUES ($1, $2, now() + make_interval(hours => $3))`,
     [hash, user.id, VERIFICATION_TTL_HOURS]
   )
-  const base = APP_URL || (IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
+  const base = appBase(req)
   const link = `${base}/verify-email?token=${token}`
   try {
     const { delivered } = await mailer.send({ to: user.email, ...verificationEmail({ name: user.name, link }) })
@@ -801,7 +805,7 @@ app.post('/api/auth/forgot-password', verifyLimiter, resendLimiter, async (req, 
       'INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))',
       [hash, user.id, RESET_TTL_MINUTES]
     )
-    const base = APP_URL || (IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
+    const base = appBase(req)
     // Sent in the background: the reply is the same, and as fast, whether or not the account exists.
     inBackground(
       mailer.send({ to: user.email, ...passwordResetEmail({ name: user.name, link: `${base}/reset-password?token=${token}` }) }),
@@ -5959,6 +5963,21 @@ const storyExtrasLimit = (req, res, next) => (req.method === 'GET' ? next() : au
 app.use('/api/stories', storyExtrasLimit, createStoryRouter({ pool, auth, isPgId }))
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }))
+
+// Older local emails may still point at the API origin. Forward those links to Vite so
+// the React route can submit the token to the API.
+if (!IS_PRODUCTION && !SERVE_FRONTEND) {
+  app.get(['/verify-email', '/reset-password'], (req, res) => {
+    let frontendBase = appBase(req)
+    try {
+      const requestOrigin = `${req.protocol}://${req.get('host')}`
+      if (new URL(frontendBase).origin === requestOrigin) frontendBase = 'http://localhost:5173'
+    } catch {
+      frontendBase = 'http://localhost:5173'
+    }
+    res.redirect(302, `${frontendBase}${req.originalUrl}`)
+  })
+}
 
 if (SERVE_FRONTEND) {
   app.use(express.static(FRONTEND_DIST, {

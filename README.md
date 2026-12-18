@@ -300,7 +300,7 @@ Environment variables read by `backend/server.js`. Local development reads `back
 | `JWT_SECRET` | generated locally | Token signing secret, at least 32 bytes; required in production |
 | `PORT` | `5000` | HTTP port |
 | `TRUST_PROXY` | unset | Proxy hop count or trusted proxy IPs/CIDRs; never `true` |
-| `APP_URL` | request address (development), `http://localhost:PORT` (production) | Public site address used in emailed links. Set it in production; the request Host header is never trusted there |
+| `APP_URL` | `http://localhost:5173` in local development without a built frontend; request address when the API serves the frontend; `http://localhost:PORT` in production | Public site address used in emailed links. Set it when the frontend uses a different address, and in production; the request Host header is never trusted there |
 | `SMTP_URL` | unset | SMTP connection URL for outgoing mail, for example `smtps://user%40gmail.com:app-password@smtp.gmail.com:465` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | unset, `587`, unset, unset, `true` on port 465 | Alternative to `SMTP_URL` |
 | `MAIL_FROM` | `SMTP_USER` | Sender shown on verification emails |
