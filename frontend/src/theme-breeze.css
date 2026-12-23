@@ -471,28 +471,6 @@
   outline-color: var(--blue);
 }
 
-.shell .profile-cover {
-  background: linear-gradient(120deg, #c9f3ea 0%, #d6ecff 55%, #ffe6cf 100%);
-}
-
-:root[data-theme='dark'] .shell .profile-cover {
-  background: linear-gradient(120deg, #123a33 0%, #17294a 55%, #3a2614 100%);
-}
-
-.shell .profile-avatar .avatar {
-  box-shadow: 0 0 0 2px var(--orange);
-}
-
-.shell .profile-stats {
-  border: 0;
-  box-shadow: var(--b-card);
-}
-
-.shell .profile-stat + .profile-stat {
-  border-left: 1px dashed var(--border-strong);
-}
-
-
 .shell .sidebar {
   width: 240px;
 }

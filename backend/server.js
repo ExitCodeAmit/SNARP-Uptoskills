@@ -2080,13 +2080,23 @@ for (const [path, joinColumn, matchColumn] of [['followers', 'follower_id', 'fol
   })
 }
 
+const PROFILE_THEMES = ['navy', 'green', 'purple', 'maroon', 'charcoal']
+
+app.put('/api/me/profile-theme', auth, async (req, res) => {
+  const theme = req.body?.theme
+  if (!PROFILE_THEMES.includes(theme)) return res.status(400).json({ error: 'Choose one of the available themes' })
+  await pool.query(`INSERT INTO user_profiles (user_id, profile_theme) VALUES ($1, $2)
+    ON CONFLICT (user_id) DO UPDATE SET profile_theme = EXCLUDED.profile_theme, updated_at = now()`, [req.userId, theme])
+  res.json({ profile_theme: theme })
+})
+
 app.get('/api/users/:id', optionalAuth, async (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
   const { rows } = await pool.query(
     `SELECT u.id, u.name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS role, u.created_at, u.profile_image_id,
       COALESCE(up.institution, '') AS institution, COALESCE(up.department, '') AS department,
       COALESCE(up.research_interests, '{}') AS research_interests, COALESCE(up.bio, '') AS bio,
-      COALESCE(up.skills, '{}') AS skills, COALESCE(up.links, '[]'::jsonb) AS links,
+      COALESCE(up.skills, '{}') AS skills, COALESCE(up.links, '[]'::jsonb) AS links, COALESCE(up.profile_theme, 'navy') AS profile_theme,
       (SELECT count(*)::int FROM posts WHERE user_id = u.id) AS post_count,
       (SELECT count(*)::int FROM papers p WHERE (p.user_id = u.id OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', u.id))) AND p.status = 'published') AS paper_count,
       (SELECT count(*)::int FROM follows WHERE followee_id = u.id) AS follower_count,
