@@ -4,7 +4,7 @@ import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
   ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Trash, UserPlus, BookmarkSimple,
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
-  Export, FileText, PaperPlaneTilt, GraduationCap, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
+  Export, FileText, ArrowUpRight, Buildings, Heart, GraduationCap, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
   Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
   Hash, SquaresFour, SortAscending, Flag, Checks, GearSix,
 } from '@phosphor-icons/react'
@@ -2344,10 +2344,9 @@ export function UserProfile({ user, onLogout }) {
     !profile.research_interests?.length && 'research interests',
   ].filter(Boolean) : []
   const joined = new Date(profile.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-  const stat = (label, value, Icon, onClick, pressed, weight = 'bold') => (
+  const stat = (label, value, onClick, pressed) => (
     <button type="button" className={`pf-stat ${pressed ? 'is-active' : ''}`} onClick={onClick} aria-pressed={pressed}>
-      <span className="pf-stat-icon" aria-hidden="true"><Icon size={22} weight={weight} /></span>
-      <span className="pf-stat-text"><strong>{value ?? 0}</strong><small>{label}</small></span>
+      <strong>{value ?? 0}</strong><small>{label}</small>
     </button>
   )
   const savedTheme = PROFILE_THEMES.includes(profile.profile_theme) ? profile.profile_theme : 'navy'
@@ -2369,148 +2368,158 @@ export function UserProfile({ user, onLogout }) {
       else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800) }
     } catch { setCopied(false) }
   }
-  const chips = [...new Set([...(profile.skills ?? []), ...(profile.research_interests ?? [])])]
+  const openTab = (next) => {
+    setActiveTab(next)
+    setTimeout(() => document.getElementById('pf-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+  }
+  const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
+  const interests = profile.research_interests ?? []
+  const skills = (profile.skills ?? []).filter((item) => !interests.includes(item))
   const links = profile.links ?? []
-  const portfolio = links.find((item) => /portfolio/i.test(item.label ?? '')) ?? links[0]
-  const otherLinks = links.filter((item) => item !== portfolio)
+  const firstName = profile.name.split(' ')[0]
 
   return (
-    <div className="page profile-page">
-      <section className={`pf pf-theme-${theme}`} aria-label={`${profile.name} profile`}>
-        <div className="pf-hero">
-          <svg className="pf-waves" viewBox="0 0 600 260" preserveAspectRatio="none" aria-hidden="true">
-            <path className="pf-wave-1" d="M120 260 C 280 240, 330 90, 470 30 C 520 10, 570 0, 600 0 L 600 260 Z" />
-            <path className="pf-wave-2" d="M330 260 C 440 235, 470 120, 560 60 C 580 48, 592 42, 600 40 L 600 260 Z" />
-            <path className="pf-wave-line" d="M190 260 C 330 230, 380 100, 500 40 C 545 18, 575 8, 600 4" />
-          </svg>
-          <div className="pf-themes" role="radiogroup" aria-label={isMe ? 'Profile theme' : 'Preview theme'}>
-            <span>Theme</span>
-            {PROFILE_THEMES.map((option) => (
-              <button key={option} type="button" role="radio" aria-checked={theme === option} aria-label={`${option} theme`} title={option}
-                className={`pf-swatch pf-swatch-${option} ${theme === option ? 'is-active' : ''}`} onClick={() => changeTheme(option)} />
-            ))}
-          </div>
-          <div className="pf-identity">
-            <div className="pf-avatar"><Avatar name={profile.name} size="xl" src={profile.avatar_url} /></div>
-            <div className="pf-heading">
-              <h1>{profile.name}</h1>
-              <p className="pf-subtitle">{[profile.department || profile.institution, ROLE_LABEL[profile.role] ?? 'Researcher'].filter(Boolean).join(' · ')}</p>
-              <div className="pf-actions">
-                {isMe
-                  ? <Link className="pf-btn pf-btn-solid" to="/settings"><PencilSimple size={16} /> Edit profile</Link>
-                  : <>
-                    <button type="button" className={`pf-btn ${profile.followed_by_me ? 'pf-btn-outline' : 'pf-btn-solid'}`} onClick={toggleFollow} disabled={following.busy} aria-pressed={profile.followed_by_me}>
-                      {profile.followed_by_me ? <><Check size={16} /> Following</> : 'Follow'}
-                    </button>
-                    <button type="button" className="pf-btn pf-btn-outline" onClick={message}>Message</button>
-                  </>}
-                <button type="button" className="pf-btn pf-btn-icon" onClick={shareProfile} aria-label="Share profile" title={copied ? 'Link copied' : 'Share profile'}>
-                  {copied ? <Check size={18} /> : <Export size={18} />}
-                </button>
-              </div>
+    <div className={`page profile-page pf pf-theme-${theme}`}>
+      <aside className="pf-rail" aria-label={`${profile.name} profile`}>
+        <section className="pf-id">
+          <div className="pf-cover">
+            <div className="pf-themes" role="radiogroup" aria-label={isMe ? 'Profile theme' : 'Preview theme'}>
+              {PROFILE_THEMES.map((option) => (
+                <button key={option} type="button" role="radio" aria-checked={theme === option} aria-label={`${option} theme`} title={isMe ? `Use ${option}` : `Preview ${option}`}
+                  className={`pf-swatch pf-swatch-${option} ${theme === option ? 'is-active' : ''}`} onClick={() => changeTheme(option)} />
+              ))}
             </div>
           </div>
-          {actionError && <p className="field-error pf-error" role="alert">{actionError}</p>}
-        </div>
-
-        <div className="pf-card pf-stats" role="group" aria-label="Profile statistics">
-          {stat('Posts', profile.post_count, FileText, () => setActiveTab('posts'), false, 'fill')}
-          {stat('Papers', profile.paper_count, PaperPlaneTilt, () => setActiveTab('papers'), false, 'fill')}
-          {stat('Followers', profile.follower_count, UsersThree, () => showPeople('followers'), people.tab === 'followers')}
-          {stat('Following', profile.following_count, UserPlus, () => showPeople('following'), people.tab === 'following')}
-        </div>
-
-        <div className="pf-grid">
-          <article className="pf-card pf-about">
-            <h2><FileText size={20} weight="fill" /> About</h2>
-            {profile.bio ? <p className="pf-bio">{profile.bio}</p> : <p className="pf-muted">{isMe ? 'Add a short bio in Settings.' : 'No bio yet.'}</p>}
-            {chips.length > 0 && <div className="pf-chips">{chips.map((chip) => <span key={chip}>{chip}</span>)}</div>}
-          </article>
-          <article className="pf-card pf-education">
-            <h2><GraduationCap size={21} weight="fill" /> Education</h2>
-            {profile.department || profile.institution
-              ? <div className="pf-school">
-                <p>{profile.department || profile.institution}</p>
-                {profile.department && profile.institution && <small>{profile.institution}</small>}
-              </div>
-              : <p className="pf-muted">{isMe ? 'Add your institution in Settings.' : 'Not added yet.'}</p>}
-            <div className="pf-joined"><span><CalendarBlank size={20} /> Joined</span><strong>{joined}</strong></div>
-            {(portfolio || otherLinks.length > 0) && (
-              <div className="pf-links">
-                {otherLinks.map((item) => <a key={item.url} href={item.url} target="_blank" rel="noreferrer" title={item.url}><LinkSimple size={14} /> {item.label}</a>)}
-                {portfolio && <a className="pf-portfolio" href={portfolio.url} target="_blank" rel="noreferrer">View portfolio <ArrowRight size={16} weight="bold" /></a>}
-              </div>
-            )}
-          </article>
-        </div>
-      </section>
-
-      {user && (
-        <ProfileHighlights key={profile.id} profile={profile} isMe={isMe} backgrounds={BACKGROUNDS}
-          renderViewer={({ groups, onClose, onDeleted }) => (
-            <StoryViewer me={user} groups={groups} start={0} onClose={onClose} onSeen={() => {}} onDeleted={onDeleted} onAudience={() => {}} />
-          )} />
-      )}
-
-      {missing.length > 0 && (
-        <Link to="/settings" className="panel profile-nudge">
-          <PencilSimple size={18} />
-          <span><strong>Complete your profile</strong> Add {missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0]} so other researchers can find and follow you.</span>
-          <ArrowRight size={16} />
-        </Link>
-      )}
-
-      {people.tab && (
-        <section className="panel profile-people">
-          <header>
-            <h2>{people.tab === 'followers' ? `Followers of ${isMe ? 'you' : profile.name.split(' ')[0]}` : `${isMe ? 'You follow' : `${profile.name.split(' ')[0]} follows`}`}</h2>
-            <button type="button" className="icon-btn" onClick={() => showPeople(people.tab)} aria-label="Close list"><X size={16} /></button>
-          </header>
-          {people.list.length === 0
-            ? <p className="muted-sm">{people.tab === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}</p>
-            : <div className="people-grid">{people.list.map((person) => (
-              <Link key={person.id} to={`/users/${person.id}`} className="person-card">
-                <Avatar name={person.name} src={person.avatar_url} />
-                <strong>{person.name}</strong>
-                <small>{person.institution || ROLE_LABEL[person.role]}</small>
-              </Link>
-            ))}</div>}
+          <div className="pf-id-body">
+            <div className="pf-avatar"><Avatar name={profile.name} size="xl" src={profile.avatar_url} /></div>
+            <h1>{profile.name}</h1>
+            {(profile.department || profile.institution) && <p className="pf-subtitle">{profile.department || profile.institution}</p>}
+            <div className="pf-tags">
+              <span className="pf-role"><SealCheck size={13} weight="fill" /> {ROLE_LABEL[profile.role] ?? 'Member'}</span>
+              {profile.followed_by_me === true && !isMe && <span className="pf-follows-tag">You follow</span>}
+            </div>
+            <div className="pf-actions">
+              {isMe
+                ? <Link className="pf-btn pf-btn-solid" to="/settings"><PencilSimple size={16} /> Edit profile</Link>
+                : <>
+                  <button type="button" className={`pf-btn ${profile.followed_by_me ? 'pf-btn-outline' : 'pf-btn-solid'}`} onClick={toggleFollow} disabled={following.busy} aria-pressed={profile.followed_by_me}>
+                    {profile.followed_by_me ? <><Check size={16} weight="bold" /> Following</> : <><UserPlus size={16} weight="bold" /> Follow</>}
+                  </button>
+                  <button type="button" className="pf-btn pf-btn-outline" onClick={message}><ChatCircle size={16} weight="bold" /> Message</button>
+                </>}
+              <button type="button" className="pf-btn pf-btn-icon" onClick={shareProfile} aria-label="Share profile" title={copied ? 'Link copied' : 'Copy profile link'}>
+                {copied ? <Check size={17} weight="bold" /> : <Export size={17} />}
+              </button>
+            </div>
+            {copied && <p className="pf-copied" role="status">Profile link copied</p>}
+            {actionError && <p className="field-error pf-error" role="alert">{actionError}</p>}
+          </div>
+          <div className="pf-stats" role="group" aria-label="Profile statistics">
+            {stat('Posts', profile.post_count, () => openTab('posts'), false)}
+            {stat('Papers', profile.paper_count, () => openTab('papers'), false)}
+            {stat('Followers', profile.follower_count, () => showPeople('followers'), people.tab === 'followers')}
+            {stat('Following', profile.following_count, () => showPeople('following'), people.tab === 'following')}
+          </div>
+          <dl className="pf-facts">
+            {profile.institution && <div><dt><Buildings size={16} /><span className="sr-only">Institution</span></dt><dd>{profile.institution}</dd></div>}
+            {profile.department && profile.institution && <div><dt><GraduationCap size={16} /><span className="sr-only">Department</span></dt><dd>{profile.department}</dd></div>}
+            <div><dt><CalendarBlank size={16} /><span className="sr-only">Joined</span></dt><dd>Joined {joined}</dd></div>
+            {links.map((item) => (
+              <div key={item.url}><dt><LinkSimple size={16} /><span className="sr-only">{item.label}</span></dt>
+                <dd><a href={item.url} target="_blank" rel="noreferrer" title={item.url}><span>{item.label}</span><small>{host(item.url)}</small><ArrowUpRight size={13} /></a></dd></div>
+            ))}
+          </dl>
         </section>
-      )}
+      </aside>
 
-      <div className="profile-tabs" role="tablist" aria-label="Profile content">
-        <button role="tab" aria-selected={tab === 'posts'} className={tab === 'posts' ? 'active' : ''} onClick={() => setActiveTab('posts')}>Posts <span>{profile.post_count ?? 0}</span></button>
-        <button role="tab" aria-selected={tab === 'papers'} className={tab === 'papers' ? 'active' : ''} onClick={() => setActiveTab('papers')}>Papers <span>{profile.paper_count ?? 0}</span></button>
+      <div className="pf-main">
+        <section className="pf-panel pf-about" aria-labelledby="pf-about-title">
+          <header className="pf-panel-head"><h2 id="pf-about-title">About</h2></header>
+          {profile.bio
+            ? <p className="pf-bio">{profile.bio}</p>
+            : <p className="pf-muted">{isMe ? <>Tell people what you work on. <Link to="/settings">Add a bio</Link></> : `${firstName} has not written a bio yet.`}</p>}
+          {(interests.length > 0 || skills.length > 0) && (
+            <div className="pf-topics">
+              {interests.length > 0 && <div><h3>Research interests</h3><ul className="pf-chips is-interest">{interests.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+              {skills.length > 0 && <div><h3>Skills</h3><ul className="pf-chips">{skills.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+            </div>
+          )}
+        </section>
+
+        {missing.length > 0 && (
+          <Link to="/settings" className="pf-panel pf-nudge">
+            <span className="pf-nudge-icon"><PencilSimple size={18} /></span>
+            <span className="pf-nudge-text"><strong>Complete your profile</strong><small>Add {missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0]} so researchers can find you.</small></span>
+            <ArrowRight size={16} />
+          </Link>
+        )}
+
+        {people.tab && (
+          <section className="pf-panel pf-people">
+            <header className="pf-panel-head">
+              <h2>{people.tab === 'followers' ? `Followers` : 'Following'} <span>{people.list.length}</span></h2>
+              <button type="button" className="pf-close" onClick={() => showPeople(people.tab)} aria-label="Close list"><X size={16} /></button>
+            </header>
+            {people.list.length === 0
+              ? <p className="pf-muted">{people.tab === 'followers' ? `No one follows ${isMe ? 'you' : firstName} yet.` : `${isMe ? 'You are' : `${firstName} is`} not following anyone yet.`}</p>
+              : <ul className="pf-people-list">{people.list.map((person) => (
+                <li key={person.id}><Link to={`/users/${person.id}`}>
+                  <Avatar name={person.name} src={person.avatar_url} />
+                  <span><strong>{person.name}</strong><small>{person.institution || ROLE_LABEL[person.role]}</small></span>
+                </Link></li>
+              ))}</ul>}
+          </section>
+        )}
+
+        {user && (
+          <ProfileHighlights key={profile.id} profile={profile} isMe={isMe} backgrounds={BACKGROUNDS}
+            renderViewer={({ groups, onClose, onDeleted }) => (
+              <StoryViewer me={user} groups={groups} start={0} onClose={onClose} onSeen={() => {}} onDeleted={onDeleted} onAudience={() => {}} />
+            )} />
+        )}
+
+        <section id="pf-content" className="pf-content" aria-label="Profile content">
+          <div className="pf-tabs" role="tablist" aria-label="Profile content">
+            <button role="tab" aria-selected={tab === 'posts'} className={tab === 'posts' ? 'active' : ''} onClick={() => setActiveTab('posts')}><FileText size={16} weight={tab === 'posts' ? 'fill' : 'regular'} /> Posts <span>{profile.post_count ?? 0}</span></button>
+            <button role="tab" aria-selected={tab === 'papers'} className={tab === 'papers' ? 'active' : ''} onClick={() => setActiveTab('papers')}><BookOpenText size={16} weight={tab === 'papers' ? 'fill' : 'regular'} /> Papers <span>{profile.paper_count ?? 0}</span></button>
+          </div>
+
+          {tab === 'posts' ? (
+            posts.length === 0
+              ? <div className="pf-panel pf-empty">
+                <span className="pf-empty-icon"><ChatCircle size={22} /></span>
+                <h3>{isMe ? 'You have not posted yet' : 'No posts yet'}</h3>
+                <p>{isMe ? 'Share an update, a question or something you are reading.' : `${firstName} has not shared anything yet.`}</p>
+                {isMe && <Link to="/" className="pf-btn pf-btn-solid pf-btn-sm">Write your first post</Link>}
+              </div>
+              : <ul className="post-stack">{posts.map((post) => <PostCard key={post.id} post={post} viewerId={user?.id ?? null} viewerRole={user?.role ?? null} onUpdate={updatePost} onRemove={removePost} onLogout={onLogout} />)}</ul>
+          ) : (
+            profile.papers?.length
+              ? <ul className="pf-papers">
+                {profile.papers.map((paper) => <li key={paper.id}>
+                  <Link to={`/articles/${paper.id}`}>
+                    <span className="pf-paper-top">
+                      <span className="pf-paper-domain">{paper.domain}</span>
+                      {paper.coauthored && <span className="pf-paper-co">Co-author</span>}
+                      <time>{new Date(paper.published_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</time>
+                    </span>
+                    <strong>{paper.title}</strong>
+                    <span className="pf-paper-meta">
+                      <span><Heart size={14} /> {paper.like_count}</span>
+                      <span><ChatCircle size={14} /> {paper.comment_count}</span>
+                      <span className="pf-paper-open">Read paper <ArrowRight size={14} /></span>
+                    </span>
+                  </Link>
+                </li>)}
+              </ul>
+              : <div className="pf-panel pf-empty">
+                <span className="pf-empty-icon"><BookOpenText size={22} /></span>
+                <h3>No published papers yet</h3>
+                <p>{isMe ? (user.role === 'author' ? 'Use Submit paper at the top of the page. Papers you publish or co-author appear here after peer review.' : 'Switch to an Author account in Settings to submit papers.') : 'Published and co-authored papers will appear here.'}</p>
+              </div>
+          )}
+        </section>
       </div>
-
-      {tab === 'posts' ? (
-        posts.length === 0
-          ? <div className="panel profile-empty">
-            <span className="profile-empty-icon"><ChatCircle size={24} /></span>
-            <h3>{isMe ? 'You have not posted yet' : 'No posts yet'}</h3>
-            <p>{isMe ? 'Share an update, a question or something you are reading.' : `${profile.name.split(' ')[0]} has not shared anything yet.`}</p>
-            {isMe && <Link to="/" className="btn btn-primary btn-sm">Write your first post</Link>}
-          </div>
-          : <ul className="post-stack">{posts.map((post) => <PostCard key={post.id} post={post} viewerId={user?.id ?? null} viewerRole={user?.role ?? null} onUpdate={updatePost} onRemove={removePost} onLogout={onLogout} />)}</ul>
-      ) : (
-        profile.papers?.length
-          ? <ul className="panel profile-paper-list">
-            {profile.papers.map((paper) => <li key={paper.id}>
-              <Link to={`/articles/${paper.id}`}>
-                <span className="profile-paper-icon"><BookOpenText size={18} /></span>
-                <span>
-                  <strong>{paper.title}{paper.coauthored && <span className="tag coauthor-tag">Co-author</span>}</strong>
-                  <small>{paper.domain} · {new Date(paper.published_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · {paper.like_count} {paper.like_count === 1 ? 'like' : 'likes'} · {paper.comment_count} {paper.comment_count === 1 ? 'comment' : 'comments'}</small>
-                </span>
-              </Link>
-            </li>)}
-          </ul>
-          : <div className="panel profile-empty">
-            <span className="profile-empty-icon"><BookOpenText size={24} /></span>
-            <h3>No published papers yet</h3>
-            <p>{isMe ? (user.role === 'author' ? 'Use Submit paper at the top of the page. Papers you publish or co-author appear here after peer review.' : 'Switch to an Author account in Settings to submit papers.') : 'Published and co-authored papers will appear here.'}</p>
-          </div>
-      )}
     </div>
   )
 }
