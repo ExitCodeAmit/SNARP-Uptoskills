@@ -2187,6 +2187,34 @@ app.put('/api/auth/me/photo', auth, writeLimiter, upload.single('photo'), async 
   }
 })
 
+app.delete('/api/auth/me/photo', auth, writeLimiter, async (req, res) => {
+  const client = await pool.connect()
+  let transactionStarted = false
+  try {
+    await client.query('BEGIN')
+    transactionStarted = true
+    const { rows } = await client.query('SELECT profile_image_id FROM users WHERE id = $1 FOR UPDATE', [req.userId])
+    const previousImageId = rows[0]?.profile_image_id
+    await client.query('UPDATE users SET profile_image_id = NULL WHERE id = $1', [req.userId])
+    if (previousImageId) {
+      await client.query(
+        `DELETE FROM images WHERE id = $1
+          AND NOT EXISTS (SELECT 1 FROM posts WHERE image_id = $1)
+          AND NOT EXISTS (SELECT 1 FROM users WHERE profile_image_id = $1)`,
+        [previousImageId]
+      )
+    }
+    await client.query('COMMIT')
+    transactionStarted = false
+    res.json({ avatar_url: null })
+  } catch (err) {
+    if (transactionStarted) await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+})
+
 const POST_SELECT = `
   SELECT p.id, p.body, p.image_id, p.created_at, p.updated_at, p.user_id, u.name AS author_name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS author_role,
     CASE WHEN u.profile_image_id IS NULL THEN NULL ELSE '/api/images/' || u.profile_image_id::text END AS author_avatar_url,

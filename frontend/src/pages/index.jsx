@@ -23,6 +23,7 @@ import useChat from '../useChat'
 import PaperChatThread, { AiMark } from './ChatPage'
 import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import MyReports from '../components/MyReports'
+import { AccountOverview, ProfileForm } from '../components/ProfileSettings'
 import NotificationItem from '../components/NotificationItem'
 import { NOTIFICATION_FILTERS, markNotificationRead, notificationDay } from '../notifications'
 import { Stars, StatusTag } from './review'
@@ -1773,15 +1774,16 @@ export function MySubmissions() {
 }
 
 const SETTINGS_TABS = [
-  { key: 'profile', label: 'Profile', hint: 'Photo, name and research details', icon: UserCircle },
-  { key: 'appearance', label: 'Appearance', hint: 'Theme, text size and motion', icon: Palette },
-  { key: 'notifications', label: 'Notifications', hint: 'Choose which alerts you get', icon: Bell },
-  { key: 'privacy', label: 'Privacy', hint: 'Messages, leaderboard and your data', icon: ShieldCheck },
-  { key: 'account', label: 'Account', hint: 'Account type, close friends and deletion', icon: IdentificationCard },
-  { key: 'security', label: 'Security', hint: 'Password and devices', icon: LockKey },
-  { key: 'reports', label: 'My reports', hint: 'Reports you sent and their status', icon: Flag },
-  { key: 'help', label: 'Help', hint: 'Questions and contact', icon: Question, mobileOnly: true },
+  { key: 'profile', group: 'Profile', label: 'Profile', hint: 'Photo, name and research details', icon: UserCircle },
+  { key: 'appearance', group: 'Preferences', label: 'Appearance', hint: 'Theme, text size and motion', icon: Palette },
+  { key: 'notifications', group: 'Preferences', label: 'Notifications', hint: 'Choose which alerts you get', icon: Bell },
+  { key: 'account', group: 'Account and security', label: 'Account', hint: 'Account type, close friends and deletion', icon: IdentificationCard },
+  { key: 'security', group: 'Account and security', label: 'Security', hint: 'Password and devices', icon: LockKey },
+  { key: 'privacy', group: 'Account and security', label: 'Privacy', hint: 'Messages, leaderboard and your data', icon: ShieldCheck },
+  { key: 'reports', group: 'Activity', label: 'My reports', hint: 'Reports you sent and their status', icon: Flag },
+  { key: 'help', group: 'Activity', label: 'Help', hint: 'Questions and contact', icon: Question, mobileOnly: true },
 ]
+const SETTINGS_GROUPS = [...new Set(SETTINGS_TABS.map((item) => item.group))]
 
 const ACCOUNT_TYPES = [
   { role: 'user', title: 'Member', icon: BookOpenText, text: 'Post, comment, follow and join communities.' },
@@ -2021,56 +2023,10 @@ function PrivacySection() {
 
 export function Settings({ user, onUserUpdate, onAccountDeleted }) {
   const [params, setParams] = useSearchParams()
-  const [profile, setProfile] = useState(() => ({
-    name: user.name ?? '',
-    institution: user.institution ?? '',
-    department: user.department ?? '',
-    bio: user.bio ?? '',
-    research_interests: user.research_interests ?? [],
-    skills: user.skills ?? [],
-    links: user.links ?? [],
-  }))
-  const [saved, setSaved] = useState(false)
-  const [saveError, setSaveError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [photoError, setPhotoError] = useState('')
-  const [photoSaving, setPhotoSaving] = useState(false)
-  const photoInput = useRef(null)
+  const [profileDirty, setProfileDirty] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deletePassword, setDeletePassword] = useState('')
   const [deleteState, setDeleteState] = useState({ saving: false, error: '' })
-
-  const setField = (field, value) => {
-    setSaved(false)
-    setProfile((current) => ({ ...current, [field]: value }))
-  }
-
-  const saveProfile = async (event) => {
-    event.preventDefault()
-    setSaving(true)
-    setSaveError('')
-    setSaved(false)
-    try {
-      const updated = await api('/auth/me', {
-        method: 'PUT',
-        body: {
-          ...profile,
-          research_interests: Array.isArray(profile.research_interests)
-            ? profile.research_interests
-            : profile.research_interests.split(/[,\n]/),
-          skills: Array.isArray(profile.skills) ? profile.skills : profile.skills.split(/[,\n]/),
-          links: profile.links.filter((link) => link.label.trim() && link.url.trim()),
-        },
-      })
-      setProfile((current) => ({ ...current, ...updated }))
-      onUserUpdate(updated)
-      setSaved(true)
-    } catch (err) {
-      setSaveError(err.message)
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const deleteAccount = async (event) => {
     event.preventDefault()
@@ -2083,137 +2039,42 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
     }
   }
 
-  const uploadPhoto = async (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    if (file.size > 5 * 1024 * 1024) {
-      setPhotoError('Photo must be 5 MB or smaller')
-      return
-    }
-
-    setPhotoError('')
-    setPhotoSaving(true)
-    try {
-      const form = new FormData()
-      form.append('photo', file)
-      const result = await api('/auth/me/photo', { method: 'PUT', body: form })
-      onUserUpdate({ ...user, avatar_url: result.avatar_url })
-    } catch (err) {
-      setPhotoError(err.message)
-    } finally {
-      setPhotoSaving(false)
-    }
-  }
-
   const tab = SETTINGS_TABS.some((item) => item.key === params.get('tab')) ? params.get('tab') : 'profile'
   const current = SETTINGS_TABS.find((item) => item.key === tab)
-  const openTab = (key) => setParams(key === 'profile' ? {} : { tab: key }, { replace: true })
+  const openTab = async (key) => {
+    if (key === tab) return
+    if (tab === 'profile' && profileDirty && !(await askConfirm({ title: 'Leave without saving?', message: 'Your profile changes will be lost.', confirmText: 'Leave', cancelText: 'Keep editing' }))) return
+    setProfileDirty(false)
+    setParams(key === 'profile' ? {} : { tab: key }, { replace: true })
+  }
 
   return (
-    <div className="page page-wide settings-layout">
-      <PageHeader title="Settings" sub="Profile, appearance, alerts, privacy and security." />
-      <div className="settings-shell">
-        <nav className="settings-nav" aria-label="Settings sections">
-          {SETTINGS_TABS.map(({ key, label, icon: Icon, mobileOnly }) => (
-            <button key={key} type="button" className={`${tab === key ? 'active' : ''} ${mobileOnly ? 'settings-tab-mobile' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => openTab(key)}>
-              <span className="settings-nav-icon"><Icon size={17} weight={tab === key ? 'fill' : 'regular'} /></span>
-              <strong>{label}</strong>
-            </button>
+    <div className="page page-wide settings-layout acct">
+      <header className="acct-page-head">
+        <h1>Settings</h1>
+        <p>Manage your profile, preferences and account security.</p>
+      </header>
+      <AccountOverview user={user} onUserUpdate={onUserUpdate} />
+      <div className="settings-shell acct-shell">
+        <nav className="settings-nav acct-nav" aria-label="Settings sections">
+          {SETTINGS_GROUPS.map((group) => (
+            <div className="acct-nav-group" key={group}>
+              <span className="acct-nav-label">{group}</span>
+              {SETTINGS_TABS.filter((item) => item.group === group).map(({ key, label, icon: Icon, mobileOnly }) => (
+                <button key={key} type="button" className={`${tab === key ? 'active' : ''} ${mobileOnly ? 'settings-tab-mobile' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => openTab(key)}>
+                  <span className="settings-nav-icon"><Icon size={17} weight={tab === key ? 'fill' : 'regular'} /></span>
+                  <strong>{label}</strong>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="settings-panes" aria-label={current.label}>
-          <div className="settings-pane-head">
-            <span className="settings-pane-icon"><current.icon size={20} weight="fill" /></span>
-            <div>
-              <h2>{current.label}</h2>
-              <p>{current.hint}</p>
-            </div>
+        <div className="settings-panes acct-pane" key={tab} aria-label={current.label}>
+          <div className="acct-pane-head">
+            <h2>{current.label}</h2>
+            <p>{current.hint}</p>
           </div>
-          {tab === 'profile' && <>
-          {saved && <p className="notice" role="status">Profile updated.</p>}
-          {saveError && <p className="alert" role="alert">{saveError}</p>}
-          {profile && <form className="panel settings-section" onSubmit={saveProfile}>
-            <div className="settings-section-head">
-              <h2>Public profile</h2>
-              <p>Visible to everyone.</p>
-            </div>
-            <div className="settings-fields">
-            <div className="settings-avatar">
-              <Avatar name={user.name} size="lg" src={user.avatar_url} />
-              <span className="settings-avatar-text">
-                <strong>{user.name}</strong>
-                <small>JPG, PNG, GIF or WebP</small>
-              </span>
-              <input
-                ref={photoInput}
-                type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp"
-                hidden
-                onChange={uploadPhoto}
-              />
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => photoInput.current?.click()}
-                disabled={photoSaving}
-              >
-                {photoSaving ? 'Uploading…' : user.avatar_url ? 'Change photo' : 'Choose photo'}
-              </button>
-            </div>
-            {photoError && <p className="alert" role="alert">{photoError}</p>}
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="s-name">Full name</label>
-                <input id="s-name" maxLength={100} value={profile.name} onChange={(e) => setField('name', e.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor="s-email">Email</label>
-                <input id="s-email" defaultValue={user.email} disabled />
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="s-aff">Affiliation</label>
-                <input id="s-aff" maxLength={200} value={profile.institution} onChange={(e) => setField('institution', e.target.value)} placeholder="University or organisation" />
-              </div>
-              <div className="field">
-                <label htmlFor="s-department">Department</label>
-                <input id="s-department" maxLength={160} value={profile.department} onChange={(e) => setField('department', e.target.value)} placeholder="Department or faculty" />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="s-bio">Bio</label>
-              <textarea id="s-bio" rows={3} maxLength={2000} value={profile.bio} onChange={(e) => setField('bio', e.target.value)} placeholder="A line about your research interests" />
-            </div>
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="s-interests">Research interests</label>
-                <input id="s-interests" maxLength={1600} value={Array.isArray(profile.research_interests) ? profile.research_interests.join(', ') : profile.research_interests} onChange={(e) => setField('research_interests', e.target.value)} placeholder="AI, education, biology" />
-                <small className="field-hint">Separate with commas</small>
-              </div>
-              <div className="field">
-                <label htmlFor="s-skills">Skills and expertise</label>
-                <input id="s-skills" maxLength={1800} value={Array.isArray(profile.skills) ? profile.skills.join(', ') : profile.skills} onChange={(e) => setField('skills', e.target.value)} placeholder="Data analysis, literature review" />
-                <small className="field-hint">Separate with commas</small>
-              </div>
-            </div>
-            <div className="field">
-              <label>Professional links (HTTPS)</label>
-              {profile.links.map((link, index) => <div className="form-row profile-link-row" key={index}>
-                <input aria-label={`Link ${index + 1} label`} maxLength={40} value={link.label} onChange={(e) => setField('links', profile.links.map((item, i) => i === index ? { ...item, label: e.target.value } : item))} placeholder="Website, ORCID…" />
-                <input aria-label={`Link ${index + 1} URL`} type="url" maxLength={500} value={link.url} onChange={(e) => setField('links', profile.links.map((item, i) => i === index ? { ...item, url: e.target.value } : item))} placeholder="https://example.edu/~you" />
-                <button type="button" className="link-danger" onClick={() => setField('links', profile.links.filter((_, i) => i !== index))}>Remove</button>
-              </div>)}
-              <button type="button" className="btn btn-ghost btn-sm add-link" onClick={() => setField('links', [...profile.links, { label: '', url: '' }])} disabled={profile.links.length >= 5}><Plus size={14} /> Add link</button>
-            </div>
-            <div className="form-actions settings-save">
-              <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
-              <Link className="btn btn-ghost" to={`/users/${user.id}`}>View profile</Link>
-            </div>
-            </div>
-          </form>}
-          </>}
+          {tab === 'profile' && <ProfileForm user={user} onUserUpdate={onUserUpdate} onDirtyChange={setProfileDirty} />}
           {tab === 'appearance' && <>
           <ThemeSection />
           <DisplaySection />
