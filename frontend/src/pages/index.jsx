@@ -4,7 +4,7 @@ import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
   ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Trash, UserPlus, BookmarkSimple,
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
-  Export, Article, PaperPlaneTilt, GraduationCap, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
+  Export, FileText, PaperPlaneTilt, GraduationCap, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
   Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
   Hash, SquaresFour, SortAscending, Flag, Checks, GearSix,
 } from '@phosphor-icons/react'
@@ -2418,6 +2418,7 @@ export function UserProfile({ user, onLogout }) {
   const [peopleState, setPeople] = useState({ profileId: null, tab: null, list: [] })
   const [tabState, setTabState] = useState({ profileId: null, tab: null })
   const [copied, setCopied] = useState(false)
+  const [previewTheme, setPreviewTheme] = useState({ profileId: null, theme: null })
   useEffect(() => {
     let active = true
     const query = pinnedPost ? `?post=${encodeURIComponent(pinnedPost)}` : ''
@@ -2482,15 +2483,17 @@ export function UserProfile({ user, onLogout }) {
     !profile.research_interests?.length && 'research interests',
   ].filter(Boolean) : []
   const joined = new Date(profile.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-  const stat = (label, value, Icon, onClick, pressed) => (
+  const stat = (label, value, Icon, onClick, pressed, weight = 'bold') => (
     <button type="button" className={`pf-stat ${pressed ? 'is-active' : ''}`} onClick={onClick} aria-pressed={pressed}>
-      <span className="pf-stat-icon" aria-hidden="true"><Icon size={20} /></span>
+      <span className="pf-stat-icon" aria-hidden="true"><Icon size={22} weight={weight} /></span>
       <span className="pf-stat-text"><strong>{value ?? 0}</strong><small>{label}</small></span>
     </button>
   )
-  const theme = PROFILE_THEMES.includes(profile.profile_theme) ? profile.profile_theme : 'navy'
+  const savedTheme = PROFILE_THEMES.includes(profile.profile_theme) ? profile.profile_theme : 'navy'
+  const theme = !isMe && previewTheme.profileId === profile.id ? previewTheme.theme : savedTheme
   const changeTheme = async (next) => {
-    const previous = theme
+    if (!isMe) return setPreviewTheme({ profileId: profile.id, theme: next })
+    const previous = savedTheme
     setResult((current) => ({ ...current, profile: { ...current.profile, profile_theme: next } }))
     try { await api('/me/profile-theme', { method: 'PUT', body: { theme: next } }) }
     catch (err) {
@@ -2514,19 +2517,18 @@ export function UserProfile({ user, onLogout }) {
     <div className="page profile-page">
       <section className={`pf pf-theme-${theme}`} aria-label={`${profile.name} profile`}>
         <div className="pf-hero">
-          <svg className="pf-waves" viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M120 220 C 210 170, 250 90, 400 40 L 400 220 Z" />
-            <path d="M200 220 C 280 180, 320 120, 400 100 L 400 220 Z" />
+          <svg className="pf-waves" viewBox="0 0 600 260" preserveAspectRatio="none" aria-hidden="true">
+            <path className="pf-wave-1" d="M120 260 C 280 240, 330 90, 470 30 C 520 10, 570 0, 600 0 L 600 260 Z" />
+            <path className="pf-wave-2" d="M330 260 C 440 235, 470 120, 560 60 C 580 48, 592 42, 600 40 L 600 260 Z" />
+            <path className="pf-wave-line" d="M190 260 C 330 230, 380 100, 500 40 C 545 18, 575 8, 600 4" />
           </svg>
-          {isMe && (
-            <div className="pf-themes" role="radiogroup" aria-label="Profile theme">
-              <span>Theme</span>
-              {PROFILE_THEMES.map((option) => (
-                <button key={option} type="button" role="radio" aria-checked={theme === option} aria-label={`${option} theme`} title={option}
-                  className={`pf-swatch pf-swatch-${option} ${theme === option ? 'is-active' : ''}`} onClick={() => changeTheme(option)} />
-              ))}
-            </div>
-          )}
+          <div className="pf-themes" role="radiogroup" aria-label={isMe ? 'Profile theme' : 'Preview theme'}>
+            <span>Theme</span>
+            {PROFILE_THEMES.map((option) => (
+              <button key={option} type="button" role="radio" aria-checked={theme === option} aria-label={`${option} theme`} title={option}
+                className={`pf-swatch pf-swatch-${option} ${theme === option ? 'is-active' : ''}`} onClick={() => changeTheme(option)} />
+            ))}
+          </div>
           <div className="pf-identity">
             <div className="pf-avatar"><Avatar name={profile.name} size="xl" src={profile.avatar_url} /></div>
             <div className="pf-heading">
@@ -2551,31 +2553,31 @@ export function UserProfile({ user, onLogout }) {
         </div>
 
         <div className="pf-card pf-stats" role="group" aria-label="Profile statistics">
-          {stat('Posts', profile.post_count, Article, () => setActiveTab('posts'), false)}
-          {stat('Papers', profile.paper_count, PaperPlaneTilt, () => setActiveTab('papers'), false)}
+          {stat('Posts', profile.post_count, FileText, () => setActiveTab('posts'), false, 'fill')}
+          {stat('Papers', profile.paper_count, PaperPlaneTilt, () => setActiveTab('papers'), false, 'fill')}
           {stat('Followers', profile.follower_count, UsersThree, () => showPeople('followers'), people.tab === 'followers')}
           {stat('Following', profile.following_count, UserPlus, () => showPeople('following'), people.tab === 'following')}
         </div>
 
         <div className="pf-grid">
           <article className="pf-card pf-about">
-            <h2><Article size={18} weight="fill" /> About</h2>
+            <h2><FileText size={20} weight="fill" /> About</h2>
             {profile.bio ? <p className="pf-bio">{profile.bio}</p> : <p className="pf-muted">{isMe ? 'Add a short bio in Settings.' : 'No bio yet.'}</p>}
             {chips.length > 0 && <div className="pf-chips">{chips.map((chip) => <span key={chip}>{chip}</span>)}</div>}
           </article>
           <article className="pf-card pf-education">
-            <h2><GraduationCap size={18} weight="fill" /> Education</h2>
+            <h2><GraduationCap size={21} weight="fill" /> Education</h2>
             {profile.department || profile.institution
               ? <div className="pf-school">
-                {profile.department && <strong>{profile.department}</strong>}
-                {profile.institution && <span>{profile.institution}</span>}
+                <p>{profile.department || profile.institution}</p>
+                {profile.department && profile.institution && <small>{profile.institution}</small>}
               </div>
               : <p className="pf-muted">{isMe ? 'Add your institution in Settings.' : 'Not added yet.'}</p>}
-            <div className="pf-joined"><span><CalendarBlank size={17} /> Joined</span><strong>{joined}</strong></div>
+            <div className="pf-joined"><span><CalendarBlank size={20} /> Joined</span><strong>{joined}</strong></div>
             {(portfolio || otherLinks.length > 0) && (
               <div className="pf-links">
-                {otherLinks.map((item) => <a key={item.url} href={item.url} target="_blank" rel="noreferrer"><LinkSimple size={14} /> {item.label}</a>)}
-                {portfolio && <a className="pf-portfolio" href={portfolio.url} target="_blank" rel="noreferrer">View portfolio <ArrowRight size={15} /></a>}
+                {otherLinks.map((item) => <a key={item.url} href={item.url} target="_blank" rel="noreferrer" title={item.url}><LinkSimple size={14} /> {item.label}</a>)}
+                {portfolio && <a className="pf-portfolio" href={portfolio.url} target="_blank" rel="noreferrer">View portfolio <ArrowRight size={16} weight="bold" /></a>}
               </div>
             )}
           </article>
