@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, CheckCircle, LockSimple, PencilSimple, Plus, Trash, WarningCircle } from '@phosphor-icons/react'
+import { Buildings, Check, CheckCircle, EnvelopeSimple, GraduationCap, Lightbulb, LinkSimple, LockSimple, PencilSimple, Plus, Quotes, Trash, UserCircle, WarningCircle, Wrench } from '@phosphor-icons/react'
 import { api } from '../api'
 import TagInput from './TagInput'
 
 const FIELDS = [
-  { key: 'name', label: 'Full name', hint: 'Shown on your posts, papers and messages.', type: 'text', max: 100, required: true, autoComplete: 'name' },
-  { key: 'institution', label: 'Affiliation', hint: 'University, lab or organisation.', type: 'text', max: 200, placeholder: 'University or organisation', autoComplete: 'organization' },
-  { key: 'department', label: 'Department', hint: 'Faculty, school or programme.', type: 'text', max: 160, placeholder: 'Department or faculty' },
-  { key: 'bio', label: 'Bio', hint: 'A short introduction for other researchers.', type: 'textarea', max: 2000, placeholder: 'What you research, study or build' },
-  { key: 'research_interests', label: 'Research interests', hint: 'Press Enter or comma to add. Up to 20.', type: 'tags', max: 20, itemMax: 80, placeholder: 'AI, education, biology' },
-  { key: 'skills', label: 'Skills', hint: 'Press Enter or comma to add. Up to 30.', type: 'tags', max: 30, itemMax: 60, placeholder: 'Data analysis, literature review' },
-  { key: 'links', label: 'Links', hint: 'Website, ORCID, GitHub or portfolio. HTTPS only, up to 5.', type: 'links', max: 5 },
+  { key: 'name', icon: UserCircle, label: 'Full name', hint: 'Shown on your posts, papers and messages.', type: 'text', max: 100, required: true, autoComplete: 'name' },
+  { key: 'institution', icon: Buildings, label: 'Affiliation', hint: 'University, lab or organisation.', type: 'text', max: 200, placeholder: 'University or organisation', autoComplete: 'organization' },
+  { key: 'department', icon: GraduationCap, label: 'Department', hint: 'Faculty, school or programme.', type: 'text', max: 160, placeholder: 'Department or faculty' },
+  { key: 'bio', icon: Quotes, label: 'Bio', hint: 'A short introduction for other researchers.', type: 'textarea', max: 2000, placeholder: 'What you research, study or build' },
+  { key: 'research_interests', icon: Lightbulb, label: 'Research interests', hint: 'Press Enter or comma to add. Up to 20.', type: 'tags', max: 20, itemMax: 80, placeholder: 'AI, education, biology' },
+  { key: 'skills', icon: Wrench, label: 'Skills', hint: 'Press Enter or comma to add. Up to 30.', type: 'tags', max: 30, itemMax: 60, placeholder: 'Data analysis, literature review' },
+  { key: 'links', icon: LinkSimple, label: 'Links', hint: 'Website, ORCID, GitHub or portfolio. HTTPS only, up to 5.', type: 'links', max: 5 },
 ]
 
 const snapshot = (user) => ({
@@ -127,20 +127,21 @@ export default function PersonalDetails({ user, email, focus, onFocusHandled, on
   return (
     <div className="pv-rows">
       <div className="pv-row is-locked">
-        <div className="pv-row-label"><span>Email</span><small>Used to sign in. Only you can see it.</small></div>
+        <div className="pv-row-label"><span className="pv-row-icon"><EnvelopeSimple size={16} weight="fill" /></span><span>Email</span></div>
         <div className="pv-row-value"><p>{email}</p></div>
-        <span className="pv-row-lock" title="Email can't be changed here"><LockSimple size={15} /></span>
+        <span className="pv-row-lock" title="Used to sign in. Only you can see it."><LockSimple size={15} /> Private</span>
       </div>
       {FIELDS.map((field) => {
         const open = editing === field.key
         return (
           <form key={field.key} ref={(node) => { rowRefs.current[field.key] = node }} className={`pv-row ${open ? 'is-editing' : ''} ${flash === field.key ? 'is-saved' : ''}`} onSubmit={save} onKeyDown={open ? keyDown : undefined} noValidate>
             <div className="pv-row-label">
+              <span className="pv-row-icon"><field.icon size={16} weight="fill" /></span>
               <label htmlFor={open ? `pv-edit-${field.key}` : undefined}>{field.label}</label>
-              <small>{field.hint}</small>
             </div>
             <div className="pv-row-value">
               {open ? <>
+                <small className="pv-row-hint">{field.hint}</small>
                 {editor(field)}
                 {state.error && <p className="pv-row-error" role="alert"><WarningCircle size={14} weight="fill" /> {state.error}</p>}
                 <div className="pv-row-actions">
