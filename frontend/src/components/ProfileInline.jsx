@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Buildings, Check, CheckCircle, EnvelopeSimple, GraduationCap, Lightbulb, LinkSimple, LockSimple, PencilSimple, Plus, Quotes, Trash, UserCircle, WarningCircle, Wrench } from '@phosphor-icons/react'
 import { api } from '../api'
 import TagInput from './TagInput'
+import { MoreList, ReadMore } from './ReadMore'
 
 const FIELDS = [
   { key: 'name', icon: UserCircle, label: 'Full name', hint: 'Shown on your posts, papers and messages.', type: 'text', max: 100, required: true, autoComplete: 'name' },
@@ -24,9 +25,10 @@ const snapshot = (user) => ({
 })
 
 function Display({ field, value }) {
-  if (field.type === 'tags') return value.length ? <ul className="pv-row-tags">{value.map((item) => <li key={item}>{item}</li>)}</ul> : null
-  if (field.type === 'links') return value.length ? <ul className="pv-row-links">{value.map((link) => <li key={link.url}><strong>{link.label}</strong><span>{link.url.replace(/^https:\/\//, '').replace(/\/$/, '')}</span></li>)}</ul> : null
-  return value ? <p className={field.type === 'textarea' ? 'is-long' : ''}>{value}</p> : null
+  if (field.type === 'tags') return value.length ? <div className="pv-row-more"><MoreList items={value} limit={8} className="pv-row-tags" render={(item) => <li key={item}>{item}</li>} /></div> : null
+  if (field.type === 'links') return value.length ? <div className="pv-row-more"><MoreList items={value} limit={3} moreLabel="links" className="pv-row-links" render={(link) => <li key={link.url}><strong>{link.label}</strong><span>{link.url.replace(/^https:\/\//, '').replace(/\/$/, '')}</span></li>} /></div> : null
+  if (field.type === 'textarea') return value ? <ReadMore text={value} lines={3} className="pv-row-long" /> : null
+  return value ? <p>{value}</p> : null
 }
 
 export default function PersonalDetails({ user, email, focus, onFocusHandled, onSaved }) {

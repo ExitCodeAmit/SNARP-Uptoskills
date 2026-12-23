@@ -2136,12 +2136,23 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
      ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC LIMIT 20`,
     [user.id]
   )
+  const activity = await pool.query(
+    `SELECT to_char(day, 'YYYY-MM-DD') AS day, count(*)::int AS count FROM (
+       SELECT (created_at AT TIME ZONE 'UTC')::date AS day FROM posts WHERE user_id = $1 AND created_at > now() - interval '18 weeks'
+       UNION ALL
+       SELECT (COALESCE(published_at, created_at) AT TIME ZONE 'UTC')::date FROM papers
+        WHERE (user_id = $1 OR authors @> jsonb_build_array(jsonb_build_object('user_id', $1::int))) AND status = 'published'
+          AND COALESCE(published_at, created_at) > now() - interval '18 weeks'
+     ) entries GROUP BY day`,
+    [user.id]
+  )
   const { profile_image_id, ...publicProfile } = user
   res.json({
     ...publicProfile,
     avatar_url: profile_image_id ? `/api/images/${profile_image_id}` : null,
     posts: posts.rows,
     papers: papers.rows,
+    activity: Object.fromEntries(activity.rows.map((row) => [row.day, row.count])),
   })
 })
 

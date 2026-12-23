@@ -25,6 +25,8 @@ import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '
 import MyReports from '../components/MyReports'
 import { AccountOverview, ProfileForm } from '../components/ProfileSettings'
 import PersonalDetails from '../components/ProfileInline'
+import { ActivityGrid, ResearchMap } from '../components/ProfileArt'
+import { MoreList, ReadMore } from '../components/ReadMore'
 import { profileCompletion } from '../profileCompleteness'
 import NotificationItem from '../components/NotificationItem'
 import { NOTIFICATION_FILTERS, markNotificationRead, notificationDay } from '../notifications'
@@ -2444,8 +2446,9 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
     <div className={`page profile-page pv pv-theme-${theme}`}>
       <header className="pv-stage">
         <div className="pv-stage-art" aria-hidden="true"><i /><i /><i /></div>
+        <ResearchMap seed={`${profile.id}-${interests.join('|')}`} hubs={interests.length + 1} />
         <div className="pv-stage-top">
-          <span className="pv-kicker">{isMe ? 'Your profile' : 'Researcher'}</span>
+          <span className="pv-kicker">{isMe ? 'Your profile' : 'Researcher'}<b>No. {String(profile.id).padStart(5, '0')}</b></span>
           <div className="pv-themes" role="radiogroup" aria-label={isMe ? 'Profile theme' : 'Preview theme'}>
             {PROFILE_THEMES.map((option) => (
               <button key={option} type="button" role="radio" aria-checked={theme === option} aria-label={`${option} theme`} title={isMe ? `Use ${option}` : `Preview ${option}`}
@@ -2519,7 +2522,7 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
           <Quotes className="pv-about-mark" size={84} weight="fill" aria-hidden="true" />
           {tileHead('About', Quotes)}
           {profile.bio
-            ? <p className="pv-bio">{profile.bio}</p>
+            ? <ReadMore text={profile.bio} lines={4} className="pv-bio" />
             : <p className="pv-tile-empty">{isMe ? <>Tell people what you work on. <button type="button" onClick={() => startField('bio')}>Write a bio</button></> : `${firstName} has not written a bio yet.`}</p>}
         </article>
 
@@ -2535,8 +2538,8 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
         <article className="pv-tile pv-expertise">
           {tileHead('Expertise', Lightbulb)}
           {interests.length > 0 || skills.length > 0 ? <>
-            {interests.length > 0 && <div className="pv-chip-group"><small>Research interests</small><ul className="pv-chips is-accent">{interests.map((item) => <li key={item}>{item}</li>)}</ul></div>}
-            {skills.length > 0 && <div className="pv-chip-group"><small>Skills</small><ul className="pv-chips">{skills.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+            {interests.length > 0 && <div className="pv-chip-group"><small>Research interests</small><MoreList items={interests} limit={6} className="pv-chips is-accent" render={(item) => <li key={item}>{item}</li>} /></div>}
+            {skills.length > 0 && <div className="pv-chip-group"><small>Skills</small><MoreList items={skills} limit={6} className="pv-chips" render={(item) => <li key={item}>{item}</li>} /></div>}
           </> : <p className="pv-tile-empty">{isMe ? <button type="button" onClick={() => startField('interests')}>Add research interests</button> : 'Nothing listed yet.'}</p>}
         </article>
 
@@ -2551,9 +2554,9 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
 
         <article className="pv-tile pv-links">
           {tileHead('Links', LinkSimple)}
-          {links.length ? <ul>{links.map((item) => (
+          {links.length ? <MoreList items={links} limit={3} moreLabel={links.length - 3 === 1 ? 'link' : 'links'} render={(item) => (
             <li key={item.url}><a href={item.url} target="_blank" rel="noreferrer" title={item.url}><span className="pv-link-dot" aria-hidden="true">{item.label.slice(0, 1).toUpperCase()}</span><span><strong>{item.label}</strong><small>{host(item.url)}</small></span><ArrowUpRight size={14} /></a></li>
-          ))}</ul> : <p className="pv-tile-empty">{isMe ? <button type="button" onClick={() => startField('links')}>Add a link</button> : 'No links yet.'}</p>}
+          )} /> : <p className="pv-tile-empty">{isMe ? <button type="button" onClick={() => startField('links')}>Add a link</button> : 'No links yet.'}</p>}
         </article>
 
         {isMe ? (
@@ -2575,6 +2578,10 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
             <small>{joinedDate.toLocaleDateString(undefined, { month: 'long' })} · {ROLE_LABEL[profile.role] ?? 'Member'}</small>
           </article>
         )}
+        <article className="pv-tile pv-heat-tile">
+          {tileHead('Activity', Pulse)}
+          <ActivityGrid activity={profile.activity} />
+        </article>
       </section>
 
       {people.tab && (
@@ -2585,12 +2592,12 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
           </header>
           {people.list.length === 0
             ? <p className="pv-tile-empty">{people.tab === 'followers' ? `No one follows ${isMe ? 'you' : firstName} yet.` : `${isMe ? 'You are' : `${firstName} is`} not following anyone yet.`}</p>
-            : <ul>{people.list.map((person) => (
+            : <MoreList items={people.list} limit={12} moreLabel={people.list.length - 12 === 1 ? 'person' : 'people'} render={(person) => (
               <li key={person.id}><Link to={`/users/${person.id}`}>
                 <Avatar name={person.name} src={person.avatar_url} />
                 <span><strong>{person.name}</strong><small>{person.institution || ROLE_LABEL[person.role]}</small></span>
               </Link></li>
-            ))}</ul>}
+            )} />}
         </section>
       )}
 
