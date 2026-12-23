@@ -156,7 +156,7 @@ function SiteApp() {
           <Route path="/articles" element={<Articles user={user} />} />
           <Route path="/articles/:id" element={<PaperDetail user={user} onLogout={logout} />} />
           <Route path="/search" element={<Search user={user} onLogout={logout} />} />
-          <Route path="/users/:id" element={<UserProfile user={user} onLogout={logout} />} />
+          <Route path="/users/:id" element={<UserProfile user={user} onLogout={logout} onUserUpdate={setUser} />} />
 
           {user && (
             <>

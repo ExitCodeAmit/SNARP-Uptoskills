@@ -6,6 +6,7 @@ import { Avatar } from './ui'
 import TagInput from './TagInput'
 import { askConfirm } from './confirm'
 import { ROLE_LABEL } from '../format'
+import { COMPLETENESS } from '../profileCompleteness'
 
 const MAX_BIO = 2000
 const MAX_LINKS = 5
@@ -21,16 +22,6 @@ const fromUser = (user) => ({
 })
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-
-const COMPLETENESS = [
-  ['photo', 'Add a profile photo', (user) => Boolean(user.avatar_url)],
-  ['institution', 'Add your affiliation', (user) => Boolean(user.institution)],
-  ['department', 'Add your department', (user) => Boolean(user.department)],
-  ['bio', 'Write a short bio', (user) => Boolean(user.bio)],
-  ['interests', 'List your research interests', (user) => (user.research_interests ?? []).length > 0],
-  ['skills', 'Add your skills', (user) => (user.skills ?? []).length > 0],
-  ['links', 'Add a professional link', (user) => (user.links ?? []).length > 0],
-]
 
 export function AccountOverview({ user, onUserUpdate }) {
   const input = useRef(null)
