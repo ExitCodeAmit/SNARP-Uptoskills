@@ -4558,6 +4558,44 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
   .console-pcard-count strong { font-family: var(--k-serif); font-size: 1.4rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
   .console-pcard-count small { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.56rem; letter-spacing: 0.06em; text-transform: uppercase; }
 }
+.console-afeed { display: grid; gap: 16px; }
+.console-aday h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--k-meta); font-family: var(--k-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.console-aday h4::after { content: ''; flex: 1; height: 1px; background: var(--k-rule); }
+.console-aday h4 b { order: 2; padding: 1px 7px; border-radius: 999px; background: var(--k-ink-soft); color: var(--k-fg2); font-size: 0.64rem; }
+.console-aday ol { position: relative; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.console-aday ol::before { content: ''; position: absolute; top: 18px; bottom: 18px; left: 29px; width: 1px; background: var(--k-rule); }
+.console-aentry { --at: var(--k-ink-text); position: relative; border: 1px solid var(--k-rule); border-radius: 12px; background: var(--k-paper); transition: border-color 0.15s var(--ease); }
+.console-aentry.is-bad { --at: var(--k-red); }
+.console-aentry.is-ok { --at: var(--k-sage); }
+.console-aentry:hover, .console-aentry.is-open { border-color: var(--k-fg2); }
+.console-aentry-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; background: none; color: var(--k-fg); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.console-aentry-row:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -2px; border-radius: 12px; }
+.console-aentry-icon { position: relative; z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--at) 13%, var(--k-paper)); color: var(--at); box-shadow: 0 0 0 4px var(--k-paper); }
+.console-aentry-main { display: grid; gap: 1px; min-width: 0; }
+.console-aentry-line { overflow: hidden; color: var(--k-fg2); font-size: 0.9rem; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.console-aentry-line strong { color: var(--k-fg); font-weight: 600; }
+.console-aentry-main small { overflow: hidden; color: var(--k-meta); font-family: var(--k-mono); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
+.console-aentry-time { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.72rem; white-space: nowrap; }
+.console-aentry-caret { color: var(--k-meta); transition: transform 0.2s var(--ease); }
+.console-aentry.is-open .console-aentry-caret { transform: rotate(180deg); }
+.console-aentry-body { display: grid; gap: 10px; padding: 0 12px 12px 60px; animation: picker-in 0.18s var(--ease); }
+.console-aentry-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; padding-top: 10px; border-top: 1px dashed var(--k-rule); }
+.console-aentry-facts div { display: grid; gap: 1px; min-width: 0; padding: 7px 10px; border-radius: 8px; background: var(--k-bg); }
+.console-aentry-facts div.is-wide { grid-column: 1 / -1; }
+.console-aentry-facts dt { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.58rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.console-aentry-facts dd { margin: 0; overflow-wrap: anywhere; color: var(--k-fg); font-size: 0.84rem; }
+.console-aentry-facts code { font-family: var(--k-mono); font-size: 0.76rem; }
+.console-aentry-body .btn { justify-self: start; }
+@media (max-width: 680px) {
+  .console-aentry-row { gap: 10px; padding: 9px 10px; }
+  .console-aentry-icon { width: 32px; height: 32px; }
+  .console-aday ol::before { left: 26px; }
+  .console-aentry-line { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 0.86rem; }
+  .console-aentry-body { padding: 0 10px 10px; }
+  .console-aentry-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .console-aentry-body .btn { justify-self: stretch; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .console-aentry-body { animation: none; } }
 .console-ucards { display: none; }
 @media (max-width: 680px) {
   .console-users-table { display: none; }

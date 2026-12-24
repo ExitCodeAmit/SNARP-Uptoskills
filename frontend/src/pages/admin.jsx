@@ -48,7 +48,7 @@ const ACTION_LABEL = {
   'post.remove': 'Removed post', 'comment.remove': 'Removed comment', 'admin.login': 'Signed in to the desk',
   'admin.2fa_enabled': 'Turned on two-step sign-in', 'admin.2fa_disabled': 'Turned off two-step sign-in', 'admin.2fa_backup_codes': 'Made new backup codes', 'admin.2fa_reset': 'Reset two-step sign-in',
 }
-const AUDIT_FILTERS = [['', 'All actions'], ['paper.', 'Papers'], ['user.', 'Users'], ['moderator.', 'Moderators'], ['account.', 'Accounts'], ['report.', 'Reports'], ['post.', 'Posts']]
+const AUDIT_FILTERS = [['', 'All'], ['paper.', 'Papers'], ['user.', 'Users'], ['moderator.', 'Moderators'], ['account.', 'Accounts'], ['report.', 'Reports'], ['post.', 'Posts']]
 
 function useApi(path) {
   const [nonce, setNonce] = useState(0)
@@ -781,31 +781,83 @@ function Overview({ onOpen }) {
       </div>
       <section className="panel review-section">
         <div className="console-section-head"><h3><span className="desk-mark">05</span> Recent activity</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpen('audit')}>Full audit log</button></div>
-        <AuditRows items={data.recent} compact />
+        <AuditRows items={data.recent} />
       </section>
       {data.reports_pending > 0 && <p className="notice"><Flag size={15} /> {data.reports_pending} reported post{data.reports_pending === 1 ? '' : 's'} waiting. <button type="button" className="console-link inline" onClick={() => onOpen('reports')}>Review reports</button></p>}
     </>
   )
 }
 
-function AuditRows({ items, compact = false }) {
-  if (!items?.length) return <p className="muted-sm">Nothing recorded yet.</p>
+const AUDIT_KIND = [
+  ['paper', Article], ['moderator.', ShieldCheck], ['report', Flag], ['post.', Article], ['reel.', Play], ['admin.', Key], ['account.', UserCircle], ['user.', Users],
+]
+const BAD_ACTION = /(block|delete|reject|remov|suspend|dismiss|withdraw|failed)/
+const GOOD_ACTION = /(approv|publish|unblock|reactivat|added|restor|verified)/
+function auditIcon(action) {
+  const [, Glyph] = AUDIT_KIND.find(([prefix]) => action.startsWith(prefix)) ?? [null, ClipboardText]
+  return <Glyph size={17} weight="duotone" />
+}
+const auditTone = (action) => (BAD_ACTION.test(action) && !/unblock/.test(action) ? 'bad' : GOOD_ACTION.test(action) ? 'ok' : 'neutral')
+const humanKey = (key) => key.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+const humanValue = (value) => (typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'object' ? JSON.stringify(value) : String(value))
+const dayLabel = (iso) => {
+  const day = new Date(iso)
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  if (day.toDateString() === today.toDateString()) return 'Today'
+  if (day.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function AuditEntry({ entry, onOpenUser, onOpenPaper }) {
+  const [open, setOpen] = useState(false)
+  const who = entry.actor_name ?? (entry.actor_id ? 'Deleted user' : 'System')
+  const details = Object.entries(entry.details ?? {}).filter(([, v]) => v !== null && v !== '')
+  const openTarget = entry.target_type === 'user' && onOpenUser ? () => onOpenUser(entry.target_id) : entry.target_type === 'paper' && onOpenPaper ? () => onOpenPaper(entry.target_id) : null
   return (
-    <div className="console-table-wrap">
-      <table className="console-table">
-        <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th>{!compact && <th scope="col">Details</th>}</tr></thead>
-        <tbody>
-          {items.map((entry) => (
-            <tr key={entry.id}>
-              <td data-label="When">{formatDateTime(entry.created_at)}</td>
-              <td data-label="Who">{entry.actor_name ?? (entry.actor_id ? 'Deleted user' : 'System')}{entry.actor_name && entry.actor_role && <small>{ROLE_LABEL[entry.actor_role] ?? entry.actor_role}</small>}</td>
-              <td data-label="Action">{ACTION_LABEL[entry.action] ?? entry.action}</td>
-              <td data-label="Target">{entry.target_type} #{entry.target_id}</td>
-              {!compact && <td data-label="Details" className="console-details">{Object.entries(entry.details ?? {}).filter(([, v]) => v !== null && v !== '' && typeof v !== 'object').map(([k, v]) => `${k}: ${v}`).join(' · ') || '-'}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <li className={`console-aentry is-${auditTone(entry.action)} ${open ? 'is-open' : ''}`}>
+      <button type="button" className="console-aentry-row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span className="console-aentry-icon">{auditIcon(entry.action)}</span>
+        <span className="console-aentry-main">
+          <span className="console-aentry-line"><strong>{who}</strong> {(ACTION_LABEL[entry.action] ?? entry.action).toLowerCase()}</span>
+          <small>{entry.target_type} #{entry.target_id}{entry.actor_name && entry.actor_role ? ` · ${ROLE_LABEL[entry.actor_role] ?? entry.actor_role}` : ''}</small>
+        </span>
+        <time className="console-aentry-time" dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</time>
+        <CaretDown size={14} weight="bold" className="console-aentry-caret" />
+      </button>
+      {open && (
+        <div className="console-aentry-body">
+          <dl className="console-aentry-facts">
+            <div><dt>When</dt><dd>{formatDateTime(entry.created_at)}</dd></div>
+            <div><dt>Action</dt><dd><code>{entry.action}</code></dd></div>
+            <div><dt>By</dt><dd>{who}{entry.actor_role ? ` (${ROLE_LABEL[entry.actor_role] ?? entry.actor_role})` : ''}</dd></div>
+            <div><dt>Target</dt><dd>{entry.target_type} #{entry.target_id}</dd></div>
+            {details.map(([key, value]) => <div key={key} className={String(humanValue(value)).length > 40 ? 'is-wide' : ''}><dt>{humanKey(key)}</dt><dd>{humanValue(value)}</dd></div>)}
+          </dl>
+          {openTarget && <button type="button" className="btn btn-secondary btn-sm" onClick={openTarget}><ArrowSquareOut size={14} /> Open {entry.target_type}</button>}
+        </div>
+      )}
+    </li>
+  )
+}
+
+function AuditRows({ items, onOpenUser, onOpenPaper }) {
+  if (!items?.length) return <p className="muted-sm">Nothing recorded yet.</p>
+  const groups = []
+  for (const entry of items) {
+    const label = dayLabel(entry.created_at)
+    if (groups.at(-1)?.label !== label) groups.push({ label, entries: [] })
+    groups.at(-1).entries.push(entry)
+  }
+  return (
+    <div className="console-afeed">
+      {groups.map((group) => (
+        <section key={group.label} className="console-aday" aria-label={group.label}>
+          <h4><span>{group.label}</span><b>{group.entries.length}</b></h4>
+          <ol>{group.entries.map((entry) => <AuditEntry key={entry.id} entry={entry} onOpenUser={onOpenUser} onOpenPaper={onOpenPaper} />)}</ol>
+        </section>
+      ))}
     </div>
   )
 }
@@ -900,7 +952,7 @@ function SecuritySection({ onOpenUser }) {
   )
 }
 
-function AuditLog() {
+function AuditLog({ onOpenUser, onOpenPaper }) {
   const [action, setAction] = useState('')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
@@ -908,19 +960,19 @@ function AuditLog() {
   const { data, error, loading } = useApi(`/admin/audit-logs${query({ action, q: search, page, limit: 30 })}`)
   return (
     <section aria-label="Audit log">
-      <div className="console-toolbar">
+      <div className="console-toolbar console-users-tools">
+        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search log" label="Search audit log" />
         <div className="field console-select">
-          <label htmlFor="audit-action">Action</label>
+          <label htmlFor="audit-action" className="sr-only">Action</label>
           <select id="audit-action" value={action} onChange={(e) => { setAction(e.target.value); setPage(1) }}>
             {AUDIT_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
-        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search by person, action or target ID" label="Search audit log" />
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
       {loading && !data ? <Loading /> : (
         <>
-          <AuditRows items={data?.items} />
+          <AuditRows items={data?.items} onOpenUser={onOpenUser} onOpenPaper={onOpenPaper} />
           {data && <Pager page={data.page} total={data.total} limit={data.limit} onPage={setPage} />}
         </>
       )}
@@ -1011,7 +1063,7 @@ function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
         </section>
       </div>
       {user.moderation && <section className="panel review-section"><h3>Moderator activity</h3><ModeratorStats stats={user.moderation} /><ActivityList items={user.moderation.recent} /></section>}
-      <section className="panel review-section"><h3>Recent account activity</h3><AuditRows items={user.activity} compact /></section>
+      <section className="panel review-section"><h3>Recent account activity</h3><AuditRows items={user.activity} onOpenPaper={onOpenPaper} /></section>
     </div>
   )
 }
@@ -1585,7 +1637,7 @@ export function AdminDashboard({ settings = null }) {
       {tab === 'papers' && (paperId
         ? <PaperReview key={paperId} id={paperId} admin onBack={() => go('papers', { status: view === 'all' ? '' : view })} onOpenPaper={(next) => go('papers', { paper: next })} notify={notify} />
         : <PaperList admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
-      {tab === 'audit' && <AuditLog />}
+      {tab === 'audit' && <AuditLog onOpenUser={(id) => go('users', { user: id })} onOpenPaper={(id) => go('papers', { paper: id })} />}
       {tab === 'reports' && <ReportsSection notify={notify} onOpenPaper={(next) => go('papers', { paper: next })} />}
       {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'settings' && settings}
