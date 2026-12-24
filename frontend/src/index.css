@@ -4433,6 +4433,53 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
   .console-person { gap: 10px; }
   .console-person small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+.console-users-tools { flex-wrap: nowrap; align-items: center; }
+.console-users-tools > .console-search { flex: 1 1 auto; }
+.console-users-tools > .console-select { flex: 0 0 auto; min-width: 140px; }
+.console-users-tools select, .console-users-tools .console-search input { height: 38px; }
+
+.console-uhero { --uc-state: var(--k-sage); display: grid; gap: 14px; padding: 18px; }
+.console-uhero.is-blocked { --uc-state: var(--k-red); }
+.console-uhero.is-unverified { --uc-state: var(--k-ochre); }
+.console-uhero-id { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.console-uhero-ring { position: relative; display: grid; padding: 3px; border: 2px solid var(--uc-state); border-radius: 50%; }
+.console-uhero-ring::after { content: ''; position: absolute; right: 0; bottom: 0; width: 13px; height: 13px; border: 2px solid var(--k-paper); border-radius: 50%; background: var(--uc-state); }
+.console-uhero-name { display: grid; gap: 2px; min-width: 0; }
+.console-uhero-name h2 { margin: 0; overflow: hidden; font-family: var(--k-serif); font-size: 1.45rem; font-weight: 500; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+.console-uhero-name p { margin: 0; overflow: hidden; color: var(--k-meta); font-family: var(--k-mono); font-size: 0.76rem; text-overflow: ellipsis; white-space: nowrap; }
+.console-uhero-name .tag-row { margin-top: 6px; }
+.console-uhero-link { display: grid; place-items: center; align-self: start; width: 34px; height: 34px; border: 1px solid var(--k-rule); border-radius: 50%; color: var(--k-fg2); transition: background 0.15s var(--ease), color 0.15s var(--ease); }
+.console-uhero-link:hover { background: var(--k-ink-soft); color: var(--k-ink-text); }
+.console-uhero-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 9px 12px; border-radius: 10px; background: color-mix(in srgb, var(--k-red) 10%, transparent); color: var(--k-red); font-size: 0.86rem; }
+.console-uhero-note svg { flex: none; margin-top: 2px; }
+.console-uhero-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; border-top: 1px dashed var(--k-rule); border-bottom: 1px dashed var(--k-rule); }
+.console-uhero-stats div { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; }
+.console-uhero-stats div + div { border-left: 1px dashed var(--k-rule); }
+.console-uhero-stats dt { order: 2; color: var(--k-meta); font-family: var(--k-mono); font-size: 0.6rem; letter-spacing: 0.07em; text-transform: uppercase; }
+.console-uhero-stats dd { order: 1; margin: 0; font-family: var(--k-serif); font-size: 1.45rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.console-uhero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.console-uhero-actions .btn { flex: 1 1 140px; justify-content: center; min-height: 38px; }
+.console-utiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.console-utiles div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 10px 12px; border: 1px solid var(--k-rule-soft); border-radius: 10px; background: var(--k-bg); }
+.console-utiles div.is-wide { grid-column: 1 / -1; }
+.console-utiles svg { grid-row: span 2; color: var(--k-ink-text); }
+.console-utiles dt { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.console-utiles dd { margin: 0; overflow: hidden; color: var(--k-fg); font-size: 0.88rem; text-overflow: ellipsis; white-space: nowrap; }
+.console-utiles div.is-wide dd { white-space: normal; }
+@media (max-width: 860px) {
+  .console-users-tools { gap: 6px; }
+  .console-users-tools > .console-search, .console-toolbar.console-users-tools > .console-search { flex: 1 1 auto; min-width: 0; }
+  .console-users-tools > .console-select, .console-toolbar.console-users-tools > .console-select { flex: 0 0 96px; min-width: 0; }
+  .console-users-tools select { padding-left: 8px; padding-right: 22px; font-size: 0.8rem; background-position: right 6px center; }
+  .console-users-tools .console-search input { padding-left: 30px; }
+  .console-uhero { gap: 12px; padding: 14px; }
+  .console-uhero-id { gap: 12px; }
+  .console-uhero-name h2 { font-size: 1.2rem; }
+  .console-uhero-name p { font-size: 0.7rem; }
+  .console-uhero-stats dd { font-size: 1.2rem; }
+  .console-uhero-actions .btn { flex: 1 1 calc(50% - 4px); padding-inline: 8px; }
+  .console-utiles div { padding: 8px 10px; }
+}
 .console-ucards { display: none; }
 @media (max-width: 680px) {
   .console-users-table { display: none; }

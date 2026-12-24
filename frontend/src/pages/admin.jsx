@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
+  ArrowLeft, ArrowSquareOut, ArrowUUpLeft, ArrowsClockwise, Article, Buildings, CalendarBlank, EnvelopeSimple, SignIn, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
   FilePdf, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
 } from '@phosphor-icons/react'
 import { api, apiBlob, isAdminArea } from '../api'
@@ -898,36 +898,44 @@ function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
   return (
     <div className="console-user">
       <button type="button" className="back-link" onClick={onBack}><ArrowLeft size={14} /> Back to users</button>
-      <section className="panel console-user-head">
-        <Avatar name={user.name} src={user.avatar_url} size="lg" />
-        <div>
-          <h2>{user.name}</h2>
-          <p className="muted-sm">{user.email}</p>
-          <div className="tag-row"><RoleTag role={user.role} /><AccountStatus user={user} /></div>
+      <section className={`panel console-uhero is-${user.blocked_at ? 'blocked' : user.email_verified_at ? 'active' : 'unverified'}`}>
+        <div className="console-uhero-id">
+          <span className="console-uhero-ring"><Avatar name={user.name} src={user.avatar_url} size="lg" /></span>
+          <div className="console-uhero-name">
+            <h2>{user.name}</h2>
+            <p>{user.email}</p>
+            <div className="tag-row"><RoleTag role={user.role} /><AccountStatus user={user} /></div>
+          </div>
+          <SiteLink className="console-uhero-link" to={`/users/${user.id}`} aria-label="Public profile" title="Public profile"><ArrowSquareOut size={17} /></SiteLink>
         </div>
-        <div className="console-actions">
-          <SiteLink className="btn btn-ghost btn-sm" to={`/users/${user.id}`}>Public profile</SiteLink>
-          {!admin && (user.blocked_at
-            ? <button type="button" className="btn btn-secondary btn-sm" onClick={unblock}><LockOpen size={15} /> {moderator ? 'Reactivate' : 'Unblock'}</button>
-            : <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={block}><Lock size={15} /> {moderator ? 'Suspend' : 'Block'}</button>)}
-          {!admin && !moderator && !user.blocked_at && user.email_verified_at && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRole('moderator')}><UserPlus size={15} /> Make moderator</button>}
-          {moderator && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRole('author')}><UserMinus size={15} /> Remove moderator</button>}
-          {!admin && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingPassword(true)}><Key size={15} /> Set password</button>}
-        </div>
+        {user.blocked_at && <p className="console-uhero-note"><Prohibit size={15} /> <span>{moderator ? 'Suspended' : 'Blocked'} {formatDate(user.blocked_at)}{user.blocked_by_name ? ` by ${user.blocked_by_name}` : ''}{user.blocked_reason ? `: ${user.blocked_reason}` : ''}</span></p>}
+        <dl className="console-uhero-stats">
+          <div><dt>Papers</dt><dd>{user.papers.length}</dd></div>
+          <div><dt>Posts</dt><dd>{user.post_count}</dd></div>
+          <div><dt>Followers</dt><dd>{user.follower_count}</dd></div>
+          <div><dt>Sessions</dt><dd>{user.active_sessions}</dd></div>
+        </dl>
+        {!admin && (
+          <div className="console-uhero-actions">
+            {user.blocked_at
+              ? <button type="button" className="btn btn-secondary btn-sm" onClick={unblock}><LockOpen size={15} /> {moderator ? 'Reactivate' : 'Unblock'}</button>
+              : <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={block}><Lock size={15} /> {moderator ? 'Suspend' : 'Block'}</button>}
+            {!moderator && !user.blocked_at && user.email_verified_at && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRole('moderator')}><UserPlus size={15} /> Make moderator</button>}
+            {moderator && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRole('author')}><UserMinus size={15} /> Remove moderator</button>}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingPassword(true)}><Key size={15} /> Set password</button>
+          </div>
+        )}
       </section>
       {settingPassword && <SetPasswordDialog user={user} onDone={() => notify(`Password updated for ${user.name}. They were signed out everywhere.`)} onClose={() => setSettingPassword(false)} />}
-      {user.blocked_at && <p className="alert">{moderator ? 'Suspended' : 'Blocked'} {formatDateTime(user.blocked_at)}{user.blocked_by_name ? ` by ${user.blocked_by_name}` : ''}{user.blocked_reason ? `: ${user.blocked_reason}` : ''}</p>}
       <div className="console-split">
         <section className="panel review-section">
           <h3>Account</h3>
-          <dl className="console-facts">
-            <div><dt>Joined</dt><dd>{formatDate(user.created_at)}</dd></div>
-            <div><dt>Email confirmed</dt><dd>{user.email_verified_at ? formatDate(user.email_verified_at) : 'Not yet'}</dd></div>
-            <div><dt>Last sign-in</dt><dd>{formatDateTime(user.last_login_at)}</dd></div>
-            <div><dt>Last seen</dt><dd>{formatDateTime(user.last_seen_at)}</dd></div>
-            <div><dt>Active sessions</dt><dd>{user.active_sessions}</dd></div>
-            <div><dt>Posts · followers</dt><dd>{user.post_count} · {user.follower_count}</dd></div>
-            {user.institution && <div><dt>Institution</dt><dd>{[user.department, user.institution].filter(Boolean).join(', ')}</dd></div>}
+          <dl className="console-utiles">
+            <div><CalendarBlank size={16} /><dt>Joined</dt><dd>{formatDate(user.created_at)}</dd></div>
+            <div><EnvelopeSimple size={16} /><dt>Email confirmed</dt><dd>{user.email_verified_at ? formatDate(user.email_verified_at) : 'Not yet'}</dd></div>
+            <div><SignIn size={16} /><dt>Last sign-in</dt><dd>{user.last_login_at ? timeAgo(user.last_login_at) : 'Never'}</dd></div>
+            <div><Eye size={16} /><dt>Last seen</dt><dd>{user.last_seen_at ? timeAgo(user.last_seen_at) : 'Never'}</dd></div>
+            {user.institution && <div className="is-wide"><Buildings size={16} /><dt>Institution</dt><dd>{[user.department, user.institution].filter(Boolean).join(', ')}</dd></div>}
           </dl>
         </section>
         <section className="panel review-section">
@@ -969,19 +977,19 @@ function UsersSection({ userId, view = 'all', onView, onOpenUser, onBack, notify
   return (
     <section aria-label="Users">
       {switcher}
-      <div className="console-toolbar">
-        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search by name or email" label="Search users" />
+      <div className="console-toolbar console-users-tools">
+        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search users" label="Search users" />
         <div className="field console-select">
-          <label htmlFor="user-role">Role</label>
+          <label htmlFor="user-role" className="sr-only">Role</label>
           <select id="user-role" value={role} onChange={(e) => { setRole(e.target.value); setPage(1) }}>
-            <option value="">All roles</option>
+            <option value="">Role</option>
             {['admin', 'moderator', 'author', 'user'].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </select>
         </div>
         <div className="field console-select">
-          <label htmlFor="user-status">Status</label>
+          <label htmlFor="user-status" className="sr-only">Status</label>
           <select id="user-status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
-            <option value="">Any status</option>
+            <option value="">Status</option>
             <option value="active">Active</option>
             <option value="unverified">Unverified</option>
           </select>
