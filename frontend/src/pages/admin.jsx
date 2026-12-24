@@ -931,16 +931,25 @@ function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
   )
 }
 
-function UsersSection({ userId, onOpenUser, onBack, notify, ask, onOpenPaper }) {
+function UsersSection({ userId, view = 'all', onView, onOpenUser, onBack, notify, ask, onOpenPaper }) {
   const [q, setQ] = useState('')
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const search = useDebounced(q.trim())
-  const { data, error, loading } = useApi(userId ? null : `/admin/users${query({ q: search, role, status, page, limit: PAGE_SIZE })}`)
+  const blocked = view === 'blocked'
+  const { data, error, loading } = useApi(userId || blocked ? null : `/admin/users${query({ q: search, role, status, page, limit: PAGE_SIZE })}`)
   if (userId) return <UserDetail id={userId} onBack={onBack} notify={notify} ask={ask} onOpenPaper={onOpenPaper} />
+  const switcher = (
+    <div className="console-chips console-users-switch" role="group" aria-label="Show">
+      <button type="button" className={`chip ${blocked ? '' : 'active'}`} aria-pressed={!blocked} onClick={() => onView('all')}><Users size={14} /> All users</button>
+      <button type="button" className={`chip ${blocked ? 'active' : ''}`} aria-pressed={blocked} onClick={() => onView('blocked')}><Prohibit size={14} /> Blocked</button>
+    </div>
+  )
+  if (blocked) return <>{switcher}<SuspendedAccounts notify={notify} ask={ask} /></>
   return (
     <section aria-label="Users">
+      {switcher}
       <div className="console-toolbar">
         <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search by name or email" label="Search users" />
         <div className="field console-select">
@@ -955,7 +964,6 @@ function UsersSection({ userId, onOpenUser, onBack, notify, ask, onOpenPaper }) 
           <select id="user-status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
             <option value="">Any status</option>
             <option value="active">Active</option>
-            <option value="blocked">Blocked</option>
             <option value="unverified">Unverified</option>
           </select>
         </div>
@@ -1459,12 +1467,13 @@ function ReportsSection({ notify, onOpenPaper }) {
   )
 }
 
-const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'suspended', 'security']
+const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'security']
 
 export function AdminDashboard({ settings = null }) {
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
-  const tab = ADMIN_TABS.includes(requested) || (settings && requested === 'settings') ? requested : 'overview'
+  const tab = requested === 'suspended' ? 'users' : ADMIN_TABS.includes(requested) || (settings && requested === 'settings') ? requested : 'overview'
+  const usersView = requested === 'suspended' || params.get('view') === 'blocked' ? 'blocked' : 'all'
   const paperId = /^\d+$/.test(params.get('paper') ?? '') ? params.get('paper') : null
   const userId = /^\d+$/.test(params.get('user') ?? '') ? params.get('user') : null
   const view = STATUS_FILTERS.some(([id]) => id === params.get('status')) ? params.get('status') : 'all'
@@ -1481,19 +1490,17 @@ export function AdminDashboard({ settings = null }) {
         { id: 'papers', label: 'Research papers', short: 'Papers', icon: Article, dock: true },
         { id: 'audit', label: 'Audit log', short: 'Audit', icon: ClockCounterClockwise },
         { id: 'reports', label: 'Reports', icon: Flag, dock: true },
-        { id: 'suspended', label: 'Suspended accounts', short: 'Blocked', icon: Prohibit },
         { id: 'security', label: 'Security', icon: ShieldWarning },
       ]} />}
     >
       {tab === 'overview' && <Overview onOpen={go} />}
-      {tab === 'users' && <UsersSection key={userId ?? 'list'} userId={userId} onOpenUser={(id) => go('users', { user: id })} onBack={() => go('users')} notify={notify} ask={ask} onOpenPaper={(id) => go('papers', { paper: id })} />}
+      {tab === 'users' && <UsersSection key={userId ?? usersView} userId={userId} view={usersView} onView={(next) => go('users', next === 'blocked' ? { view: 'blocked' } : {})} onOpenUser={(id) => go('users', { user: id })} onBack={() => go('users')} notify={notify} ask={ask} onOpenPaper={(id) => go('papers', { paper: id })} />}
       {tab === 'moderators' && <ModeratorsSection notify={notify} ask={ask} onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'papers' && (paperId
         ? <PaperReview key={paperId} id={paperId} admin onBack={() => go('papers', { status: view === 'all' ? '' : view })} onOpenPaper={(next) => go('papers', { paper: next })} notify={notify} />
         : <PaperList key={view} admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
       {tab === 'audit' && <AuditLog />}
       {tab === 'reports' && <ReportsSection notify={notify} onOpenPaper={(next) => go('papers', { paper: next })} />}
-      {tab === 'suspended' && <SuspendedAccounts notify={notify} ask={ask} />}
       {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'settings' && settings}
     </Shell>
