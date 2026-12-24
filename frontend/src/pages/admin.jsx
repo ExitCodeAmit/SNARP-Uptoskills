@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowRight, ArrowSquareOut, ArrowUUpLeft, ArrowsClockwise, Article, Buildings, CalendarBlank, EnvelopeSimple, SignIn, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
+  ArrowLeft, ArrowSquareOut, ArrowUUpLeft, ArrowsClockwise, Article, Buildings, CalendarBlank, CaretDown, Check, UserCircle, EnvelopeSimple, SignIn, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
   FilePdf, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
 } from '@phosphor-icons/react'
 import { api, apiBlob, isAdminArea } from '../api'
@@ -300,29 +300,13 @@ function PaperList({ admin, view, onView, filters, onOpen }) {
   const path = `${admin ? '/admin/papers' : '/moderation/papers'}${query({ status: view, q: search, page, limit: PAGE_SIZE })}`
   const { data, error, loading } = useApi(path)
   const counts = useApi(admin && filters ? '/admin/overview' : null).data
-  const chipsRef = useRef(null)
   const select = (next) => { setPage(1); onView(next) }
-  useEffect(() => {
-    const row = chipsRef.current
-    const chip = row?.querySelector('.chip.active')
-    if (!row || !chip) return
-    const target = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2
-    row.scrollTo({ left: Math.max(0, target), behavior: 'smooth' })
-  }, [view])
   const countOf = (id) => counts?.[id === 'all' ? 'papers_total' : `papers_${id}`]
   return (
     <section aria-label="Papers" className="console-papers">
       <div className="console-toolbar console-paper-tools">
-        {filters && (
-          <div ref={chipsRef} className="console-chips console-status-chips" role="group" aria-label="Filter by status">
-            {filters.map(([id, label]) => (
-              <button key={id} type="button" className={`chip status-chip is-${id} ${view === id ? 'active' : ''}`} aria-pressed={view === id} onClick={() => select(id)}>
-                <i aria-hidden="true" />{label}{countOf(id) != null && <b>{countOf(id)}</b>}
-              </button>
-            ))}
-          </div>
-        )}
         <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search papers" label="Search papers" />
+        {filters && <StatusPicker options={filters} value={view} countOf={countOf} onChange={select} />}
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
       {loading && !data ? <Loading text="Loading papers…" /> : data?.papers.length ? (
@@ -330,16 +314,18 @@ function PaperList({ admin, view, onView, filters, onOpen }) {
           <ul className="console-pcards">
             {data.papers.map((paper) => (
               <li key={paper.id}>
-                <button type="button" className={`console-pcard is-${paper.status}`} onClick={() => onOpen(paper.id)}>
-                  <span className="console-pcard-top"><StatusTag status={paper.status} round={paper.round} /><time>{formatDate(paper.resubmitted_at ?? paper.created_at)}</time></span>
-                  <strong className="console-pcard-title">{paper.title}</strong>
-                  <small className="console-pcard-sub">{[paper.domain, paper.round > 1 && `Round ${paper.round}`, paper.review_count && `${paper.review_count} peer review${paper.review_count === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small>
-                  {paper.similar_score != null && <span className="console-pcard-flag"><Warning size={13} weight="fill" /> {overlap(paper.similar_score)} overlap</span>}
-                  <span className="console-pcard-foot">
-                    <span><small>By</small>{paper.submitter_name}</span>
-                    <span><small>Moderator</small>{paper.reviewer_name ?? paper.assignee_name ?? '-'}</span>
-                    <ArrowRight size={16} aria-hidden="true" />
+                <button type="button" className={`console-pcard ps-${paper.status}`} onClick={() => onOpen(paper.id)}>
+                  <span className="console-pcard-mark"><Article size={18} weight="duotone" /></span>
+                  <span className="console-pcard-main">
+                    <strong className="console-pcard-title">{paper.title}</strong>
+                    <small className="console-pcard-by">{paper.submitter_name}{paper.domain ? ` · ${paper.domain}` : ''}</small>
+                    <span className="console-pcard-meta">
+                      <b>{STATUS_LABEL[paper.status] ?? paper.status}{paper.round > 1 ? ` · R${paper.round}` : ''}</b>
+                      <span>{formatDate(paper.resubmitted_at ?? paper.created_at)}</span>
+                      {paper.similar_score != null && <em><Warning size={11} weight="fill" /> {overlap(paper.similar_score)}</em>}
+                    </span>
                   </span>
+                  <span className="console-pcard-count"><strong>{paper.review_count ?? 0}</strong><small>{paper.review_count === 1 ? 'review' : 'reviews'}</small></span>
                 </button>
               </li>
             ))}
@@ -375,6 +361,42 @@ function PaperList({ admin, view, onView, filters, onOpen }) {
 }
 
 const overlap = (score) => `${Math.round(score * 100)}%`
+const STATUS_LABEL = Object.fromEntries(STATUS_FILTERS)
+
+function StatusPicker({ options, value, countOf, onChange }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  const current = options.find(([id]) => id === value) ?? options[0]
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const key = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', away)
+    window.addEventListener('keydown', key)
+    return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key) }
+  }, [open])
+  return (
+    <div ref={ref} className={`console-picker ${open ? 'is-open' : ''}`}>
+      <button type="button" className={`console-picker-btn ps-${current[0]}`} aria-haspopup="listbox" aria-expanded={open} aria-label={`Status: ${current[1]}`} onClick={() => setOpen((v) => !v)}>
+        <i aria-hidden="true" /><span>{current[1]}</span>{countOf(current[0]) != null && <b>{countOf(current[0])}</b>}<CaretDown size={13} weight="bold" />
+      </button>
+      {open && (
+        <>
+          <button type="button" className="console-picker-scrim" aria-label="Close" onClick={() => setOpen(false)} />
+          <ul className="console-picker-menu" role="listbox" aria-label="Status">
+            {options.map(([id, label]) => (
+              <li key={id}>
+                <button type="button" role="option" aria-selected={id === value} className={`ps-${id} ${id === value ? 'active' : ''}`} onClick={() => { setOpen(false); onChange(id) }}>
+                  <i aria-hidden="true" /><span>{label}</span>{countOf(id) != null && <b>{countOf(id)}</b>}{id === value && <Check size={14} weight="bold" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
 
 function SimilarPapers({ papers, onOpenPaper }) {
   if (!papers?.length) return null
@@ -466,14 +488,35 @@ function PaperReview({ id, admin, onBack, onOpenPaper, notify }) {
   return (
     <div className="console-paper">
       <button type="button" className="back-link" onClick={onBack}><ArrowLeft size={14} /> Back to papers</button>
-      <div className="console-paper-head">
-        <div>
-          <div className="console-paper-meta"><StatusTag status={paper.status} round={paper.round} /><span className="muted-sm">{paper.domain} · submitted {formatDate(paper.created_at)}{paper.resubmitted_at ? ` · revised ${formatDate(paper.resubmitted_at)}` : ''}</span></div>
-          <h2>{paper.title}</h2>
-          <p className="muted-sm">By {paper.authors.map((a) => a.name).join(', ')}{admin && paper.submitter_email ? ` · ${paper.submitter_email}` : ''}</p>
+      <section className={`panel console-phero ps-${paper.status}`}>
+        <div className="console-phero-top">
+          <span className="console-pcard-mark console-phero-mark"><Article size={22} weight="duotone" /></span>
+          <div className="console-phero-kicker">
+            <StatusTag status={paper.status} round={paper.round} />
+            <span>{paper.domain}</span>
+          </div>
+          {paper.status === 'published' && <SiteLink className="console-uhero-link" to={`/articles/${paper.id}`} aria-label="View public page" title="View public page"><ArrowSquareOut size={17} /></SiteLink>}
         </div>
-        {paper.status === 'published' && <SiteLink className="btn btn-ghost btn-sm" to={`/articles/${paper.id}`}>View public page</SiteLink>}
-      </div>
+        <h2>{paper.title}</h2>
+        <p className="console-phero-by">By {paper.authors.map((a) => a.name).join(', ')}{admin && paper.submitter_email ? <small>{paper.submitter_email}</small> : null}</p>
+        {paper.rejection_reason && paper.status === 'rejected' && <p className="console-uhero-note"><XCircle size={15} /> <span>{paper.rejection_reason}</span></p>}
+        {paper.revision_note && paper.status === 'revision_requested' && <p className="console-uhero-note is-warn"><ArrowsClockwise size={15} /> <span>{paper.revision_note}</span></p>}
+        <dl className="console-uhero-stats">
+          <div><dt>Round</dt><dd>{paper.round}</dd></div>
+          <div><dt>Reviews</dt><dd>{summary.count}</dd></div>
+          <div><dt>Rating</dt><dd>{summary.overall ?? '-'}</dd></div>
+          <div><dt>{paper.resubmitted_at ? 'Revised' : 'Submitted'}</dt><dd className="is-date">{new Date(paper.resubmitted_at ?? paper.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</dd></div>
+        </dl>
+        {(actions.start_review || actions.approve || actions.request_revision || actions.reject || actions.release) && (
+          <div className="console-uhero-actions">
+            {actions.start_review && <button type="button" className="btn btn-primary btn-sm" onClick={() => decide('start-review')}><Play size={15} /> Start review</button>}
+            {actions.approve && <button type="button" className={`btn btn-sm ${actions.start_review ? 'btn-secondary' : 'btn-primary'}`} onClick={() => decide('approve')}><CheckCircle size={15} /> Approve</button>}
+            {actions.request_revision && <button type="button" className="btn btn-secondary btn-sm" onClick={() => decide('request-revision')}><ArrowsClockwise size={15} /> Request changes</button>}
+            {actions.reject && <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={() => decide('reject')}><XCircle size={15} /> Reject</button>}
+            {actions.release && <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide('release')}><ArrowUUpLeft size={15} /> Return to queue</button>}
+          </div>
+        )}
+      </section>
       {paper.is_own && <p className="notice">You wrote or co-authored this paper, so you cannot moderate it.</p>}
       <div className="console-paper-grid">
         <div className="console-paper-main">
@@ -523,29 +566,16 @@ function PaperReview({ id, admin, onBack, onOpenPaper, notify }) {
         <aside className="console-paper-side">
           <section className="panel review-section">
             <h3>Verification</h3>
-            <dl className="console-facts">
-              <div><dt>Status</dt><dd><StatusTag status={paper.status} round={paper.round} /></dd></div>
-              <div><dt>Assigned to</dt><dd>{paper.assignee_name ?? '-'}</dd></div>
-              <div><dt>Review started</dt><dd>{formatDateTime(paper.review_started_at)}</dd></div>
-              <div><dt>Decided by</dt><dd>{paper.reviewer_name ?? '-'}</dd></div>
-              <div><dt>Decided</dt><dd>{formatDateTime(paper.reviewed_at)}</dd></div>
-              {paper.published_at && <div><dt>Published</dt><dd>{formatDateTime(paper.published_at)}{paper.publisher_name ? ` by ${paper.publisher_name}` : ''}</dd></div>}
+            <dl className="console-utiles is-single">
+              <div><UserCircle size={16} /><dt>Assigned to</dt><dd>{paper.assignee_name ?? '-'}</dd></div>
+              <div><Play size={16} /><dt>Review started</dt><dd>{paper.review_started_at ? timeAgo(paper.review_started_at) : '-'}</dd></div>
+              <div><SealCheck size={16} /><dt>Decided by</dt><dd>{paper.reviewer_name ?? '-'}{paper.reviewed_at ? ` · ${timeAgo(paper.reviewed_at)}` : ''}</dd></div>
+              {paper.published_at && <div><CalendarBlank size={16} /><dt>Published</dt><dd>{formatDate(paper.published_at)}{paper.publisher_name ? ` · ${paper.publisher_name}` : ''}</dd></div>}
             </dl>
-            {paper.rejection_reason && paper.status === 'rejected' && <blockquote>{paper.rejection_reason}</blockquote>}
-            {paper.revision_note && paper.status === 'revision_requested' && <blockquote>{paper.revision_note}</blockquote>}
-            <div className="console-actions">
-              {actions.start_review && <button type="button" className="btn btn-primary" onClick={() => decide('start-review')}><Play size={16} /> Start review</button>}
-              {actions.approve && <button type="button" className={`btn ${actions.start_review ? 'btn-secondary' : 'btn-primary'}`} onClick={() => decide('approve')}><CheckCircle size={16} /> Approve</button>}
-              {actions.request_revision && <button type="button" className="btn btn-secondary" onClick={() => decide('request-revision')}><ArrowsClockwise size={16} /> Request changes</button>}
-              {actions.reject && <button type="button" className="btn btn-ghost btn-danger" onClick={() => decide('reject')}><XCircle size={16} /> Reject</button>}
-              {actions.release && <button type="button" className="btn btn-ghost" onClick={() => decide('release')}><ArrowUUpLeft size={16} /> Return to queue</button>}
-              {!actions.approve && !actions.start_review && !actions.reject && <p className="muted-sm">No moderator action is open for this status.</p>}
-            </div>
           </section>
           {admin && (
             <section className="panel review-section">
               <h3>Change status</h3>
-              <p className="muted-sm">Super Admin only. Use when the normal workflow cannot be followed.</p>
               <div className="field">
                 <label htmlFor="override-status">New status</label>
                 <select id="override-status" value={override} onChange={(e) => setOverride(e.target.value)}>
@@ -558,7 +588,6 @@ function PaperReview({ id, admin, onBack, onOpenPaper, notify }) {
           )}
           <section className="panel review-section">
             <h3><NotePencil size={16} /> Internal notes</h3>
-            <p className="muted-sm">Visible to moderators and the Super Admin only. Authors never see these.</p>
             {paper.notes.length ? (
               <ul className="console-notes">
                 {paper.notes.map((n) => <li key={n.id}><p>{n.body}</p><small>{n.author_name ?? 'Former user'} · {timeAgo(n.created_at)}</small></li>)}
