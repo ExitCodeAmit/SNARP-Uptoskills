@@ -7809,3 +7809,4 @@ button.story-views:focus-visible {
     font-size: 0.85rem;
   }
 }
+@media (max-width: 860px) { body:has(.console-dock) .guide-fab { bottom: calc(96px + env(safe-area-inset-bottom)); } }

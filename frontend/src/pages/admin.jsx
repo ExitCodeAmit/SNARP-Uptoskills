@@ -11,6 +11,7 @@ import PdfAttachment from '../components/PdfAttachment'
 import { ExpandableText } from '../components/RichText'
 import { ROLE_LABEL as SITE_ROLE_LABEL, timeAgo } from '../format'
 import PasswordMeter from '../components/PasswordMeter'
+import ConsoleDock from '../components/ConsoleDock'
 import { passwordProblem } from '../password'
 import { StatusTag } from './review'
 
@@ -208,6 +209,8 @@ function useConfirm() {
 
 function ConsoleNav({ label, items, active, onSelect }) {
   return (
+    <>
+    <ConsoleDock label={label} items={items} active={active} onSelect={onSelect} />
     <nav className="console-nav" aria-label={label}>
       {items.map(({ id, label: text, icon: Icon, badge }) => (
         <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => onSelect(id)}>
@@ -217,6 +220,7 @@ function ConsoleNav({ label, items, active, onSelect }) {
         </button>
       ))}
     </nav>
+    </>
   )
 }
 
@@ -601,10 +605,10 @@ export function ModeratorDashboard() {
     <Shell
       title="Moderator dashboard" kicker="Reading room" sub="Read each submission, check its claims, and decide whether it is ready for the public shelf." toasts={toasts}
       nav={<ConsoleNav label="Moderator sections" active={paperId ? 'queue' : tab} onSelect={go} items={[
-        { id: 'queue', label: 'Review queue', icon: ClipboardText, badge: s?.pending },
-        { id: 'mine', label: 'My reviews', icon: Play, badge: s?.mine },
-        { id: 'reviewed', label: 'Reviewed by me', icon: CheckCircle },
-        { id: 'activity', label: 'My activity', icon: ClockCounterClockwise },
+        { id: 'queue', label: 'Review queue', short: 'Queue', icon: ClipboardText, badge: s?.pending },
+        { id: 'mine', label: 'My reviews', short: 'Mine', icon: Play, badge: s?.mine },
+        { id: 'reviewed', label: 'Reviewed by me', short: 'Reviewed', icon: CheckCircle },
+        { id: 'activity', label: 'My activity', short: 'Activity', icon: ClockCounterClockwise },
         { id: 'reports', label: 'Reports', icon: Flag, badge: s?.post_reports },
       ]} />}
     >
@@ -1471,13 +1475,13 @@ export function AdminDashboard({ settings = null }) {
     <Shell
       title="Super Admin" kicker="Daily report" sub="Everything that happens on SNARP passes across this desk: people, moderators, papers and the record of who did what." toasts={<>{toasts}{dialog}</>}
       nav={<ConsoleNav label="Admin sections" active={tab} onSelect={(next) => go(next)} items={[
-        { id: 'overview', label: 'Overview', icon: SquaresFour },
-        { id: 'users', label: 'Users', icon: Users },
+        { id: 'overview', label: 'Overview', icon: SquaresFour, dock: true },
+        { id: 'users', label: 'Users', icon: Users, dock: true },
         { id: 'moderators', label: 'Moderators', icon: ShieldCheck },
-        { id: 'papers', label: 'Research papers', icon: Article },
+        { id: 'papers', label: 'Research papers', short: 'Papers', icon: Article, dock: true },
         { id: 'audit', label: 'Audit log', icon: ClockCounterClockwise },
-        { id: 'reports', label: 'Reports', icon: Flag },
-        { id: 'suspended', label: 'Suspended accounts', icon: Prohibit },
+        { id: 'reports', label: 'Reports', icon: Flag, dock: true },
+        { id: 'suspended', label: 'Suspended accounts', short: 'Suspended', icon: Prohibit },
         { id: 'security', label: 'Security', icon: ShieldWarning },
         ...(settings ? [{ id: 'settings', label: 'Settings', icon: GearSix }] : []),
       ]} />}
