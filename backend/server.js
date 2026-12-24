@@ -2146,6 +2146,30 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
      ) entries GROUP BY day`,
     [user.id]
   )
+  const [xp, recent] = await Promise.all([
+    pool.query(
+      `SELECT (SELECT count(*)::int * 3 FROM posts WHERE user_id = $1)
+         + (SELECT count(*)::int FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = $1 AND l.user_id <> $1)
+         + (SELECT count(*)::int FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.user_id = $1 AND p.user_id <> $1)
+         + (SELECT count(*)::int * 5 FROM papers WHERE user_id = $1 AND status = 'published') AS xp`,
+      [user.id]
+    ),
+    pool.query(
+      `SELECT * FROM (
+         SELECT 'post' AS kind, p.id::text AS ref, left(p.body, 80) AS label, p.created_at AS at FROM posts p WHERE p.user_id = $1
+         UNION ALL
+         SELECT 'paper', p.id::text, p.title, COALESCE(p.published_at, p.created_at) FROM papers p
+          WHERE (p.user_id = $1 OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', $1::int))) AND p.status = 'published'
+         UNION ALL
+         SELECT 'follow', u.id::text, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.followee_id
+          WHERE f.follower_id = $1 AND u.blocked_at IS NULL
+         UNION ALL
+         SELECT 'comment', p.id::text, pu.name, c.created_at FROM comments c JOIN posts p ON p.id = c.post_id JOIN users pu ON pu.id = p.user_id
+          WHERE c.user_id = $1 AND p.user_id <> $1 AND pu.blocked_at IS NULL
+       ) events ORDER BY at DESC LIMIT 20`,
+      [user.id]
+    ),
+  ])
   const { profile_image_id, ...publicProfile } = user
   res.json({
     ...publicProfile,
@@ -2153,6 +2177,8 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
     posts: posts.rows,
     papers: papers.rows,
     activity: Object.fromEntries(activity.rows.map((row) => [row.day, row.count])),
+    xp: xp.rows[0].xp,
+    recent_activity: recent.rows,
   })
 })
 
