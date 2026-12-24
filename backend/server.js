@@ -4773,6 +4773,27 @@ app.put('/api/admin/users/:id/role', auth, requireAdmin, writeLimiter, (req, res
   return changeRole(req, res, lockUser('id', req.params.id), String(req.body?.role ?? ''))
 })
 
+app.put('/api/admin/users/:id/password', auth, requireAdmin, writeLimiter, async (req, res) => {
+  if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
+  if (String(req.params.id) === String(req.userId)) return res.status(403).json({ error: 'Change your own password in Settings', code: 'self' })
+  const password = String(req.body?.password ?? '')
+  const result = await inTransaction(async (db) => {
+    const { rows } = await db.query('SELECT id, name, email, role FROM users WHERE id = $1 FOR UPDATE', [req.params.id])
+    const target = rows[0]
+    if (!target) return fail({ status: 404, error: 'User not found' })
+    if (target.role === 'admin') return fail({ status: 403, error: 'Super Admin passwords can only be changed by their owner' })
+    const weakness = passwordProblem(password, target)
+    if (weakness) return fail({ status: 400, error: weakness, field: 'password' })
+    await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [target.id, await bcrypt.hash(password, 10)])
+    await db.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [target.id])
+    const signedOut = await db.query('UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [target.id])
+    await audit(db, req.userId, 'user.password_set', 'user', target.id, { role: target.role, sessionsRevoked: signedOut.rowCount })
+    return { id: target.id, name: target.name, sessionsRevoked: signedOut.rowCount }
+  })
+  if (result.problem) return sendProblem(res, result.problem)
+  res.json({ message: `Password updated for ${result.name}`, sessions_revoked: result.sessionsRevoked })
+})
+
 app.post('/api/admin/moderators', auth, requireAdmin, writeLimiter, (req, res) => {
   const email = normalizeEmail(req.body?.email)
   if (emailProblem(email)) return res.status(400).json({ error: 'Enter a valid email address', field: 'email' })

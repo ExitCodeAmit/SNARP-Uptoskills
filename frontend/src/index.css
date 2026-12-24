@@ -3252,11 +3252,24 @@ details.review-section .review-card + .review-card { padding-top: 14px; border-t
 .queue-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
 .queue-empty { grid-column: 1 / -1; }
 
-.forgot-box { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--radius); background: var(--blue-soft); font-size: 0.88rem; color: var(--text-2); }
-.forgot-box strong { display: block; color: var(--text); }
-.forgot-row { display: flex; gap: 8px; }
-.forgot-row input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
-.forgot-box .auth-status { display: flex; align-items: flex-start; gap: 6px; }
+.forgot-card { animation: forgot-in 0.28s var(--ease) both; }
+.forgot-card > .auth-big-icon { align-self: center; }
+.forgot-card .auth-head { text-align: center; }
+.forgot-back { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font: inherit; font-size: 0.86rem; font-weight: 600; text-decoration: none; cursor: pointer; transition: background 0.15s var(--ease), color 0.15s var(--ease); }
+.forgot-back:hover { background: var(--raised); color: var(--text); }
+.forgot-back-center { align-self: center; }
+.forgot-account { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--raised); }
+.forgot-initial { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--ink); color: var(--surface); font-weight: 700; }
+.forgot-account-text { display: grid; flex: 1; min-width: 0; }
+.forgot-account-text small { color: var(--text-3); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.forgot-account-text strong { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.forgot-to { color: var(--text) !important; font-weight: 600; overflow-wrap: anywhere; }
+.forgot-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.forgot-meta li { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); font-size: 0.78rem; font-weight: 600; }
+.forgot-other { align-self: center; font-size: 0.86rem; }
+@keyframes forgot-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+:root[data-motion='reduce'] .forgot-card { animation: none; }
+@media (prefers-reduced-motion: reduce) { .forgot-card { animation: none; } }
 .auth-form > .auth-big-icon { margin-bottom: 0; }
 
 .suggest {

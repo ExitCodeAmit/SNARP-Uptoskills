@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowRight, BookOpenText, ChatsCircle, Check, EnvelopeOpen, EnvelopeSimple, Eye, EyeSlash, Info,
-  PenNib, UsersThree, Warning,
+  ArrowLeft, ArrowRight, BookOpenText, ChatsCircle, Check, EnvelopeOpen, EnvelopeSimple, Eye, EyeSlash, Info, Key,
+  PencilSimple, PenNib, UsersThree, Warning,
 } from '@phosphor-icons/react'
 import { api } from './api'
 import { passwordProblem, safeNext } from './password'
@@ -126,32 +126,91 @@ export function ResendButton({ email }) {
   )
 }
 
-function ForgotPassword({ initialEmail }) {
-  const [email, setEmail] = useState(initialEmail)
-  const [state, setState] = useState({ sending: false, message: '', error: '' })
-  const send = async () => {
-    setState({ sending: true, message: '', error: '' })
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+function ForgotPassword({ initialEmail, onBack }) {
+  const known = EMAIL_SHAPE.test(initialEmail.trim())
+  const [email, setEmail] = useState(initialEmail.trim())
+  const [editing, setEditing] = useState(!known)
+  const [state, setState] = useState({ sending: false, sent: false, error: '' })
+  const [wait, setWait] = useState(0)
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    if (!wait) return undefined
+    const timer = setTimeout(() => setWait(wait - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [wait])
+
+  useEffect(() => { if (editing) inputRef.current?.focus() }, [editing])
+
+  const send = async (e) => {
+    e?.preventDefault()
+    const value = email.trim()
+    if (!EMAIL_SHAPE.test(value)) return setState((c) => ({ ...c, error: 'Enter a valid email address' }))
+    setState((c) => ({ ...c, sending: true, error: '' }))
     try {
-      const { message } = await api('/auth/forgot-password', { method: 'POST', body: { email: email.trim() } })
-      setState({ sending: false, message, error: '' })
+      await api('/auth/forgot-password', { method: 'POST', body: { email: value } })
+      setState({ sending: false, sent: true, error: '' })
+      setWait(60)
     } catch (err) {
-      setState({ sending: false, message: '', error: err.message })
+      setState((c) => ({ ...c, sending: false, error: err.message }))
     }
   }
+
+  if (state.sent) {
+    return (
+      <section className="auth-form auth-card-center forgot-card" aria-live="polite">
+        <span className="auth-big-icon ok"><EnvelopeOpen size={30} weight="duotone" /></span>
+        <header className="auth-head">
+          <h1>Check your inbox</h1>
+          <p className="forgot-to">{email.trim()}</p>
+        </header>
+        <ul className="forgot-meta">
+          <li>Valid 60 min</li>
+          <li>One-time link</li>
+          <li>Check spam</li>
+        </ul>
+        {state.error && <p className="field-error" role="alert">{state.error}</p>}
+        <button type="button" className="btn btn-secondary btn-block" onClick={send} disabled={state.sending || wait > 0}>
+          {state.sending ? 'Sending…' : wait ? `Resend in ${wait}s` : 'Resend link'}
+        </button>
+        <button type="button" className="btn btn-primary btn-block auth-submit" onClick={() => onBack(email.trim())}>
+          <ArrowLeft size={16} weight="bold" /> Back to log in
+        </button>
+        <button type="button" className="link-btn forgot-other" onClick={() => { setState({ sending: false, sent: false, error: '' }); setEditing(true) }}>Use another email</button>
+      </section>
+    )
+  }
+
   return (
-    <div id="forgot-help" className="forgot-box">
-      <p><strong>Reset your password</strong> Enter your account email and we will send you a link to choose a new password.</p>
-      {state.message
-        ? <p className="auth-status" role="status"><EnvelopeSimple size={15} /> {state.message}</p>
-        : (
-          <div className="forgot-row">
-            <input type="email" aria-label="Account email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@university.edu"
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); send() } }} />
-            <button type="button" className="btn btn-secondary" onClick={send} disabled={state.sending || !email.trim()}>{state.sending ? 'Sending…' : 'Send link'}</button>
+    <form className="auth-form forgot-card" onSubmit={send} noValidate>
+      <button type="button" className="forgot-back" onClick={() => onBack(email.trim())}><ArrowLeft size={15} /> Log in</button>
+      <span className="auth-big-icon"><Key size={28} weight="duotone" /></span>
+      <header className="auth-head auth-card-center">
+        <h1>Reset password</h1>
+      </header>
+      {editing ? (
+        <div className="field">
+          <label htmlFor="forgot-email">Email</label>
+          <input id="forgot-email" ref={inputRef} type="email" inputMode="email" autoComplete="username" placeholder="you@university.edu" maxLength={255}
+            value={email} onChange={(e) => { setEmail(e.target.value); setState((c) => ({ ...c, error: '' })) }} aria-invalid={!!state.error} aria-describedby="forgot-error" />
+          <span id="forgot-error" className="field-error">{state.error}</span>
+        </div>
+      ) : (
+        <>
+          <div className="forgot-account">
+            <span className="forgot-initial" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span>
+            <span className="forgot-account-text"><small>Account</small><strong>{email}</strong></span>
+            <button type="button" className="icon-btn" onClick={() => setEditing(true)} aria-label="Change email"><PencilSimple size={16} /></button>
           </div>
-        )}
-      {state.error && <p className="field-error" role="alert">{state.error}</p>}
-    </div>
+          {state.error && <p className="field-error" role="alert">{state.error}</p>}
+        </>
+      )}
+      <button type="submit" className="btn btn-primary btn-block auth-submit" disabled={state.sending}>
+        {state.sending ? 'Sending…' : <>Send reset link <ArrowRight size={16} weight="bold" /></>}
+      </button>
+    </form>
   )
 }
 
@@ -276,6 +335,20 @@ export default function Auth({ mode, onAuth }) {
     </div>
   )
 
+  if (!isSignup && forgotOpen) {
+    return (
+      <AuthShell>
+        <ForgotPassword
+          initialEmail={form.email}
+          onBack={(email) => {
+            setForgotOpen(false)
+            if (email) setForm((current) => ({ ...current, email }))
+          }}
+        />
+      </AuthShell>
+    )
+  }
+
   if (pending) {
     return (
       <AuthShell>
@@ -316,7 +389,7 @@ export default function Auth({ mode, onAuth }) {
           <div className="field-row">
             <label htmlFor="password">Password</label>
             {!isSignup && (
-              <button type="button" className="link-btn" onClick={() => setForgotOpen(!forgotOpen)} aria-expanded={forgotOpen} aria-controls="forgot-help">
+              <button type="button" className="link-btn" onClick={() => setForgotOpen(true)}>
                 Forgot password?
               </button>
             )}
@@ -335,9 +408,6 @@ export default function Auth({ mode, onAuth }) {
           {capsLock && <span className="caps-warning" role="status"><Warning size={14} weight="fill" /> Caps Lock is on</span>}
           <span id="password-error" className="field-error">{errors.password}</span>
           {isSignup && <PasswordMeter password={form.password} context={context} />}
-          {!isSignup && forgotOpen && (
-            <ForgotPassword initialEmail={form.email} />
-          )}
         </div>
 
         {isSignup && (

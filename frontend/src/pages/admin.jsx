@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Flag, Lock, LockOpen,
+  ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
   FilePdf, GearSix, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
 } from '@phosphor-icons/react'
 import { api, apiBlob, isAdminArea } from '../api'
@@ -10,6 +10,8 @@ import { Avatar, PageHeader } from '../components/ui'
 import PdfAttachment from '../components/PdfAttachment'
 import { ExpandableText } from '../components/RichText'
 import { ROLE_LABEL as SITE_ROLE_LABEL, timeAgo } from '../format'
+import PasswordMeter from '../components/PasswordMeter'
+import { passwordProblem } from '../password'
 import { StatusTag } from './review'
 
 const PAGE_SIZE = 20
@@ -38,7 +40,7 @@ const ACTION_LABEL = {
   'paper.approved': 'Approved paper', 'paper.rejected': 'Rejected paper', 'paper.published': 'Published paper',
   'paper.published_by_author': 'Published paper', 'paper.revision_requested': 'Requested changes', 'paper.review_started': 'Started paper review',
   'paper.review_released': 'Returned paper to queue', 'paper.status_changed': 'Changed paper status', 'paper.note_added': 'Added review note',
-  'paper.withdrawn': 'Withdrew paper', 'paper.resubmitted': 'Resubmitted paper', 'user.blocked': 'Blocked user', 'user.unblocked': 'Unblocked user',
+  'paper.withdrawn': 'Withdrew paper', 'paper.resubmitted': 'Resubmitted paper', 'user.blocked': 'Blocked user', 'user.password_set': 'Set user password', 'user.unblocked': 'Unblocked user',
   'user.role_changed': 'Changed role', 'moderator.added': 'Added moderator', 'moderator.removed': 'Removed moderator',
   'moderator.suspended': 'Suspended moderator', 'moderator.reactivated': 'Reactivated moderator', 'account.role_change': 'Switched account type',
   'account.delete': 'Deleted account', 'account.password_reset': 'Reset password', 'report.review_started': 'Started report review', 'report.verified': 'Verified report', 'report.rejected': 'Rejected report', 'report.content_removed': 'Removed reported content', 'report.warning_issued': 'Issued warning', 'user.auto_suspended': 'Suspended automatically', 'reel.remove': 'Removed reel', 'report.reviewed': 'Resolved report', 'report.dismissed': 'Dismissed report', 'paper_report.reviewed': 'Resolved paper report', 'paper_report.dismissed': 'Dismissed paper report',
@@ -136,6 +138,60 @@ function ConfirmDialog({ title, body, confirmLabel, tone = 'primary', reason, ru
         <div className="console-dialog-actions">
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={state.busy}>Cancel</button>
           <button type="submit" className={`btn ${tone === 'danger' ? 'btn-danger' : 'btn-primary'}`} disabled={state.busy}>{state.busy ? 'Working…' : confirmLabel}</button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
+function SetPasswordDialog({ user, onDone, onClose }) {
+  const ref = useRef(null)
+  const id = useId()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [show, setShow] = useState(false)
+  const [state, setState] = useState({ busy: false, error: '' })
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+    return () => { if (dialog?.open) dialog.close() }
+  }, [])
+  const edit = (setter) => (e) => { setter(e.target.value); setState((c) => ({ ...c, error: '' })) }
+  const submit = async (e) => {
+    e.preventDefault()
+    const problem = passwordProblem(password, user)
+    if (problem) return setState({ busy: false, error: problem })
+    if (password !== confirm) return setState({ busy: false, error: 'Passwords do not match' })
+    setState({ busy: true, error: '' })
+    try {
+      await api(`/admin/users/${user.id}/password`, { method: 'PUT', body: { password } })
+      onDone()
+      onClose()
+    } catch (err) {
+      setState({ busy: false, error: err.message })
+    }
+  }
+  return (
+    <dialog ref={ref} className="console-dialog" aria-labelledby={`${id}-title`} onCancel={(e) => { e.preventDefault(); if (!state.busy) onClose() }}>
+      <form onSubmit={submit} noValidate>
+        <h2 id={`${id}-title`}>Set new password</h2>
+        <p className="muted-sm">{user.name} · {user.email}</p>
+        <div className="field">
+          <label htmlFor={`${id}-pw`}>New password</label>
+          <div className="password">
+            <input id={`${id}-pw`} type={show ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={edit(setPassword)} autoFocus />
+            <button type="button" className="icon-btn" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeSlash size={18} /> : <Eye size={18} />}</button>
+          </div>
+          <PasswordMeter password={password} context={user} />
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-confirm`}>Confirm password</label>
+          <input id={`${id}-confirm`} type={show ? 'text' : 'password'} autoComplete="new-password" value={confirm} onChange={edit(setConfirm)} />
+        </div>
+        {state.error && <p className="alert" role="alert">{state.error}</p>}
+        <div className="console-dialog-actions">
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={state.busy}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={state.busy}>{state.busy ? 'Saving…' : 'Set password'}</button>
         </div>
       </form>
     </dialog>
@@ -793,6 +849,7 @@ function AuditLog() {
 
 function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
   const { data: user, error, loading, reload } = useApi(`/admin/users/${id}`)
+  const [settingPassword, setSettingPassword] = useState(false)
   if (error) return <div><button type="button" className="back-link" onClick={onBack}><ArrowLeft size={14} /> Back to users</button><p className="alert" role="alert">{error}</p></div>
   if (loading && !user) return <Loading text="Loading account…" />
   const moderator = user.role === 'moderator'
@@ -832,8 +889,10 @@ function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
             : <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={block}><Lock size={15} /> {moderator ? 'Suspend' : 'Block'}</button>)}
           {!admin && !moderator && !user.blocked_at && user.email_verified_at && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRole('moderator')}><UserPlus size={15} /> Make moderator</button>}
           {moderator && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRole('author')}><UserMinus size={15} /> Remove moderator</button>}
+          {!admin && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingPassword(true)}><Key size={15} /> Set password</button>}
         </div>
       </section>
+      {settingPassword && <SetPasswordDialog user={user} onDone={() => notify(`Password updated for ${user.name}. They were signed out everywhere.`)} onClose={() => setSettingPassword(false)} />}
       {user.blocked_at && <p className="alert">{moderator ? 'Suspended' : 'Blocked'} {formatDateTime(user.blocked_at)}{user.blocked_by_name ? ` by ${user.blocked_by_name}` : ''}{user.blocked_reason ? `: ${user.blocked_reason}` : ''}</p>}
       <div className="console-split">
         <section className="panel review-section">
