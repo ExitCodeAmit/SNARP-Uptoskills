@@ -24,7 +24,6 @@ import PaperChatThread, { AiMark } from './ChatPage'
 import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import MyReports from '../components/MyReports'
 import { AccountOverview, ProfileForm } from '../components/ProfileSettings'
-import PersonalDetails from '../components/ProfileInline'
 import { ActivityGrid } from '../components/ProfileArt'
 import { MoreList } from '../components/ReadMore'
 import { AboutCard, HeroActions, MemberCard, ProfileFeed, ProfileStats, PromoBanner, QuickLinks, RecentActivity } from '../components/ProfileDashboard'
@@ -2272,14 +2271,6 @@ export function Search({ user, onLogout }) {
 
 const PROFILE_THEMES = ['navy', 'green', 'purple', 'maroon', 'charcoal']
 const BADGE_ROLES = ['author', 'moderator', 'admin']
-const CONTROL_TABS = [
-  { key: 'security', label: 'Security', text: 'Password and signed-in devices', icon: LockKey },
-  { key: 'privacy', label: 'Privacy', text: 'Messages, leaderboard and your data', icon: ShieldCheck },
-  { key: 'notifications', label: 'Notifications', text: 'Alerts you receive', icon: Bell },
-  { key: 'appearance', label: 'Appearance', text: 'Theme, text size and motion', icon: Palette },
-  { key: 'account', label: 'Account', text: 'Account type and close friends', icon: IdentificationCard },
-]
-const COMPLETION_FIELD = { interests: 'research_interests' }
 
 export function UserProfile({ user, onLogout, onUserUpdate }) {
   const { id } = useParams()
@@ -2294,12 +2285,8 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   const [tabState, setTabState] = useState({ profileId: null, tab: null })
   const [copied, setCopied] = useState(false)
   const [previewTheme, setPreviewTheme] = useState({ profileId: null, theme: null })
-  const [control, setControl] = useState('security')
-  const [focusField, setFocusField] = useState(null)
   const [photoBusy, setPhotoBusy] = useState(false)
-  const [viewState, setViewState] = useState({ profileId: null, view: null })
   const photoInput = useRef(null)
-  const clearFocus = useCallback(() => setFocusField(null), [])
   useEffect(() => {
     let active = true
     const query = pinnedPost ? `?post=${encodeURIComponent(pinnedPost)}` : ''
@@ -2358,16 +2345,8 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
       navigate(`/messages?conversation=${conversation.id}`)
     } catch (err) { setActionError(err.message) }
   }
-  const hashView = { '#personal': 'personal', '#account': 'account' }[location.hash]
-  const view = String(viewState.profileId) === String(profile.id) && viewState.view ? viewState.view : (hashView && isMe ? hashView : 'overview')
-  const setView = (next) => {
-    setViewState({ profileId: profile.id, view: next })
-    const stage = document.querySelector('.pd-hero')?.getBoundingClientRect()
-    if (stage && stage.bottom < 0) window.scrollBy({ top: stage.bottom - 24, behavior: 'smooth' })
-  }
   const openTab = (next) => {
     setActiveTab(next)
-    setViewState({ profileId: profile.id, view: 'overview' })
     setTimeout(() => document.querySelector('.pd-feed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
   }
 
@@ -2415,27 +2394,15 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
       onUserUpdate?.({ ...user, avatar_url: null })
     } catch (err) { setActionError(err.message) } finally { setPhotoBusy(false) }
   }
-  const savedDetails = (updated) => {
-    const { name, institution, department, bio, research_interests, skills, links } = updated
-    patchProfile({ name, institution, department, bio, research_interests, skills, links })
-    onUserUpdate?.({ ...user, ...updated })
-  }
-  const startField = (key) => {
-    if (key === 'photo') return photoInput.current?.click()
-    setView('personal')
-    setFocusField(COMPLETION_FIELD[key] ?? key)
-  }
+
+  const editProfile = () => navigate('/settings?tab=profile')
+  const startField = (key) => (key === 'photo' ? photoInput.current?.click() : editProfile())
 
   const interests = profile.research_interests ?? []
   const skills = (profile.skills ?? []).filter((item) => !interests.includes(item))
   const tags = [...interests, ...skills]
   const firstName = profile.name.split(' ')[0]
   const badge = BADGE_ROLES.includes(profile.role)
-  const views = [
-    ['overview', 'Overview', SquaresFour],
-    ['personal', 'Personal info', UserCircle],
-    ['account', 'Security', ShieldCheck],
-  ]
   const statItems = [
     { label: 'Posts', value: profile.post_count, icon: Article, onClick: () => openTab('posts'), active: false },
     { label: 'Followers', value: profile.follower_count, icon: UsersThree, onClick: () => showPeople('followers'), active: people.tab === 'followers' },
@@ -2475,22 +2442,12 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
           {isMe && profile.avatar_url && <button type="button" className="pv-text-btn pd-remove-photo" onClick={removePhoto} disabled={photoBusy}>Remove photo</button>}
         </div>
         <HeroActions isMe={isMe} followed={profile.followed_by_me} busy={following.busy} copied={copied}
-          onEdit={() => setView('personal')} onFollow={toggleFollow} onMessage={message} onShare={shareProfile} />
+          onEdit={editProfile} onFollow={toggleFollow} onMessage={message} onShare={shareProfile} />
         {copied && <p className="pd-hero-note" role="status">Profile link copied</p>}
         {actionError && <p className="pd-hero-note is-error" role="alert">{actionError}</p>}
       </header>
 
-      {isMe && (
-        <nav className="pv-nav pd-nav" role="tablist" aria-label="Profile sections">
-          {views.map(([key, label, Icon]) => (
-            <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? 'is-active' : ''} onClick={() => setView(key)}>
-              <Icon size={15} weight={view === key ? 'fill' : 'bold'} /> {label}
-            </button>
-          ))}
-        </nav>
-      )}
-
-      {view === 'overview' && <div className="pd-view" key="overview">
+      <div className="pd-view">
         <div className="pd-row">
           <ProfileStats items={statItems} />
           <MemberCard xp={profile.xp ?? 0} since={joined} />
@@ -2546,41 +2503,7 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
             <PromoBanner />
           </aside>
         </div>
-      </div>}
-
-      {isMe && view === 'personal' && (
-        <section className="pv-view pv-personal" key="personal" aria-labelledby="pv-personal-title">
-          <header className="pv-view-head">
-            <h2 id="pv-personal-title">Personal information</h2>
-            <p>Click Edit to change a field. <kbd>Esc</kbd> cancels.</p>
-          </header>
-          <PersonalDetails user={profile} email={user.email} focus={focusField} onFocusHandled={clearFocus} onSaved={savedDetails} />
-        </section>
-      )}
-
-      {isMe && view === 'account' && (
-        <section className="pv-view pv-control" key="account" aria-label="Account and security">
-          <div className="pv-control-side">
-            <div className="pv-control-nav" role="tablist" aria-label="Account settings">
-              {CONTROL_TABS.map(({ key, label, text, icon: Icon }) => (
-                <button key={key} type="button" role="tab" aria-selected={control === key} className={control === key ? 'is-active' : ''} onClick={() => setControl(key)} title={text}>
-                  <span className="pv-control-icon"><Icon size={17} weight={control === key ? 'fill' : 'regular'} /></span>
-                  <strong>{label}</strong>
-                </button>
-              ))}
-            </div>
-            <Link to="/settings?tab=account" className="pv-more">More settings <ArrowRight size={14} /></Link>
-          </div>
-          <div className="pv-control-panel" key={control} role="tabpanel" aria-label={CONTROL_TABS.find((item) => item.key === control).label}>
-            {control === 'security' && <><PasswordSection user={user} /><SessionsSection /></>}
-            {control === 'privacy' && <PrivacySection />}
-            {control === 'notifications' && <NotificationsSection />}
-            {control === 'appearance' && <><ThemeSection /><DisplaySection /></>}
-            {control === 'account' && <><AccountTypeSection user={user} onUserUpdate={onUserUpdate} /><CloseFriendsSection user={user} /></>}
-          </div>
-        </section>
-      )}
-
+      </div>
     </div>
   )
 }
