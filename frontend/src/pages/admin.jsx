@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
-  FilePdf, GearSix, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
+  FilePdf, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
 } from '@phosphor-icons/react'
 import { api, apiBlob, isAdminArea } from '../api'
 import { REPORT_REASON_LABEL, REPORT_STATUS_LABEL } from '../reportReasons'
@@ -1477,13 +1477,12 @@ export function AdminDashboard({ settings = null }) {
       nav={<ConsoleNav label="Admin sections" active={tab} onSelect={(next) => go(next)} items={[
         { id: 'overview', label: 'Overview', icon: SquaresFour, dock: true },
         { id: 'users', label: 'Users', icon: Users, dock: true },
-        { id: 'moderators', label: 'Moderators', icon: ShieldCheck },
+        { id: 'moderators', label: 'Moderators', short: 'Mods', icon: ShieldCheck },
         { id: 'papers', label: 'Research papers', short: 'Papers', icon: Article, dock: true },
-        { id: 'audit', label: 'Audit log', icon: ClockCounterClockwise },
+        { id: 'audit', label: 'Audit log', short: 'Audit', icon: ClockCounterClockwise },
         { id: 'reports', label: 'Reports', icon: Flag, dock: true },
-        { id: 'suspended', label: 'Suspended accounts', short: 'Suspended', icon: Prohibit },
+        { id: 'suspended', label: 'Suspended accounts', short: 'Blocked', icon: Prohibit },
         { id: 'security', label: 'Security', icon: ShieldWarning },
-        ...(settings ? [{ id: 'settings', label: 'Settings', icon: GearSix }] : []),
       ]} />}
     >
       {tab === 'overview' && <Overview onOpen={go} />}

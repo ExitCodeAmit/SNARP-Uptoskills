@@ -3,7 +3,7 @@ import { DotsThreeOutline, X } from '@phosphor-icons/react'
 
 export default function ConsoleDock({ label, items, active, onSelect }) {
   const flagged = items.filter((item) => item.dock)
-  const primary = items.length <= 5 ? items : (flagged.length ? flagged : items.slice(0, 4)).slice(0, 4)
+  const primary = items.length <= 8 ? items : (flagged.length ? flagged : items.slice(0, 4)).slice(0, 4)
   const rest = items.filter((item) => !primary.includes(item))
   const [open, setOpen] = useState(false)
   const [pill, setPill] = useState(null)
@@ -49,10 +49,10 @@ export default function ConsoleDock({ label, items, active, onSelect }) {
           ))}
         </div>
       )}
-      <nav ref={barRef} className="console-dock" aria-label={label}>
+      <nav ref={barRef} className={`console-dock${items.length > 5 ? ' is-dense' : ''}`} aria-label={label}>
         {pill && <span className="console-dock-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {primary.map(({ id, label: text, short, icon: Icon, badge }) => (
-          <button key={id} type="button" data-key={id} className={activeKey === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => choose(id)}>
+          <button key={id} type="button" data-key={id} className={activeKey === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} aria-label={text} title={text} onClick={() => choose(id)}>
             <span className="console-dock-icon"><Icon size={21} weight={activeKey === id ? 'fill' : 'regular'} />{badge > 0 && <b className="console-dock-dot" aria-label={`${badge} waiting`} />}</span>
             <span className="console-dock-label">{short ?? text}</span>
           </button>
