@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowSquareOut, ArrowUUpLeft, ArrowsClockwise, Article, Buildings, CalendarBlank, EnvelopeSimple, SignIn, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
+  ArrowLeft, ArrowRight, ArrowSquareOut, ArrowUUpLeft, ArrowsClockwise, Article, Buildings, CalendarBlank, EnvelopeSimple, SignIn, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
   FilePdf, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
 } from '@phosphor-icons/react'
 import { api, apiBlob, isAdminArea } from '../api'
@@ -299,23 +299,52 @@ function PaperList({ admin, view, onView, filters, onOpen }) {
   const search = useDebounced(q.trim())
   const path = `${admin ? '/admin/papers' : '/moderation/papers'}${query({ status: view, q: search, page, limit: PAGE_SIZE })}`
   const { data, error, loading } = useApi(path)
+  const counts = useApi(admin && filters ? '/admin/overview' : null).data
+  const chipsRef = useRef(null)
   const select = (next) => { setPage(1); onView(next) }
+  useEffect(() => {
+    const row = chipsRef.current
+    const chip = row?.querySelector('.chip.active')
+    if (!row || !chip) return
+    const target = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2
+    row.scrollTo({ left: Math.max(0, target), behavior: 'smooth' })
+  }, [view])
+  const countOf = (id) => counts?.[id === 'all' ? 'papers_total' : `papers_${id}`]
   return (
-    <section aria-label="Papers">
-      <div className="console-toolbar">
+    <section aria-label="Papers" className="console-papers">
+      <div className="console-toolbar console-paper-tools">
         {filters && (
-          <div className="console-chips" role="group" aria-label="Filter by status">
+          <div ref={chipsRef} className="console-chips console-status-chips" role="group" aria-label="Filter by status">
             {filters.map(([id, label]) => (
-              <button key={id} type="button" className={`chip ${view === id ? 'active' : ''}`} aria-pressed={view === id} onClick={() => select(id)}>{label}</button>
+              <button key={id} type="button" className={`chip status-chip is-${id} ${view === id ? 'active' : ''}`} aria-pressed={view === id} onClick={() => select(id)}>
+                <i aria-hidden="true" />{label}{countOf(id) != null && <b>{countOf(id)}</b>}
+              </button>
             ))}
           </div>
         )}
-        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search title, author, domain or tag" label="Search papers" />
+        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search papers" label="Search papers" />
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
       {loading && !data ? <Loading text="Loading papers…" /> : data?.papers.length ? (
         <>
-          <div className="console-table-wrap">
+          <ul className="console-pcards">
+            {data.papers.map((paper) => (
+              <li key={paper.id}>
+                <button type="button" className={`console-pcard is-${paper.status}`} onClick={() => onOpen(paper.id)}>
+                  <span className="console-pcard-top"><StatusTag status={paper.status} round={paper.round} /><time>{formatDate(paper.resubmitted_at ?? paper.created_at)}</time></span>
+                  <strong className="console-pcard-title">{paper.title}</strong>
+                  <small className="console-pcard-sub">{[paper.domain, paper.round > 1 && `Round ${paper.round}`, paper.review_count && `${paper.review_count} peer review${paper.review_count === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small>
+                  {paper.similar_score != null && <span className="console-pcard-flag"><Warning size={13} weight="fill" /> {overlap(paper.similar_score)} overlap</span>}
+                  <span className="console-pcard-foot">
+                    <span><small>By</small>{paper.submitter_name}</span>
+                    <span><small>Moderator</small>{paper.reviewer_name ?? paper.assignee_name ?? '-'}</span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="console-table-wrap console-paper-table">
             <table className="console-table">
               <thead>
                 <tr><th scope="col">Paper</th><th scope="col">Status</th><th scope="col">Submitted by</th><th scope="col">Moderator</th><th scope="col">Submitted</th><th scope="col"><span className="sr-only">Open</span></th></tr>
@@ -1526,7 +1555,7 @@ export function AdminDashboard({ settings = null }) {
       {tab === 'moderators' && <ModeratorsSection notify={notify} ask={ask} onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'papers' && (paperId
         ? <PaperReview key={paperId} id={paperId} admin onBack={() => go('papers', { status: view === 'all' ? '' : view })} onOpenPaper={(next) => go('papers', { paper: next })} notify={notify} />
-        : <PaperList key={view} admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
+        : <PaperList admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
       {tab === 'audit' && <AuditLog />}
       {tab === 'reports' && <ReportsSection notify={notify} onOpenPaper={(next) => go('papers', { paper: next })} />}
       {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
