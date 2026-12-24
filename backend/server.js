@@ -4623,7 +4623,7 @@ app.get('/api/admin/overview', auth, requireAdmin, async (_req, res) => {
       FROM generate_series(date_trunc('day', now()) - interval '13 days', date_trunc('day', now()), interval '1 day') AS d
       ORDER BY d`),
     pool.query(`SELECT a.id, a.action, a.target_type, a.target_id, a.created_at, a.actor_id, u.name AS actor_name,
-        COALESCE(a.actor_role, u.role) AS actor_role
+        COALESCE(a.actor_role, u.role) AS actor_role, CASE a.target_type WHEN 'user' THEN (SELECT tu.name FROM users tu WHERE tu.id::text = a.target_id) WHEN 'paper' THEN (SELECT tp.title FROM papers tp WHERE tp.id::text = a.target_id) END AS target_name
       FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id ORDER BY a.created_at DESC, a.id DESC LIMIT 8`),
   ])
   res.json({ ...totals[0], daily, recent })
@@ -4688,7 +4688,7 @@ app.get('/api/admin/users/:id', auth, requireAdmin, async (req, res) => {
       WHERE p.user_id = $1 OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', $1::int))
       ORDER BY p.created_at DESC LIMIT 50`, [req.params.id]),
     pool.query(`SELECT a.id, a.action, a.target_type, a.target_id, a.details, a.created_at,
-        COALESCE(a.actor_role, u.role) AS actor_role, u.name AS actor_name, a.actor_id
+        COALESCE(a.actor_role, u.role) AS actor_role, u.name AS actor_name, a.actor_id, CASE a.target_type WHEN 'user' THEN (SELECT tu.name FROM users tu WHERE tu.id::text = a.target_id) WHEN 'paper' THEN (SELECT tp.title FROM papers tp WHERE tp.id::text = a.target_id) END AS target_name
       FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
       WHERE a.actor_id = $1 OR (a.target_type = 'user' AND a.target_id = $1::text)
       ORDER BY a.created_at DESC, a.id DESC LIMIT 30`, [req.params.id]),
@@ -4892,7 +4892,7 @@ app.get('/api/admin/audit-logs', auth, deskOnly('audit.read'), async (req, res) 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
   const [{ rows }, countResult] = await Promise.all([
     pool.query(`SELECT a.id, a.action, a.target_type, a.target_id, a.details, a.created_at, a.actor_id,
-        u.name AS actor_name, COALESCE(a.actor_role, u.role) AS actor_role
+        u.name AS actor_name, COALESCE(a.actor_role, u.role) AS actor_role, CASE a.target_type WHEN 'user' THEN (SELECT tu.name FROM users tu WHERE tu.id::text = a.target_id) WHEN 'paper' THEN (SELECT tp.title FROM papers tp WHERE tp.id::text = a.target_id) END AS target_name
       FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id ${where}
       ORDER BY a.created_at DESC, a.id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, limit, offset]),
     pool.query(`SELECT count(*)::int AS total FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id ${where}`, values),

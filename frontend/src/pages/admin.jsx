@@ -814,14 +814,17 @@ function AuditEntry({ entry, onOpenUser, onOpenPaper }) {
   const [open, setOpen] = useState(false)
   const who = entry.actor_name ?? (entry.actor_id ? 'Deleted user' : 'System')
   const details = Object.entries(entry.details ?? {}).filter(([, v]) => v !== null && v !== '')
-  const openTarget = entry.target_type === 'user' && onOpenUser ? () => onOpenUser(entry.target_id) : entry.target_type === 'paper' && onOpenPaper ? () => onOpenPaper(entry.target_id) : null
+  const linkable = ['user', 'paper'].includes(entry.target_type)
+  const gone = linkable && !entry.target_name
+  const target = entry.target_name ? `${entry.target_name}` : `${gone ? 'Deleted ' : ''}${entry.target_type} #${entry.target_id}`
+  const openTarget = gone ? null : entry.target_type === 'user' && onOpenUser ? () => onOpenUser(entry.target_id) : entry.target_type === 'paper' && onOpenPaper ? () => onOpenPaper(entry.target_id) : null
   return (
     <li className={`console-aentry is-${auditTone(entry.action)} ${open ? 'is-open' : ''}`}>
       <button type="button" className="console-aentry-row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <span className="console-aentry-icon">{auditIcon(entry.action)}</span>
         <span className="console-aentry-main">
           <span className="console-aentry-line"><strong>{who}</strong> {(ACTION_LABEL[entry.action] ?? entry.action).toLowerCase()}</span>
-          <small>{entry.target_type} #{entry.target_id}{entry.actor_name && entry.actor_role ? ` · ${ROLE_LABEL[entry.actor_role] ?? entry.actor_role}` : ''}</small>
+          <small>{target}{entry.actor_name && entry.actor_role ? ` · ${ROLE_LABEL[entry.actor_role] ?? entry.actor_role}` : ''}</small>
         </span>
         <time className="console-aentry-time" dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</time>
         <CaretDown size={14} weight="bold" className="console-aentry-caret" />
@@ -832,10 +835,11 @@ function AuditEntry({ entry, onOpenUser, onOpenPaper }) {
             <div><dt>When</dt><dd>{formatDateTime(entry.created_at)}</dd></div>
             <div><dt>Action</dt><dd><code>{entry.action}</code></dd></div>
             <div><dt>By</dt><dd>{who}{entry.actor_role ? ` (${ROLE_LABEL[entry.actor_role] ?? entry.actor_role})` : ''}</dd></div>
-            <div><dt>Target</dt><dd>{entry.target_type} #{entry.target_id}</dd></div>
+            <div><dt>Target</dt><dd>{target}{entry.target_name ? <small className="console-aentry-id"> {entry.target_type} #{entry.target_id}</small> : null}</dd></div>
             {details.map(([key, value]) => <div key={key} className={String(humanValue(value)).length > 40 ? 'is-wide' : ''}><dt>{humanKey(key)}</dt><dd>{humanValue(value)}</dd></div>)}
           </dl>
           {openTarget && <button type="button" className="btn btn-secondary btn-sm" onClick={openTarget}><ArrowSquareOut size={14} /> Open {entry.target_type}</button>}
+          {gone && <p className="console-aentry-gone">This {entry.target_type} no longer exists.</p>}
         </div>
       )}
     </li>

@@ -4586,6 +4586,8 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 .console-aentry-facts dd { margin: 0; overflow-wrap: anywhere; color: var(--k-fg); font-size: 0.84rem; }
 .console-aentry-facts code { font-family: var(--k-mono); font-size: 0.76rem; }
 .console-aentry-body .btn { justify-self: start; }
+.console-aentry-id { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.7rem; }
+.console-aentry-gone { margin: 0; color: var(--k-meta); font-size: 0.82rem; }
 @media (max-width: 680px) {
   .console-aentry-row { gap: 10px; padding: 9px 10px; }
   .console-aentry-icon { width: 32px; height: 32px; }
