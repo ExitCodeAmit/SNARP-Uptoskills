@@ -4433,6 +4433,30 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
   .console-person { gap: 10px; }
   .console-person small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+.console-ucards { display: none; }
+@media (max-width: 680px) {
+  .console-users-table { display: none; }
+  .console-ucards { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .console-ucard { --uc-state: var(--k-sage); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 10px 0 10px 12px; border: 1px solid var(--k-rule); border-radius: 14px; background: var(--k-paper); color: var(--k-fg); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s var(--ease), transform 0.12s var(--ease); -webkit-tap-highlight-color: transparent; }
+  .console-ucard.is-blocked { --uc-state: var(--k-red); }
+  .console-ucard.is-unverified { --uc-state: var(--k-ochre); }
+  .console-ucard:active { transform: scale(0.985); }
+  .console-ucard:hover { border-color: var(--k-fg2); }
+  .console-ucard:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
+  .console-ucard-ring { position: relative; display: grid; padding: 2px; border: 2px solid var(--uc-state); border-radius: 50%; }
+  .console-ucard-ring::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border: 2px solid var(--k-paper); border-radius: 50%; background: var(--uc-state); }
+  .console-ucard-main { display: grid; gap: 1px; min-width: 0; }
+  .console-ucard-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .console-ucard-top strong { overflow: hidden; font-family: var(--k-serif); font-size: 1.02rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .console-ucard-top .tag { flex: none; padding: 1px 6px; font-size: 0.56rem; }
+  .console-ucard-mail { overflow: hidden; color: var(--k-meta); font-family: var(--k-mono); font-size: 0.7rem; text-overflow: ellipsis; white-space: nowrap; }
+  .console-ucard-meta { display: flex; flex-wrap: wrap; gap: 0 6px; margin-top: 3px; color: var(--k-muted); font-size: 0.72rem; }
+  .console-ucard-meta b { color: var(--uc-state); font-weight: 600; }
+  .console-ucard-meta > * + *::before { content: '\00b7'; margin-right: 6px; color: var(--k-meta); font-weight: 400; }
+  .console-ucard-count { display: grid; place-items: center; align-self: stretch; min-width: 58px; padding: 0 12px; border-left: 1px dashed var(--k-rule); }
+  .console-ucard-count strong { font-family: var(--k-serif); font-size: 1.45rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+  .console-ucard-count small { color: var(--k-meta); font-family: var(--k-mono); font-size: 0.58rem; letter-spacing: 0.06em; text-transform: uppercase; }
+}
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) {
   .console-dock-pill, .console-dock-sheet, .console-dock-scrim { transition: none; animation: none; }
 }

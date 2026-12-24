@@ -270,6 +270,25 @@ function AccountStatus({ user }) {
   return <span className="tag tag-success">Active</span>
 }
 
+function UserCard({ user, onOpen }) {
+  const state = user.blocked_at ? 'blocked' : user.email_verified === false || user.email_verified_at === null ? 'unverified' : 'active'
+  const stateLabel = state === 'blocked' ? (user.role === 'moderator' ? 'Suspended' : 'Blocked') : state === 'unverified' ? 'Unverified' : 'Active'
+  const since = new Date(user.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
+  return (
+    <li>
+      <button type="button" className={`console-ucard is-${state}`} onClick={() => onOpen(user.id)}>
+        <span className="console-ucard-ring"><Avatar name={user.name} src={user.avatar_url} size="sm" /></span>
+        <span className="console-ucard-main">
+          <span className="console-ucard-top"><strong>{user.name}</strong><RoleTag role={user.role} /></span>
+          <small className="console-ucard-mail">{user.email}</small>
+          <span className="console-ucard-meta"><b>{stateLabel}</b><span>{user.last_login_at ? `Seen ${timeAgo(user.last_login_at)}` : 'Never signed in'}</span><span>Since {since}</span></span>
+        </span>
+        <span className="console-ucard-count"><strong>{user.paper_count}</strong><small>{user.paper_count === 1 ? 'paper' : 'papers'}</small></span>
+      </button>
+    </li>
+  )
+}
+
 function RoleTag({ role }) {
   return <span className={`tag console-role ${role}`}>{ROLE_LABEL[role] ?? role}</span>
 }
@@ -971,7 +990,8 @@ function UsersSection({ userId, view = 'all', onView, onOpenUser, onBack, notify
       {error && <p className="alert" role="alert">{error}</p>}
       {loading && !data ? <Loading text="Loading users…" /> : data?.users.length ? (
         <>
-          <div className="console-table-wrap">
+          <ul className="console-ucards">{data.users.map((u) => <UserCard key={u.id} user={u} onOpen={onOpenUser} />)}</ul>
+          <div className="console-table-wrap console-users-table">
             <table className="console-table">
               <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Papers</th><th scope="col">Joined</th><th scope="col">Last sign-in</th></tr></thead>
               <tbody>
