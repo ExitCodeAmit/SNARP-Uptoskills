@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Desktop, DeviceMobile, Moon, SignOut, Sun, TextAa } from '@phosphor-icons/react'
+import { Check, Desktop, DeviceMobile, Moon, SignOut, Sun, TextAa } from '@phosphor-icons/react'
 import { api } from '../api'
 import { timeAgo } from '../format'
 import { passwordProblem } from '../password'
@@ -136,17 +136,24 @@ export function PasswordSection({ user }) {
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' })
   const [passwordState, setPasswordState] = useState({ saving: false, error: '', done: false })
 
+  const weakness = passwords.next ? passwordProblem(passwords.next, { email: user.email, name: user.name }) : null
+  const mismatch = passwords.confirm && passwords.next !== passwords.confirm
+  const valid = !!passwords.current && !!passwords.next && !weakness && passwords.next === passwords.confirm
+
+  useEffect(() => {
+    if (!passwordState.done) return undefined
+    const timer = setTimeout(() => setPasswordState((current) => ({ ...current, done: false })), 3000)
+    return () => clearTimeout(timer)
+  }, [passwordState.done])
+
+  const setPassword = (field, value) => {
+    setPasswords((current) => ({ ...current, [field]: value }))
+    setPasswordState((current) => ({ ...current, error: '', done: false }))
+  }
+
   const changePassword = async (event) => {
     event.preventDefault()
-    if (passwords.next !== passwords.confirm) {
-      setPasswordState({ saving: false, error: 'New passwords do not match', done: false })
-      return
-    }
-    const weakness = passwordProblem(passwords.next, { email: user.email, name: user.name })
-    if (weakness) {
-      setPasswordState({ saving: false, error: weakness, done: false })
-      return
-    }
+    if (passwordState.saving || !valid) return
     setPasswordState({ saving: true, error: '', done: false })
     try {
       await api('/auth/me/password', { method: 'PUT', body: { currentPassword: passwords.current, newPassword: passwords.next } })
@@ -164,28 +171,32 @@ export function PasswordSection({ user }) {
         <p>Signs you out on other devices.</p>
       </div>
       <div className="settings-fields">
-        {passwordState.done && <p className="notice" role="status">Password changed.</p>}
-        {passwordState.error && <p className="alert" role="alert">{passwordState.error}</p>}
         <div className="field">
           <label htmlFor="s-current-password">Current password</label>
           <input id="s-current-password" type="password" autoComplete="current-password" required value={passwords.current}
-            onChange={(e) => setPasswords((current) => ({ ...current, current: e.target.value }))} />
+            onChange={(e) => setPassword('current', e.target.value)} />
         </div>
         <div className="form-row">
           <div className="field">
             <label htmlFor="s-new-password">New password</label>
             <input id="s-new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.next}
-              onChange={(e) => setPasswords((current) => ({ ...current, next: e.target.value }))} />
+              onChange={(e) => setPassword('next', e.target.value)} aria-invalid={!!weakness} aria-describedby={weakness ? 's-new-password-error' : undefined} />
             <PasswordMeter password={passwords.next} context={{ email: user.email, name: user.name }} />
+            {weakness && <p className="field-error" id="s-new-password-error">{weakness}</p>}
           </div>
           <div className="field">
             <label htmlFor="s-confirm-password">Confirm new password</label>
             <input id="s-confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.confirm}
-              onChange={(e) => setPasswords((current) => ({ ...current, confirm: e.target.value }))} />
+              onChange={(e) => setPassword('confirm', e.target.value)} aria-invalid={!!mismatch} aria-describedby={mismatch ? 's-confirm-password-error' : undefined} />
+            {mismatch && <p className="field-error" id="s-confirm-password-error" role="alert">Passwords do not match</p>}
           </div>
         </div>
-        <div className="form-actions settings-save">
-          <button className="btn btn-primary" disabled={passwordState.saving}>{passwordState.saving ? 'Changing…' : 'Change password'}</button>
+        {passwordState.error && <p className="alert" role="alert">{passwordState.error}</p>}
+        <div className="form-actions settings-save toast-actions">
+          <span className="settings-toast-anchor">
+            <span role="status">{passwordState.done && <span className="save-toast settings-toast"><Check size={16} weight="bold" /> Password changed</span>}</span>
+            <button className="btn btn-primary" disabled={passwordState.saving || !valid}>{passwordState.saving ? 'Changing…' : 'Change password'}</button>
+          </span>
         </div>
       </div>
     </form>

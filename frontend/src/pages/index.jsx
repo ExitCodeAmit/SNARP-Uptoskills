@@ -2237,7 +2237,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
               <button type="button" className="btn btn-ghost btn-sm add-link" onClick={() => setField('links', [...profile.links, { label: '', url: '' }])} disabled={profile.links.length >= 5}><Plus size={14} /> Add link</button>
             </div>
             {saveError && <p className="alert" role="alert">{saveError}</p>}
-            <div className="form-actions settings-save profile-save">
+            <div className="form-actions settings-save toast-actions">
               <span className="settings-toast-anchor">
                 <span role="status">{saved && !profileChanged && <span className="save-toast settings-toast"><Check size={16} weight="bold" /> Saved</span>}</span>
                 <button className="btn btn-primary" disabled={saving || !profileValid || !profileChanged}>{saving ? 'Saving…' : 'Save profile'}</button>
