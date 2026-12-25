@@ -46,7 +46,7 @@
   box-shadow: none;
 }
 
-.l-nav-logo img {
+.l-nav-logo .brand-logo {
   display: block;
   width: 128px;
   height: auto;
@@ -852,7 +852,7 @@
   padding-bottom: 48px;
 }
 
-.l-footer-brand img {
+.l-footer-brand .brand-logo {
   width: 160px;
   height: auto;
 }
@@ -989,7 +989,7 @@
     padding-left: 16px;
   }
 
-  .l-nav-logo img {
+  .l-nav-logo .brand-logo {
     width: 108px;
   }
 

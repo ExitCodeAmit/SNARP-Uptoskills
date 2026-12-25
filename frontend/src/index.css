@@ -513,12 +513,10 @@ button {
   }
 }
 
-.auth-aside-logo img {
-  width: 128px;
-  height: auto;
-  padding: 8px 12px;
-  background: #fff;
-  border-radius: var(--radius-lg);
+.brand-logo { display: block; flex: none; color: var(--text); }
+.auth-aside-logo .brand-logo {
+  width: 120px;
+  color: #ffffff;
 }
 
 .auth-aside-body {

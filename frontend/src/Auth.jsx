@@ -7,7 +7,7 @@ import {
 import { api } from './api'
 import { passwordProblem, safeNext } from './password'
 import PasswordMeter from './components/PasswordMeter'
-import logo from './assets/logo.png'
+import Logo from './components/Logo'
 
 const LAST_EMAIL_KEY = 'snarp-last-email'
 const FIELD_ORDER = ['name', 'email', 'password', 'confirm']
@@ -69,7 +69,7 @@ export function AuthShell({ children }) {
   return (
     <div className="auth">
       <aside className="auth-aside">
-        <Link to="/" className="auth-aside-logo"><img src={logo} alt="UptoSkills" /></Link>
+        <Link to="/" className="auth-aside-logo"><Logo /></Link>
         <div className="auth-aside-body">
           <p className="auth-kicker">SNARP · Social Networking &amp; Academic Research Platform</p>
           <h2>Where students and researchers share work that matters.</h2>
@@ -86,7 +86,7 @@ export function AuthShell({ children }) {
       </aside>
 
       <main className="auth-main">
-        <Link to="/" className="auth-logo-link"><img src={logo} alt="UptoSkills" className="auth-logo" /></Link>
+        <Link to="/" className="auth-logo-link"><Logo className="auth-logo" /></Link>
         {children}
       </main>
     </div>

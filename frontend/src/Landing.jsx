@@ -15,7 +15,7 @@ import {
 import { initials } from './format'
 import { apa, bibtex } from './cite'
 import { EXAMPLE_PAPER } from './content'
-import logo from './assets/logo.png'
+import Logo from './components/Logo'
 import './Landing.css'
 
 gsap.registerPlugin(ScrollTrigger, ScrollSmoother, SplitText, DrawSVGPlugin, Flip)
@@ -514,7 +514,7 @@ export default function Landing() {
   return (
     <div className="landing" ref={root}>
       <header className="l-nav">
-        <Link to="/" className="l-nav-logo"><img src={logo} alt="UptoSkills" /></Link>
+        <Link to="/" className="l-nav-logo"><Logo /></Link>
         <nav className="l-links" aria-label="Sections">
           <a href="#features" onClick={(e) => go(e, 'features')}>Features</a>
           <a href="#how" onClick={(e) => go(e, 'how')}>How it works</a>
@@ -642,7 +642,7 @@ export default function Landing() {
           <footer className="l-footer">
             <div className="l-wrap l-footer-grid">
               <div className="l-footer-brand">
-                <img src={logo} alt="UptoSkills" />
+                <Logo />
                 <p>Social Networking and Academic Research Platform, built at UptoSkills.</p>
               </div>
               <nav className="l-footer-col" aria-label="Platform">
