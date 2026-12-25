@@ -52,7 +52,7 @@ const SERVE_FRONTEND = process.env.SERVE_FRONTEND !== 'false' && existsSync(join
 const IS_PRODUCTION = process.env.NODE_ENV === 'production'
 const DATABASE_URL = process.env.DATABASE_URL?.trim() || ''
 const DB_NAME = process.env.PGDATABASE || 'snarp'
-const dbConfig = DATABASE_URL ? { connectionString: DATABASE_URL } : { database: DB_NAME }
+const dbConfig = { ...(DATABASE_URL ? { connectionString: DATABASE_URL } : { database: DB_NAME }), connectionTimeoutMillis: 10000 }
 const DB_AUTO_CREATE = process.env.DB_AUTO_CREATE
   ? process.env.DB_AUTO_CREATE === 'true'
   : !IS_PRODUCTION && !DATABASE_URL
@@ -129,7 +129,22 @@ async function setupDb() {
   return pool
 }
 
-const pool = await setupDb().catch((err) => {
+const RETRYABLE_DB_ERRORS = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', '57P03'])
+async function setupDbWithRetry(attempts = 5) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await setupDb()
+    } catch (err) {
+      const retryable = RETRYABLE_DB_ERRORS.has(err.code) || /timeout|terminated unexpectedly/i.test(err.message ?? '')
+      if (!retryable || attempt >= attempts) throw err
+      const waitMs = 2000 * 2 ** (attempt - 1)
+      log('warn', 'database_setup_retry', { attempt, waitMs, code: err.code ?? 'unknown', message: err.message })
+      await new Promise((resolve) => setTimeout(resolve, waitMs))
+    }
+  }
+}
+
+const pool = await setupDbWithRetry().catch((err) => {
   log('error', 'database_setup_failed', { code: err.code ?? 'unknown', message: err.message })
   console.error('Check DATABASE_URL or PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE')
   process.exit(1)
