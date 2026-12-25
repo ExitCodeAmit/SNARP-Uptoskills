@@ -637,6 +637,22 @@ button {
   right: 4px;
 }
 
+.settings-section .field.password {
+  position: relative;
+}
+
+.settings-section .field.password input {
+  padding-right: 46px;
+}
+
+.settings-section .field.password .icon-btn {
+  position: absolute;
+  top: 29px;
+  right: 10px;
+  transform: none;
+  z-index: 2;
+}
+
 .alert a {
   color: inherit;
   font-weight: 600;

@@ -46,7 +46,7 @@
 
 .saved-card { overflow: hidden; display: flex; flex-direction: column; min-width: 0; transition: box-shadow .2s var(--ease); }
 
-.saved-card:hover { box-shadow: 0 10px 25px rgba(23, 33, 47, .09); }
+.saved-card:hover, .saved-card:focus-within { box-shadow: 0 10px 25px rgba(23, 33, 47, .09); }
 
 .saved-card-top { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 16px; }
 
@@ -78,7 +78,7 @@
 
 .saved-author:hover strong { text-decoration: underline; }
 
-.saved-card-foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--border); }
+.saved-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--border); }
 
 .saved-card-folder { display: inline-flex; flex: 1; align-items: center; gap: 5px; min-width: 0; overflow: hidden; color: var(--text-3); font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
 

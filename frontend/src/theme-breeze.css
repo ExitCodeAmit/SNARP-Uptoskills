@@ -7831,3 +7831,18 @@ button.story-views:focus-visible {
     font-size: 0.85rem;
   }
 }
+
+
+/* Settings tab content transition; respects the user's Reduce motion preference. */
+@keyframes settings-pane-enter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.settings-panes.settings-pane-enter {
+  animation: settings-pane-enter 220ms ease-out both;
+}
+
+html[data-motion="reduce"] .settings-panes.settings-pane-enter {
+  animation: none;
+}

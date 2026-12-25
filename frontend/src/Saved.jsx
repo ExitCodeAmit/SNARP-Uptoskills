@@ -9,6 +9,7 @@ import { api, apiBlob } from './api'
 import { Avatar, PageHeader } from './components/ui'
 import { Overlay, PdfReader } from './components/Overlay'
 import ConfirmDialog from './components/ConfirmDialog'
+import SavedToast from './components/SavedToast'
 import { timeAgo } from './format'
 import { useLoginGate } from './login-gate'
 import './Saved.css'
@@ -218,6 +219,9 @@ export function Saved() {
   const [sort, setSort] = useState('saved')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [toast, setToast] = useState(null)
+  const notify = (text) => setToast((current) => ({ id: (current?.id ?? 0) + 1, text }))
   const [dialog, setDialog] = useState(null)
   const [moving, setMoving] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -227,9 +231,9 @@ export function Saved() {
   const selectedFolder = folders.find((folder) => String(folder.id) === selectedId)
 
   const load = async () => {
-    setLoading(true); setError('')
+    setLoading(true); setError(''); setLoadFailed(false)
     try { const nextFolders = await api('/saved/folders'); setFolders(nextFolders); const folder = params.get('folder'); setItems(await api(`/saved/items${folder ? `?folder=${folder}` : ''}`)) }
-    catch (err) { setError(err.message) }
+    catch (err) { setError(err.message); setLoadFailed(true) }
     finally { setLoading(false) }
   }
   // Loading remote gallery state is the synchronization this effect owns.
@@ -246,9 +250,9 @@ export function Saved() {
     }).sort((a, b) => sort === 'saved' ? new Date(b.saved_at) - new Date(a.saved_at) : sort === 'newest' ? new Date(b.content.created_at) - new Date(a.content.created_at) : new Date(a.content.created_at) - new Date(b.content.created_at))
   }, [items, query, type, sort])
 
-  const remove = async (id) => { const previous = items; setItems((current) => current.filter((item) => item.id !== id)); try { await api(`/saved/items/${id}`, { method: 'DELETE' }); setFolders((current) => current.map((folder) => folder.id === selectedFolder?.id ? { ...folder, item_count: Math.max(0, folder.item_count - 1) } : folder)) } catch (err) { setItems(previous); setError(err.message) } }
+  const remove = async (id) => { const previous = items; setItems((current) => current.filter((item) => item.id !== id)); try { await api(`/saved/items/${id}`, { method: 'DELETE' }); notify('Removed from saved'); setFolders((current) => current.map((folder) => folder.id === selectedFolder?.id ? { ...folder, item_count: Math.max(0, folder.item_count - 1) } : folder)) } catch (err) { setItems(previous); setError(err.message) } }
   const move = (item) => setMoving(item)
-  const deleteFolder = async () => { await api(`/saved/folders/${selectedFolder.id}`, { method: 'DELETE' }); setConfirmDelete(false); setParams({}); await load() }
+  const deleteFolder = async () => { await api(`/saved/folders/${selectedFolder.id}`, { method: 'DELETE' }); setConfirmDelete(false); setParams({}); notify('Folder deleted') }
   const openPdf = async (paper) => {
     try { setPdf({ url: URL.createObjectURL(await apiBlob(`/papers/${paper.id}/pdf`)), title: paper.title }) }
     catch (err) { setError(err.message) }
@@ -272,7 +276,7 @@ export function Saved() {
           </button>
         ))}
       </nav>
-      <label className="saved-search"><MagnifyingGlass size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search saved" /></label>
+      <label className="saved-search"><MagnifyingGlass size={18} /><input type="search" aria-label="Search saved items" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search saved" /></label>
       <select className="saved-sort" value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort saved items">
         <option value="saved">Recently saved</option>
         <option value="newest">Newest content</option>
@@ -300,19 +304,28 @@ export function Saved() {
     )}
 
     {loading
-      ? <div className="saved-grid">{[1, 2, 3].map((id) => <div className="panel saved-skeleton" key={id} />)}</div>
-      : visible.length
+      ? <div className="saved-grid" role="status" aria-label="Loading saved items">{[1, 2, 3].map((id) => <div className="panel saved-skeleton" key={id} />)}</div>
+      : loadFailed
+        ? (
+          <div className="panel saved-empty">
+            <div className="saved-empty-icon"><Warning size={30} weight="duotone" /></div>
+            <h2>Couldn’t load your collections</h2>
+            <p>Check your connection and try again.</p>
+            <button type="button" className="btn btn-primary" onClick={load}>Try again</button>
+          </div>
+        )
+        : visible.length
         ? <div className="saved-grid">{visible.map((item) => <SavedCard key={item.id} item={item} onRemove={remove} onMove={move} onOpenPdf={openPdf} />)}</div>
         : (
           <div className="panel saved-empty">
             <div className="saved-empty-icon"><BookmarkSimple size={30} weight="duotone" /></div>
-            <h2>{filtering ? 'Nothing matches yet' : selectedFolder ? `${selectedFolder.name} is empty` : 'Nothing saved yet'}</h2>
+            <h2>{filtering ? 'Nothing matches yet' : selectedFolder ? `${selectedFolder.name} is empty` : 'You haven’t saved anything yet'}</h2>
             <p>{filtering ? 'Try another search or filter.' : selectedFolder ? 'Use Move on a saved card, or the menu next to Save, to add things here.' : 'Press Save on any post or paper and it will wait for you here.'}</p>
             {!selectedFolder && !filtering && <Link className="btn btn-primary" to="/">Browse the feed <ArrowRight size={17} /></Link>}
           </div>
         )}
-    {dialog && <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} onSaved={load} />}
-    {moving && <MoveDialog item={moving} folders={folders} onClose={() => setMoving(null)} onMoved={load} />}
+    {dialog && <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} onSaved={() => { notify(dialog.type === 'create' ? 'Folder created' : 'Folder renamed'); return load() }} />}
+    {moving && <MoveDialog item={moving} folders={folders} onClose={() => setMoving(null)} onMoved={() => { notify('Moved'); return load() }} />}
     {confirmDelete && selectedFolder && (
       <ConfirmDialog
         title={`Delete ${selectedFolder.name}?`}
@@ -323,5 +336,6 @@ export function Saved() {
       />
     )}
     {pdf && <PdfReader url={pdf.url} title={pdf.title} filename={`${pdf.title}.pdf`} onClose={() => setPdf(null)} />}
+    {toast && <SavedToast key={toast.id} message={toast.text} />}
   </div>
 }

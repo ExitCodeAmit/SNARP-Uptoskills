@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Check, Desktop, DeviceMobile, Moon, SignOut, Sun, TextAa } from '@phosphor-icons/react'
+import { Check, Desktop, DeviceMobile, Eye, EyeSlash, Moon, SignOut, Sun, TextAa } from '@phosphor-icons/react'
 import { api } from '../api'
 import { timeAgo } from '../format'
 import { passwordProblem } from '../password'
 import { TEXT_SIZES, useDisplay, useTheme } from '../theme'
 import PasswordMeter from './PasswordMeter'
+import SavedToast from './SavedToast'
 
 const THEME_OPTIONS = [
   { value: 'system', label: 'System', icon: Desktop },
@@ -16,6 +17,10 @@ const TEXT_SIZE_LABELS = { small: 'Small', default: 'Default', large: 'Large' }
 
 export function ThemeSection() {
   const theme = useTheme()
+  const choose = (value) => {
+    if (value === theme.preference) return
+    theme.setPreference(value)
+  }
   return (
     <section className="panel settings-section">
       <div className="settings-section-head">
@@ -26,7 +31,7 @@ export function ThemeSection() {
         <div className="theme-options" role="radiogroup" aria-label="Theme">
           {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
             <button key={value} type="button" role="radio" aria-checked={theme.preference === value}
-              className={`theme-option ${theme.preference === value ? 'active' : ''}`} onClick={() => theme.setPreference(value)}>
+              className={`theme-option ${theme.preference === value ? 'active' : ''}`} onClick={() => choose(value)}>
               <span className={`theme-swatch theme-swatch-${value}`} aria-hidden="true"><i /><i /><i /></span>
               <span><Icon size={16} /> {label}</span>
             </button>
@@ -39,6 +44,13 @@ export function ThemeSection() {
 
 export function DisplaySection() {
   const { text, motion, setDisplay } = useDisplay()
+  const [motionSavedCount, setMotionSavedCount] = useState(0)
+  const change = (next) => {
+    const motionChanged = Object.prototype.hasOwnProperty.call(next, 'motion')
+      && next.motion !== motion
+    setDisplay(next)
+    if (motionChanged) setMotionSavedCount((count) => count + 1)
+  }
   return (
     <section className="panel settings-section">
       <div className="settings-section-head">
@@ -50,7 +62,7 @@ export function DisplaySection() {
           <span><strong id="text-size-label">Text size</strong></span>
           <div className="papers-tabs settings-segment" role="radiogroup" aria-labelledby="text-size-label">
             {TEXT_SIZES.map((size) => (
-              <button key={size} type="button" role="radio" aria-checked={text === size} className={text === size ? 'active' : ''} onClick={() => setDisplay({ text: size })}>
+              <button key={size} type="button" role="radio" aria-checked={text === size} className={text === size ? 'active' : ''} onClick={() => { if (size !== text) change({ text: size }) }}>
                 <TextAa size={size === 'small' ? 13 : size === 'large' ? 19 : 16} /> {TEXT_SIZE_LABELS[size]}
               </button>
             ))}
@@ -58,9 +70,10 @@ export function DisplaySection() {
         </div>
         <label className="switch-row">
           <span><strong>Reduce motion</strong><small>Fewer animations</small></span>
-          <input type="checkbox" role="switch" className="switch" checked={motion === 'reduce'} onChange={(e) => setDisplay({ motion: e.target.checked ? 'reduce' : 'full' })} />
+          <input type="checkbox" role="switch" className="switch" checked={motion === 'reduce'} onChange={(e) => change({ motion: e.target.checked ? 'reduce' : 'full' })} />
         </label>
       </div>
+      {motionSavedCount > 0 && <SavedToast key={motionSavedCount} />}
     </section>
   )
 }
@@ -134,7 +147,12 @@ export function SessionsSection() {
 
 export function PasswordSection({ user }) {
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' })
+  const [visiblePasswords, setVisiblePasswords] = useState({ current: false, next: false, confirm: false })
   const [passwordState, setPasswordState] = useState({ saving: false, error: '', done: false })
+
+  const togglePasswordVisibility = (field) => {
+    setVisiblePasswords((current) => ({ ...current, [field]: !current[field] }))
+  }
 
   const weakness = passwords.next ? passwordProblem(passwords.next, { email: user.email, name: user.name }) : null
   const mismatch = passwords.confirm && passwords.next !== passwords.confirm
@@ -171,23 +189,32 @@ export function PasswordSection({ user }) {
         <p>Signs you out on other devices.</p>
       </div>
       <div className="settings-fields">
-        <div className="field">
+        <div className="field password">
           <label htmlFor="s-current-password">Current password</label>
-          <input id="s-current-password" type="password" autoComplete="current-password" required value={passwords.current}
+          <input id="s-current-password" type={visiblePasswords.current ? 'text' : 'password'} autoComplete="current-password" required value={passwords.current}
             onChange={(e) => setPassword('current', e.target.value)} />
+          <button type="button" className="icon-btn" aria-label={visiblePasswords.current ? 'Hide current password' : 'Show current password'} aria-pressed={visiblePasswords.current} onClick={() => togglePasswordVisibility('current')}>
+            {visiblePasswords.current ? <EyeSlash size={17} /> : <Eye size={17} />}
+          </button>
         </div>
         <div className="form-row">
-          <div className="field">
+          <div className="field password">
             <label htmlFor="s-new-password">New password</label>
-            <input id="s-new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.next}
+            <input id="s-new-password" type={visiblePasswords.next ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.next}
               onChange={(e) => setPassword('next', e.target.value)} aria-invalid={!!weakness} aria-describedby={weakness ? 's-new-password-error' : undefined} />
+            <button type="button" className="icon-btn" aria-label={visiblePasswords.next ? 'Hide new password' : 'Show new password'} aria-pressed={visiblePasswords.next} onClick={() => togglePasswordVisibility('next')}>
+              {visiblePasswords.next ? <EyeSlash size={17} /> : <Eye size={17} />}
+            </button>
             <PasswordMeter password={passwords.next} context={{ email: user.email, name: user.name }} />
             {weakness && <p className="field-error" id="s-new-password-error">{weakness}</p>}
           </div>
-          <div className="field">
+          <div className="field password">
             <label htmlFor="s-confirm-password">Confirm new password</label>
-            <input id="s-confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.confirm}
+            <input id="s-confirm-password" type={visiblePasswords.confirm ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={72} value={passwords.confirm}
               onChange={(e) => setPassword('confirm', e.target.value)} aria-invalid={!!mismatch} aria-describedby={mismatch ? 's-confirm-password-error' : undefined} />
+            <button type="button" className="icon-btn" aria-label={visiblePasswords.confirm ? 'Hide confirm password' : 'Show confirm password'} aria-pressed={visiblePasswords.confirm} onClick={() => togglePasswordVisibility('confirm')}>
+              {visiblePasswords.confirm ? <EyeSlash size={17} /> : <Eye size={17} />}
+            </button>
             {mismatch && <p className="field-error" id="s-confirm-password-error" role="alert">Passwords do not match</p>}
           </div>
         </div>

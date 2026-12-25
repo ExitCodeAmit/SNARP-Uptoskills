@@ -23,6 +23,7 @@ import useChat from '../useChat'
 import PaperChatThread, { AiMark } from './ChatPage'
 import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import MyReports from '../components/MyReports'
+import SavedToast from '../components/SavedToast'
 import NotificationItem from '../components/NotificationItem'
 import { NOTIFICATION_FILTERS, markNotificationRead, notificationDay } from '../notifications'
 import { Stars, StatusTag } from './review'
@@ -1890,6 +1891,8 @@ const MESSAGE_AUDIENCES = [
 function usePreferences() {
   const [prefs, setPrefs] = useState(null)
   const [error, setError] = useState('')
+  const [failedField, setFailedField] = useState('')
+  const [savedCount, setSavedCount] = useState(0)
   useEffect(() => {
     let active = true
     api('/settings/preferences').then((data) => { if (active) setPrefs(data) }).catch((err) => { if (active) setError(err.message) })
@@ -1901,18 +1904,20 @@ function usePreferences() {
     setError('')
     try {
       setPrefs(await api('/settings/preferences', { method: 'PUT', body: change }))
+      setSavedCount((count) => count + 1)
       return true
     } catch (err) {
       setPrefs(before)
+      setFailedField(Object.keys(change)[0])
       setError(err.message)
       return false
     }
   }
-  return { prefs, error, save }
+  return { prefs, error, failedField, savedCount, save }
 }
 
 function NotificationsSection() {
-  const { prefs, error, save } = usePreferences()
+  const { prefs, error, savedCount, save } = usePreferences()
   const muted = prefs?.muted_notification_groups ?? []
   const allOn = muted.length === 0
   const toggle = (key, on) => save({ muted_notification_groups: on ? muted.filter((item) => item !== key) : [...muted, key] })
@@ -1940,12 +1945,13 @@ function NotificationsSection() {
           </div>
         </>}
       </div>
+      {savedCount > 0 && <SavedToast key={savedCount} />}
     </section>
   )
 }
 
 function PrivacySection() {
-  const { prefs, error, save } = usePreferences()
+  const { prefs, error, failedField, savedCount, save } = usePreferences()
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
   const download = async () => {
@@ -1972,8 +1978,8 @@ function PrivacySection() {
           <p>Existing chats stay.</p>
         </div>
         <div className="settings-fields">
-          {error && <p className="alert" role="alert">{error}</p>}
-          {!prefs ? <p className="muted">Loading…</p> : (
+          {error && failedField !== 'hide_from_leaderboard' && <p className="alert" role="alert">{error}</p>}
+          {!prefs ? !error && <p className="muted">Loading…</p> : (
             <fieldset className="account-types">
               <legend className="sr-only">Who can message you</legend>
               {MESSAGE_AUDIENCES.map(({ value, title, icon: Icon, text }) => (
@@ -1993,6 +1999,7 @@ function PrivacySection() {
           <p>Points still count when hidden.</p>
         </div>
         <div className="settings-fields">
+          {error && failedField === 'hide_from_leaderboard' && <p className="alert" role="alert">{error}</p>}
           {prefs && (
             <label className="switch-row">
               <span><strong>Show me on the leaderboard</strong><small>{prefs.hide_from_leaderboard ? 'Hidden' : 'Visible to everyone'}</small></span>
@@ -2015,6 +2022,7 @@ function PrivacySection() {
           </div>
         </div>
       </section>
+      {savedCount > 0 && <SavedToast key={savedCount} />}
     </>
   )
 }
@@ -2150,7 +2158,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
             </button>
           ))}
         </nav>
-        <div className="settings-panes" aria-label={current.label}>
+        <div key={tab} className="settings-panes settings-pane-enter" aria-label={current.label}>
           <div className="settings-pane-head">
             <span className="settings-pane-icon"><current.icon size={20} weight="fill" /></span>
             <div>
