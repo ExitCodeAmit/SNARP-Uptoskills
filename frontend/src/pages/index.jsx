@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
@@ -2040,13 +2040,41 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
   const [deletePassword, setDeletePassword] = useState('')
   const [deleteState, setDeleteState] = useState({ saving: false, error: '' })
 
+  const nameError = profile.name.trim() ? '' : 'Enter your full name'
+  const linkErrors = profile.links.map(({ label, url }) => {
+    if (!label.trim() && !url.trim()) return ''
+    if (!label.trim()) return 'Enter a label for this link'
+    if (!url.trim()) return 'Enter a URL for this link'
+    return /^https:\/\/\S+$/i.test(url.trim()) ? '' : 'Enter a full URL starting with https://'
+  })
+  const profileValid = !nameError && linkErrors.every((message) => !message)
+  // Compare what would be saved, so extra spaces or an empty link row do not count as a change.
+  const comparable = (data) => {
+    const list = (value) => (Array.isArray(value) ? value : String(value ?? '').split(/[,\n]/)).map((item) => item.trim()).filter(Boolean)
+    return JSON.stringify([
+      ...[data.name, data.institution, data.department, data.bio].map((value) => (value ?? '').trim()),
+      list(data.research_interests),
+      list(data.skills),
+      (data.links ?? []).map((link) => [link.label.trim(), link.url.trim()]).filter(([label, url]) => label || url),
+    ])
+  }
+  const profileChanged = comparable(profile) !== comparable(user)
+
+  useEffect(() => {
+    if (!saved) return undefined
+    const timer = setTimeout(() => setSaved(false), 3000)
+    return () => clearTimeout(timer)
+  }, [saved])
+
   const setField = (field, value) => {
     setSaved(false)
+    setSaveError('')
     setProfile((current) => ({ ...current, [field]: value }))
   }
 
   const saveProfile = async (event) => {
     event.preventDefault()
+    if (saving || !profileValid || !profileChanged) return
     setSaving(true)
     setSaveError('')
     setSaved(false)
@@ -2131,8 +2159,6 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
             </div>
           </div>
           {tab === 'profile' && <>
-          {saved && <p className="notice" role="status">Profile updated.</p>}
-          {saveError && <p className="alert" role="alert">{saveError}</p>}
           {profile && <form className="panel settings-section" onSubmit={saveProfile}>
             <div className="settings-section-head">
               <h2>Public profile</h2>
@@ -2165,7 +2191,8 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
             <div className="form-row">
               <div className="field">
                 <label htmlFor="s-name">Full name</label>
-                <input id="s-name" maxLength={100} value={profile.name} onChange={(e) => setField('name', e.target.value)} />
+                <input id="s-name" required maxLength={100} value={profile.name} onChange={(e) => setField('name', e.target.value)} aria-invalid={!!nameError} aria-describedby={nameError ? 's-name-error' : undefined} />
+                {nameError && <p className="field-error" id="s-name-error" role="alert">{nameError}</p>}
               </div>
               <div className="field">
                 <label htmlFor="s-email">Email</label>
@@ -2198,17 +2225,23 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
                 <small className="field-hint">Separate with commas</small>
               </div>
             </div>
-            <div className="field">
-              <label>Professional links (HTTPS)</label>
-              {profile.links.map((link, index) => <div className="form-row profile-link-row" key={index}>
-                <input aria-label={`Link ${index + 1} label`} maxLength={40} value={link.label} onChange={(e) => setField('links', profile.links.map((item, i) => i === index ? { ...item, label: e.target.value } : item))} placeholder="Website, ORCID…" />
-                <input aria-label={`Link ${index + 1} URL`} type="url" maxLength={500} value={link.url} onChange={(e) => setField('links', profile.links.map((item, i) => i === index ? { ...item, url: e.target.value } : item))} placeholder="https://example.edu/~you" />
+            <div className="field" role="group" aria-labelledby="s-links-label">
+              <label id="s-links-label">Professional links (HTTPS)</label>
+              {profile.links.map((link, index) => <Fragment key={index}><div className="form-row profile-link-row">
+                <input aria-label={`Link ${index + 1} label`} aria-invalid={!!linkErrors[index] && !link.label.trim()} aria-describedby={linkErrors[index] ? `s-link-${index}-error` : undefined} maxLength={40} value={link.label} onChange={(e) => setField('links', profile.links.map((item, i) => i === index ? { ...item, label: e.target.value } : item))} placeholder="Website, ORCID…" />
+                <input aria-label={`Link ${index + 1} URL`} aria-invalid={!!linkErrors[index] && !!link.label.trim()} aria-describedby={linkErrors[index] ? `s-link-${index}-error` : undefined} type="url" maxLength={500} value={link.url} onChange={(e) => setField('links', profile.links.map((item, i) => i === index ? { ...item, url: e.target.value } : item))} placeholder="https://example.edu/~you" />
                 <button type="button" className="link-danger" onClick={() => setField('links', profile.links.filter((_, i) => i !== index))}>Remove</button>
-              </div>)}
+              </div>
+              {linkErrors[index] && <p className="field-error" id={`s-link-${index}-error`} role="alert">{linkErrors[index]}</p>}
+              </Fragment>)}
               <button type="button" className="btn btn-ghost btn-sm add-link" onClick={() => setField('links', [...profile.links, { label: '', url: '' }])} disabled={profile.links.length >= 5}><Plus size={14} /> Add link</button>
             </div>
-            <div className="form-actions settings-save">
-              <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
+            {saveError && <p className="alert" role="alert">{saveError}</p>}
+            <div className="form-actions settings-save profile-save">
+              <span className="settings-toast-anchor">
+                <span role="status">{saved && !profileChanged && <span className="save-toast settings-toast"><Check size={16} weight="bold" /> Saved</span>}</span>
+                <button className="btn btn-primary" disabled={saving || !profileValid || !profileChanged}>{saving ? 'Saving…' : 'Save profile'}</button>
+              </span>
               <Link className="btn btn-ghost" to={`/users/${user.id}`}>View profile</Link>
             </div>
             </div>
