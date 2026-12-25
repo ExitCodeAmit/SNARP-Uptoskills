@@ -1076,5 +1076,5 @@ We welcome contributions that improve the platform's functionality, usability, a
 
 ## Contributors
 
-- Preethi
+- Vaibhav Singh
 - Abhinav Rahul
