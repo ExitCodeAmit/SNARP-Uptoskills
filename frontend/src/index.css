@@ -1,29 +1,29 @@
 :root {
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --raised: #f4f4f5;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --text: #18181b;
-  --text-2: #52525b;
-  --text-3: #71717a;
+  --bg: #f7f5f0;
+  --surface: #fffdf9;
+  --raised: #f1eee7;
+  --border: #e8e3d9;
+  --border-strong: #d7d0c3;
+  --text: #16172a;
+  --text-2: #46485c;
+  --text-3: #6a6c80;
   --line: var(--border);
   --muted: var(--text-3);
-  --ink: #18181b;
-  --ink-hover: #3f3f46;
+  --ink: #16172a;
+  --ink-hover: #2e3050;
   --on-ink: #ffffff;
-  --selected: #e9e9ec;
-  --scrim: rgba(24, 24, 27, 0.4);
+  --selected: #ebe7de;
+  --scrim: rgba(13, 14, 26, 0.45);
 
-  --orange: #f37346;
-  --orange-ink: #c2481a;
-  --orange-hover: #a93d14;
-  --orange-soft: #fff1ea;
-  --teal: #2cbaa4;
-  --teal-ink: #0f7666;
-  --teal-soft: #e5f7f4;
-  --blue: #355fb5;
-  --blue-soft: #eaf0fb;
+  --orange: #e5603f;
+  --orange-ink: #c24a2c;
+  --orange-hover: #a63c22;
+  --orange-soft: #fdece6;
+  --teal: #23917f;
+  --teal-ink: #116b5d;
+  --teal-soft: #e3f3ef;
+  --blue: #4b49cc;
+  --blue-soft: #ecebfb;
   --yellow: #fabb17;
   --yellow-ink: #8a6200;
   --yellow-soft: #fff6dc;
@@ -45,25 +45,25 @@
 }
 
 :root[data-theme='dark'] {
-  --bg: #0f0f11;
-  --surface: #17171a;
-  --raised: #222226;
-  --border: #2c2c31;
-  --border-strong: #3c3c43;
-  --text: #f4f4f5;
-  --text-2: #b4b4bb;
-  --text-3: #8b8b94;
-  --ink: #f4f4f5;
-  --ink-hover: #d4d4d8;
-  --on-ink: #18181b;
-  --selected: #2a2a2f;
+  --bg: #0d0e1a;
+  --surface: #15172a;
+  --raised: #1e2136;
+  --border: #252940;
+  --border-strong: #343957;
+  --text: #ededf6;
+  --text-2: #b7b9cf;
+  --text-3: #8b8da8;
+  --ink: #ededf6;
+  --ink-hover: #d0d1e6;
+  --on-ink: #0d0e1a;
+  --selected: #23263d;
   --scrim: rgba(0, 0, 0, 0.6);
 
-  --orange: #ff8a5c;
-  --orange-ink: #ff8a5c;
-  --orange-soft: #3a2118;
-  --blue: #8fb0ff;
-  --blue-soft: #1c2740;
+  --orange: #ff8566;
+  --orange-ink: #ff8566;
+  --orange-soft: #3a1f19;
+  --blue: #a3a4ff;
+  --blue-soft: #1f2140;
   --yellow-ink: #f0c454;
   --yellow-soft: #33290f;
   --danger: #ff7b72;
@@ -502,9 +502,9 @@ button {
     padding: 40px 48px;
     color: #f4f4f5;
     background:
-      radial-gradient(circle at 15% 10%, rgba(243, 115, 70, 0.35), transparent 45%),
-      radial-gradient(circle at 90% 85%, rgba(44, 186, 164, 0.25), transparent 50%),
-      #18181b;
+      radial-gradient(circle at 15% 10%, rgba(139, 140, 242, 0.32), transparent 45%),
+      radial-gradient(circle at 90% 85%, rgba(229, 96, 63, 0.22), transparent 50%),
+      #13152e;
     overflow: hidden;
   }
 
@@ -4793,7 +4793,7 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 
 .report-status { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
 .report-status-pending { color: #a16207; }
-.report-status-under_review { color: #2563eb; }
+.report-status-under_review { color: var(--blue); }
 .report-status-verified { color: var(--success); }
 .report-status-rejected { color: var(--text-3); }
 .report-status-resolved { color: var(--success); }
@@ -5370,8 +5370,7 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 .shell .acct .acct-nav strong { color: var(--text-2); font-size: 0.9rem; font-weight: 500; }
 .shell .acct .acct-nav button:hover { background: var(--raised); }
 .shell .acct .acct-nav button:hover .settings-nav-icon { background: none; color: var(--text-2); }
-.shell .acct .acct-nav button.active { background: var(--raised); }
-.shell .acct .acct-nav button.active::before { content: ''; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--ink); }
+.shell .acct .acct-nav button.active { background: var(--blue-soft); }
 .shell .acct .acct-nav button.active .settings-nav-icon { background: none; color: var(--ink); }
 .shell .acct .acct-nav button.active strong { color: var(--text); font-weight: 600; }
 .shell .acct .acct-nav button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -5389,7 +5388,7 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 .acct-card-head h3 { margin: 0; font-size: 1rem; font-weight: 650; }
 .acct-card-head p { margin: 3px 0 0; color: var(--text-3); font-size: 0.86rem; }
 .acct-card-body { display: grid; gap: 14px; padding: 16px 22px 20px; }
-.acct-card-body.is-invalid { box-shadow: inset 3px 0 0 var(--danger); }
+.acct-card-body.is-invalid { box-shadow: inset 0 0 0 1px var(--danger); }
 .acct-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; }
 .acct-field { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .acct-field label { color: var(--text-2); font-size: 0.84rem; font-weight: 600; }

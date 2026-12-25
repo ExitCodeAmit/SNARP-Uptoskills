@@ -33,7 +33,7 @@
   width: min(1180px, calc(100% - 28px));
   height: 64px;
   padding: 0 8px 0 22px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
   box-shadow: 0 12px 32px rgba(23, 33, 47, 0.08);
