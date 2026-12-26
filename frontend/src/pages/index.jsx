@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import PasswordInput from '../components/PasswordInput'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
@@ -2272,9 +2273,9 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
             <div className="settings-fields">
               {deleteState.error && <p className="alert" role="alert">{deleteState.error}</p>}
               {deleteOpen ? <>
-                <div className="field">
+                <div className="field password">
                   <label htmlFor="s-delete-password">Enter your password to confirm</label>
-                  <input id="s-delete-password" type="password" autoComplete="current-password" required value={deletePassword}
+                  <PasswordInput id="s-delete-password" autoComplete="current-password" required value={deletePassword}
                     onChange={(e) => setDeletePassword(e.target.value)} />
                 </div>
                 <div className="form-actions">
