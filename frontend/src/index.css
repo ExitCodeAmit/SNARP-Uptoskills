@@ -635,6 +635,22 @@ button {
   right: 4px;
 }
 
+.settings-section .field.password {
+  position: relative;
+}
+
+.settings-section .field.password input {
+  padding-right: 46px;
+}
+
+.settings-section .field.password .icon-btn {
+  position: absolute;
+  top: 29px;
+  right: 10px;
+  transform: none;
+  z-index: 2;
+}
+
 .alert a {
   color: inherit;
   font-weight: 600;
@@ -1950,6 +1966,9 @@ button {
 .field-hint { color: var(--text-3); font-size: 0.8rem; }
 .add-link { align-self: flex-start; }
 .profile-link-row { grid-template-columns: 1fr 2fr auto; align-items: center; }
+.form-actions.toast-actions { padding-top: 42px; }
+.settings-toast-anchor { position: relative; display: inline-flex; }
+.save-toast.settings-toast { position: absolute; bottom: calc(100% + 7px); left: 0; padding: 5px 12px; white-space: nowrap; transform: none; animation: none; }
 .profile-link-row input { height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
 
 .theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 160px)); gap: 12px; }
