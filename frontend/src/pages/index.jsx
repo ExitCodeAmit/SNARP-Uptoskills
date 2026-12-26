@@ -1,13 +1,13 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import PasswordInput from '../components/PasswordInput'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
   ChatCircle, SealCheck, CaretDown, Plus, X, Bell, Trash, UserPlus, BookmarkSimple,
   MagicWand, CheckCircle, Circle, Warning, MagnifyingGlass, ArrowRight, ArrowLeft, BookOpenText, PenNib,
-  Buildings, CalendarBlank, LinkSimple, PencilSimple, UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
+  UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
   Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
-  Hash, SquaresFour, SortAscending, Flag, Checks, GearSix,
+  Camera, Sparkle, Pulse, Article, Hash, SquaresFour, SortAscending, Flag, Checks, GearSix,
 } from '@phosphor-icons/react'
 import { Avatar, PageHeader } from '../components/ui'
 import PostCard, { PostActions } from '../components/PostCard'
@@ -25,6 +25,11 @@ import PaperChatThread, { AiMark } from './ChatPage'
 import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import MyReports from '../components/MyReports'
 import SavedToast from '../components/SavedToast'
+import { AccountOverview, ProfileForm } from '../components/ProfileSettings'
+import { ActivityGrid } from '../components/ProfileArt'
+import { MoreList } from '../components/ReadMore'
+import { AboutCard, HeroActions, MemberCard, ProfileFeed, ProfileStats, PromoBanner, QuickLinks, RecentActivity } from '../components/ProfileDashboard'
+import { profileCompletion } from '../profileCompleteness'
 import NotificationItem from '../components/NotificationItem'
 import { NOTIFICATION_FILTERS, markNotificationRead, notificationDay } from '../notifications'
 import { Stars, StatusTag } from './review'
@@ -1775,15 +1780,16 @@ export function MySubmissions() {
 }
 
 const SETTINGS_TABS = [
-  { key: 'profile', label: 'Profile', hint: 'Photo, name and research details', icon: UserCircle },
-  { key: 'appearance', label: 'Appearance', hint: 'Theme, text size and motion', icon: Palette },
-  { key: 'notifications', label: 'Notifications', hint: 'Choose which alerts you get', icon: Bell },
-  { key: 'privacy', label: 'Privacy', hint: 'Messages, leaderboard and your data', icon: ShieldCheck },
-  { key: 'account', label: 'Account', hint: 'Account type, close friends and deletion', icon: IdentificationCard },
-  { key: 'security', label: 'Security', hint: 'Password and devices', icon: LockKey },
-  { key: 'reports', label: 'My reports', hint: 'Reports you sent and their status', icon: Flag },
-  { key: 'help', label: 'Help', hint: 'Questions and contact', icon: Question, mobileOnly: true },
+  { key: 'profile', group: 'Profile', label: 'Profile', hint: 'Photo, name and research details', icon: UserCircle },
+  { key: 'appearance', group: 'Preferences', label: 'Appearance', hint: 'Theme, text size and motion', icon: Palette },
+  { key: 'notifications', group: 'Preferences', label: 'Notifications', hint: 'Choose which alerts you get', icon: Bell },
+  { key: 'account', group: 'Account and security', label: 'Account', hint: 'Account type, close friends and deletion', icon: IdentificationCard },
+  { key: 'security', group: 'Account and security', label: 'Security', hint: 'Password and devices', icon: LockKey },
+  { key: 'privacy', group: 'Account and security', label: 'Privacy', hint: 'Messages, leaderboard and your data', icon: ShieldCheck },
+  { key: 'reports', group: 'Activity', label: 'My reports', hint: 'Reports you sent and their status', icon: Flag },
+  { key: 'help', group: 'Activity', label: 'Help', hint: 'Questions and contact', icon: Question, mobileOnly: true },
 ]
+const SETTINGS_GROUPS = [...new Set(SETTINGS_TABS.map((item) => item.group))]
 
 const ACCOUNT_TYPES = [
   { role: 'user', title: 'Member', icon: BookOpenText, text: 'Post, comment, follow and join communities.' },
@@ -2030,84 +2036,10 @@ function PrivacySection() {
 
 export function Settings({ user, onUserUpdate, onAccountDeleted }) {
   const [params, setParams] = useSearchParams()
-  const [profile, setProfile] = useState(() => ({
-    name: user.name ?? '',
-    institution: user.institution ?? '',
-    department: user.department ?? '',
-    bio: user.bio ?? '',
-    research_interests: user.research_interests ?? [],
-    skills: user.skills ?? [],
-    links: user.links ?? [],
-  }))
-  const [saved, setSaved] = useState(false)
-  const [saveError, setSaveError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [photoError, setPhotoError] = useState('')
-  const [photoSaving, setPhotoSaving] = useState(false)
-  const photoInput = useRef(null)
+  const [profileDirty, setProfileDirty] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deletePassword, setDeletePassword] = useState('')
   const [deleteState, setDeleteState] = useState({ saving: false, error: '' })
-
-  const nameError = profile.name.trim() ? '' : 'Enter your full name'
-  const linkErrors = profile.links.map(({ label, url }) => {
-    if (!label.trim() && !url.trim()) return ''
-    if (!label.trim()) return 'Enter a label for this link'
-    if (!url.trim()) return 'Enter a URL for this link'
-    return /^https:\/\/\S+$/i.test(url.trim()) ? '' : 'Enter a full URL starting with https://'
-  })
-  const profileValid = !nameError && linkErrors.every((message) => !message)
-  // Compare what would be saved, so extra spaces or an empty link row do not count as a change.
-  const comparable = (data) => {
-    const list = (value) => (Array.isArray(value) ? value : String(value ?? '').split(/[,\n]/)).map((item) => item.trim()).filter(Boolean)
-    return JSON.stringify([
-      ...[data.name, data.institution, data.department, data.bio].map((value) => (value ?? '').trim()),
-      list(data.research_interests),
-      list(data.skills),
-      (data.links ?? []).map((link) => [link.label.trim(), link.url.trim()]).filter(([label, url]) => label || url),
-    ])
-  }
-  const profileChanged = comparable(profile) !== comparable(user)
-
-  useEffect(() => {
-    if (!saved) return undefined
-    const timer = setTimeout(() => setSaved(false), 3000)
-    return () => clearTimeout(timer)
-  }, [saved])
-
-  const setField = (field, value) => {
-    setSaved(false)
-    setSaveError('')
-    setProfile((current) => ({ ...current, [field]: value }))
-  }
-
-  const saveProfile = async (event) => {
-    event.preventDefault()
-    if (saving || !profileValid || !profileChanged) return
-    setSaving(true)
-    setSaveError('')
-    setSaved(false)
-    try {
-      const updated = await api('/auth/me', {
-        method: 'PUT',
-        body: {
-          ...profile,
-          research_interests: Array.isArray(profile.research_interests)
-            ? profile.research_interests
-            : profile.research_interests.split(/[,\n]/),
-          skills: Array.isArray(profile.skills) ? profile.skills : profile.skills.split(/[,\n]/),
-          links: profile.links.filter((link) => link.label.trim() && link.url.trim()),
-        },
-      })
-      setProfile((current) => ({ ...current, ...updated }))
-      onUserUpdate(updated)
-      setSaved(true)
-    } catch (err) {
-      setSaveError(err.message)
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const deleteAccount = async (event) => {
     event.preventDefault()
@@ -2120,142 +2052,42 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
     }
   }
 
-  const uploadPhoto = async (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    if (file.size > 5 * 1024 * 1024) {
-      setPhotoError('Photo must be 5 MB or smaller')
-      return
-    }
-
-    setPhotoError('')
-    setPhotoSaving(true)
-    try {
-      const form = new FormData()
-      form.append('photo', file)
-      const result = await api('/auth/me/photo', { method: 'PUT', body: form })
-      onUserUpdate({ ...user, avatar_url: result.avatar_url })
-    } catch (err) {
-      setPhotoError(err.message)
-    } finally {
-      setPhotoSaving(false)
-    }
-  }
-
   const tab = SETTINGS_TABS.some((item) => item.key === params.get('tab')) ? params.get('tab') : 'profile'
   const current = SETTINGS_TABS.find((item) => item.key === tab)
-  const openTab = (key) => setParams(key === 'profile' ? {} : { tab: key }, { replace: true })
+  const openTab = async (key) => {
+    if (key === tab) return
+    if (tab === 'profile' && profileDirty && !(await askConfirm({ title: 'Leave without saving?', message: 'Your profile changes will be lost.', confirmText: 'Leave', cancelText: 'Keep editing' }))) return
+    setProfileDirty(false)
+    setParams(key === 'profile' ? {} : { tab: key }, { replace: true })
+  }
 
   return (
-    <div className="page page-wide settings-layout">
-      <PageHeader title="Settings" sub="Profile, appearance, alerts, privacy and security." />
-      <div className="settings-shell">
-        <nav className="settings-nav" aria-label="Settings sections">
-          {SETTINGS_TABS.map(({ key, label, icon: Icon, mobileOnly }) => (
-            <button key={key} type="button" className={`${tab === key ? 'active' : ''} ${mobileOnly ? 'settings-tab-mobile' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => openTab(key)}>
-              <span className="settings-nav-icon"><Icon size={17} weight={tab === key ? 'fill' : 'regular'} /></span>
-              <strong>{label}</strong>
-            </button>
+    <div className="page page-wide settings-layout acct">
+      <header className="acct-page-head">
+        <h1>Settings</h1>
+        <p>Manage your profile, preferences and account security.</p>
+      </header>
+      <AccountOverview user={user} onUserUpdate={onUserUpdate} />
+      <div className="settings-shell acct-shell">
+        <nav className="settings-nav acct-nav" aria-label="Settings sections">
+          {SETTINGS_GROUPS.map((group) => (
+            <div className="acct-nav-group" key={group}>
+              <span className="acct-nav-label">{group}</span>
+              {SETTINGS_TABS.filter((item) => item.group === group).map(({ key, label, icon: Icon, mobileOnly }) => (
+                <button key={key} type="button" className={`${tab === key ? 'active' : ''} ${mobileOnly ? 'settings-tab-mobile' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => openTab(key)}>
+                  <span className="settings-nav-icon"><Icon size={17} weight={tab === key ? 'fill' : 'regular'} /></span>
+                  <strong>{label}</strong>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
-        <div key={tab} className="settings-panes settings-pane-enter" aria-label={current.label}>
-          <div className="settings-pane-head">
-            <span className="settings-pane-icon"><current.icon size={20} weight="fill" /></span>
-            <div>
-              <h2>{current.label}</h2>
-              <p>{current.hint}</p>
-            </div>
+        <div className="settings-panes acct-pane" key={tab} aria-label={current.label}>
+          <div className="acct-pane-head">
+            <h2>{current.label}</h2>
+            <p>{current.hint}</p>
           </div>
-          {tab === 'profile' && <>
-          {profile && <form className="panel settings-section" onSubmit={saveProfile}>
-            <div className="settings-section-head">
-              <h2>Public profile</h2>
-              <p>Visible to everyone.</p>
-            </div>
-            <div className="settings-fields">
-            <div className="settings-avatar">
-              <Avatar name={user.name} size="lg" src={user.avatar_url} />
-              <span className="settings-avatar-text">
-                <strong>{user.name}</strong>
-                <small>JPG, PNG, GIF or WebP</small>
-              </span>
-              <input
-                ref={photoInput}
-                type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp"
-                hidden
-                onChange={uploadPhoto}
-              />
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => photoInput.current?.click()}
-                disabled={photoSaving}
-              >
-                {photoSaving ? 'Uploading…' : user.avatar_url ? 'Change photo' : 'Choose photo'}
-              </button>
-            </div>
-            {photoError && <p className="alert" role="alert">{photoError}</p>}
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="s-name">Full name</label>
-                <input id="s-name" required maxLength={100} value={profile.name} onChange={(e) => setField('name', e.target.value)} aria-invalid={!!nameError} aria-describedby={nameError ? 's-name-error' : undefined} />
-                {nameError && <p className="field-error" id="s-name-error" role="alert">{nameError}</p>}
-              </div>
-              <div className="field">
-                <label htmlFor="s-email">Email</label>
-                <input id="s-email" defaultValue={user.email} disabled />
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="s-aff">Affiliation</label>
-                <input id="s-aff" maxLength={200} value={profile.institution} onChange={(e) => setField('institution', e.target.value)} placeholder="University or organisation" />
-              </div>
-              <div className="field">
-                <label htmlFor="s-department">Department</label>
-                <input id="s-department" maxLength={160} value={profile.department} onChange={(e) => setField('department', e.target.value)} placeholder="Department or faculty" />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="s-bio">Bio</label>
-              <textarea id="s-bio" rows={3} maxLength={2000} value={profile.bio} onChange={(e) => setField('bio', e.target.value)} placeholder="A line about your research interests" />
-            </div>
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="s-interests">Research interests</label>
-                <input id="s-interests" maxLength={1600} value={Array.isArray(profile.research_interests) ? profile.research_interests.join(', ') : profile.research_interests} onChange={(e) => setField('research_interests', e.target.value)} placeholder="AI, education, biology" />
-                <small className="field-hint">Separate with commas</small>
-              </div>
-              <div className="field">
-                <label htmlFor="s-skills">Skills and expertise</label>
-                <input id="s-skills" maxLength={1800} value={Array.isArray(profile.skills) ? profile.skills.join(', ') : profile.skills} onChange={(e) => setField('skills', e.target.value)} placeholder="Data analysis, literature review" />
-                <small className="field-hint">Separate with commas</small>
-              </div>
-            </div>
-            <div className="field" role="group" aria-labelledby="s-links-label">
-              <label id="s-links-label">Professional links (HTTPS)</label>
-              {profile.links.map((link, index) => <Fragment key={index}><div className="form-row profile-link-row">
-                <input aria-label={`Link ${index + 1} label`} aria-invalid={!!linkErrors[index] && !link.label.trim()} aria-describedby={linkErrors[index] ? `s-link-${index}-error` : undefined} maxLength={40} value={link.label} onChange={(e) => setField('links', profile.links.map((item, i) => i === index ? { ...item, label: e.target.value } : item))} placeholder="Website, ORCID…" />
-                <input aria-label={`Link ${index + 1} URL`} aria-invalid={!!linkErrors[index] && !!link.label.trim()} aria-describedby={linkErrors[index] ? `s-link-${index}-error` : undefined} type="url" maxLength={500} value={link.url} onChange={(e) => setField('links', profile.links.map((item, i) => i === index ? { ...item, url: e.target.value } : item))} placeholder="https://example.edu/~you" />
-                <button type="button" className="link-danger" onClick={() => setField('links', profile.links.filter((_, i) => i !== index))}>Remove</button>
-              </div>
-              {linkErrors[index] && <p className="field-error" id={`s-link-${index}-error`} role="alert">{linkErrors[index]}</p>}
-              </Fragment>)}
-              <button type="button" className="btn btn-ghost btn-sm add-link" onClick={() => setField('links', [...profile.links, { label: '', url: '' }])} disabled={profile.links.length >= 5}><Plus size={14} /> Add link</button>
-            </div>
-            {saveError && <p className="alert" role="alert">{saveError}</p>}
-            <div className="form-actions settings-save toast-actions">
-              <span className="settings-toast-anchor">
-                <span role="status">{saved && !profileChanged && <span className="save-toast settings-toast"><Check size={16} weight="bold" /> Saved</span>}</span>
-                <button className="btn btn-primary" disabled={saving || !profileValid || !profileChanged}>{saving ? 'Saving…' : 'Save profile'}</button>
-              </span>
-              <Link className="btn btn-ghost" to={`/users/${user.id}`}>View profile</Link>
-            </div>
-            </div>
-          </form>}
-          </>}
+          {tab === 'profile' && <ProfileForm user={user} onUserUpdate={onUserUpdate} onDirtyChange={setProfileDirty} />}
           {tab === 'appearance' && <>
           <ThemeSection />
           <DisplaySection />
@@ -2446,7 +2278,10 @@ export function Search({ user, onLogout }) {
   )
 }
 
-export function UserProfile({ user, onLogout }) {
+const PROFILE_THEMES = ['navy', 'green', 'purple', 'maroon', 'charcoal']
+const BADGE_ROLES = ['author', 'moderator', 'admin']
+
+export function UserProfile({ user, onLogout, onUserUpdate }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const askToLogin = useLoginGate()
@@ -2457,6 +2292,10 @@ export function UserProfile({ user, onLogout }) {
   const [following, setFollowing] = useState({ busy: false })
   const [peopleState, setPeople] = useState({ profileId: null, tab: null, list: [] })
   const [tabState, setTabState] = useState({ profileId: null, tab: null })
+  const [copied, setCopied] = useState(false)
+  const [previewTheme, setPreviewTheme] = useState({ profileId: null, theme: null })
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const photoInput = useRef(null)
   useEffect(() => {
     let active = true
     const query = pinnedPost ? `?post=${encodeURIComponent(pinnedPost)}` : ''
@@ -2467,6 +2306,7 @@ export function UserProfile({ user, onLogout }) {
   }, [id, pinnedPost])
 
   const profile = result.id === id ? result.profile : null
+  const isMe = Boolean(user) && Boolean(profile) && String(profile.id) === String(user.id)
   useEffect(() => {
     if (!profile || !location.hash) return undefined
     const timer = setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 0)
@@ -2475,7 +2315,6 @@ export function UserProfile({ user, onLogout }) {
   if (result.id === id && result.error) return <div className="page"><p className="alert" role="alert">{result.error}</p><Link to="/">Back to feed</Link></div>
   if (!profile) return <div className="page"><div className="panel empty" aria-busy="true">Loading profile…</div></div>
 
-  const isMe = Boolean(user) && String(profile.id) === String(user.id)
   const posts = profile.posts.map((post) => ({
     ...post, user_id: profile.id, author_name: profile.name, author_role: profile.role, author_avatar_url: profile.avatar_url,
   }))
@@ -2485,13 +2324,14 @@ export function UserProfile({ user, onLogout }) {
     ...current,
     profile: { ...current.profile, post_count: current.profile.post_count - 1, posts: current.profile.posts.filter((post) => String(post.id) !== String(postId)) },
   }))
+  const patchProfile = (change) => setResult((current) => ({ ...current, profile: { ...current.profile, ...change } }))
   const toggleFollow = async () => {
     if (!user) return askToLogin?.('follow')
     setFollowing({ busy: true })
     setActionError('')
     try {
       const state = await api(`/users/${profile.id}/follow`, { method: 'PUT', body: { following: !profile.followed_by_me } })
-      setResult((current) => ({ ...current, profile: { ...current.profile, ...state } }))
+      patchProfile(state)
     } catch (err) {
       if (err.status === 401 && onLogout) onLogout()
       else setActionError(err.message)
@@ -2499,11 +2339,13 @@ export function UserProfile({ user, onLogout }) {
   }
   const people = String(peopleState.profileId) === String(profile.id) ? peopleState : { tab: null, list: [] }
   const activeTab = String(tabState.profileId) === String(profile.id) ? tabState.tab : null
-  const setActiveTab = (next) => { setTabState({ profileId: profile.id, tab: next }); setPeople({ profileId: null, tab: null, list: [] }) }
+  const setActiveTab = (next) => setTabState({ profileId: profile.id, tab: next })
   const showPeople = async (tab) => {
     if (people.tab === tab) return setPeople({ profileId: null, tab: null, list: [] })
-    try { setPeople({ profileId: profile.id, tab, list: await api(`/users/${profile.id}/${tab}`) }) }
-    catch (err) { setActionError(err.message) }
+    try {
+      setPeople({ profileId: profile.id, tab, list: await api(`/users/${profile.id}/${tab}`) })
+      setTimeout(() => document.getElementById('pv-people')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 0)
+    } catch (err) { setActionError(err.message) }
   }
   const message = async () => {
     if (!user) return askToLogin?.('message')
@@ -2512,129 +2354,165 @@ export function UserProfile({ user, onLogout }) {
       navigate(`/messages?conversation=${conversation.id}`)
     } catch (err) { setActionError(err.message) }
   }
+  const openTab = (next) => {
+    setActiveTab(next)
+    setTimeout(() => document.querySelector('.pd-feed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+  }
 
   const tab = activeTab ?? (profile.papers?.length && !profile.posts.length && !pinnedPost ? 'papers' : 'posts')
-  const missing = isMe ? [
-    !profile.avatar_url && 'a photo',
-    !profile.institution && 'your institution',
-    !profile.bio && 'a short bio',
-    !profile.research_interests?.length && 'research interests',
-  ].filter(Boolean) : []
-  const place = [profile.department, profile.institution].filter(Boolean).join(' · ')
-  const joined = new Date(profile.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-  const stat = (label, value, onClick, pressed) => (
-    <button type="button" className={`profile-stat ${pressed ? 'active' : ''}`} onClick={onClick} aria-pressed={pressed}>
-      <strong>{value ?? 0}</strong><span>{label}</span>
-    </button>
-  )
+  const completion = isMe ? profileCompletion(profile) : null
+  const joinedDate = new Date(profile.created_at)
+  const joined = joinedDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  const savedTheme = PROFILE_THEMES.includes(profile.profile_theme) ? profile.profile_theme : 'navy'
+  const theme = !isMe && previewTheme.profileId === profile.id ? previewTheme.theme : savedTheme
+  const changeTheme = async (next) => {
+    if (!isMe) return setPreviewTheme({ profileId: profile.id, theme: next })
+    const previous = savedTheme
+    patchProfile({ profile_theme: next })
+    try { await api('/me/profile-theme', { method: 'PUT', body: { theme: next } }) }
+    catch (err) { patchProfile({ profile_theme: previous }); setActionError(err.message) }
+  }
+  const shareProfile = async () => {
+    const url = `${location.origin}/users/${profile.id}`
+    try {
+      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) await navigator.share({ title: profile.name, url })
+      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800) }
+    } catch { setCopied(false) }
+  }
+  const uploadPhoto = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) return setActionError('Photo must be 5 MB or smaller')
+    setPhotoBusy(true)
+    setActionError('')
+    try {
+      const form = new FormData()
+      form.append('photo', file)
+      const { avatar_url } = await api('/auth/me/photo', { method: 'PUT', body: form })
+      patchProfile({ avatar_url })
+      onUserUpdate?.({ ...user, avatar_url })
+    } catch (err) { setActionError(err.message) } finally { setPhotoBusy(false) }
+  }
+  const removePhoto = async () => {
+    if (!(await askConfirm({ title: 'Remove your photo?', message: 'Your initials will show instead.', confirmText: 'Remove' }))) return
+    setPhotoBusy(true)
+    try {
+      await api('/auth/me/photo', { method: 'DELETE' })
+      patchProfile({ avatar_url: null })
+      onUserUpdate?.({ ...user, avatar_url: null })
+    } catch (err) { setActionError(err.message) } finally { setPhotoBusy(false) }
+  }
+
+  const editProfile = () => navigate('/settings?tab=profile')
+  const startField = (key) => (key === 'photo' ? photoInput.current?.click() : editProfile())
+
+  const interests = profile.research_interests ?? []
+  const skills = (profile.skills ?? []).filter((item) => !interests.includes(item))
+  const tags = [...interests, ...skills]
+  const firstName = profile.name.split(' ')[0]
+  const badge = BADGE_ROLES.includes(profile.role)
+  const statItems = [
+    { label: 'Posts', value: profile.post_count, icon: Article, onClick: () => openTab('posts'), active: false },
+    { label: 'Followers', value: profile.follower_count, icon: UsersThree, onClick: () => showPeople('followers'), active: people.tab === 'followers' },
+    { label: 'Following', value: profile.following_count, icon: UserCheck, onClick: () => showPeople('following'), active: people.tab === 'following' },
+  ]
+  const affiliation = [profile.department, profile.institution].filter(Boolean)
 
   return (
-    <div className="page profile-page">
-      <section className="panel profile-hero">
-        <div className="profile-cover" aria-hidden="true" />
-        <div className="profile-hero-body">
-          <div className="profile-avatar"><Avatar name={profile.name} size="xl" src={profile.avatar_url} /></div>
-          <h1 className="profile-title">{profile.name}</h1>
-          <p className="profile-role"><span className={`role-badge role-${profile.role === 'admin' ? 'author' : profile.role}`}>{ROLE_LABEL[profile.role] ?? 'Researcher'}</span></p>
-          {place && <p className="profile-place"><Buildings size={16} /> {place}</p>}
-          {profile.bio && <p className="profile-bio">{profile.bio}</p>}
-
-          <div className="profile-actions">
-            {isMe
-              ? <Link className="btn btn-secondary" to="/settings"><PencilSimple size={16} /> Edit profile</Link>
-              : <>
-                <button className={`btn ${profile.followed_by_me ? 'btn-secondary' : 'btn-primary'}`} onClick={toggleFollow} disabled={following.busy} aria-pressed={profile.followed_by_me}>
-                  {profile.followed_by_me ? <><Check size={16} /> Following</> : <><UserPlus size={16} /> Follow</>}
-                </button>
-                <button className="btn btn-secondary" onClick={message}><ChatCircle size={16} /> Message</button>
-              </>}
-          </div>
-          {actionError && <p className="field-error" role="alert">{actionError}</p>}
-
-          <div className="profile-stats" role="group" aria-label="Profile statistics">
-            {stat('Posts', profile.post_count, () => setActiveTab('posts'), tab === 'posts' && !people.tab)}
-            {stat('Papers', profile.paper_count, () => setActiveTab('papers'), tab === 'papers' && !people.tab)}
-            {stat('Followers', profile.follower_count, () => showPeople('followers'), people.tab === 'followers')}
-            {stat('Following', profile.following_count, () => showPeople('following'), people.tab === 'following')}
-          </div>
-
-          {(profile.research_interests?.length > 0 || profile.skills?.length > 0 || profile.links?.length > 0) && (
-            <div className="profile-about">
-              {profile.research_interests?.length > 0 && <div><h2>Research interests</h2><div className="profile-chips">{profile.research_interests.map((tag) => <span className="tag" key={tag}>{tag}</span>)}</div></div>}
-              {profile.skills?.length > 0 && <div><h2>Skills</h2><div className="profile-chips">{profile.skills.map((skill) => <span className="tag" key={skill}>{skill}</span>)}</div></div>}
-              {profile.links?.length > 0 && <div><h2>Links</h2><div className="profile-chips">{profile.links.map((item) => <a key={item.url} className="profile-link" href={item.url} target="_blank" rel="noreferrer"><LinkSimple size={14} /> {item.label}</a>)}</div></div>}
-            </div>
-          )}
-          <p className="profile-joined"><CalendarBlank size={15} /> Joined {joined}</p>
+    <div className={`page profile-page pv pd pv-theme-${theme}`}>
+      <header className="pd-hero">
+        <div className="pd-hero-art" aria-hidden="true"><i /><i /><i /><i /><Sparkle className="pd-hero-star" size={44} weight="fill" /></div>
+        <div className="pv-themes pd-themes" role="radiogroup" aria-label={isMe ? 'Profile theme' : 'Preview theme'}>
+          {PROFILE_THEMES.map((option) => (
+            <button key={option} type="button" role="radio" aria-checked={theme === option} aria-label={`${option} theme`} title={isMe ? `Use ${option}` : `Preview ${option}`}
+              className={`pv-swatch pv-swatch-${option} ${theme === option ? 'is-active' : ''}`} onClick={() => changeTheme(option)} />
+          ))}
         </div>
-      </section>
+        <div className={`pv-portrait pd-portrait ${photoBusy ? 'is-busy' : ''}`}>
+          {isMe && (
+            <svg className="pv-ring" viewBox="0 0 120 120" aria-hidden="true">
+              <circle className="pv-ring-track" cx="60" cy="60" r="57" pathLength="100" />
+              <circle className="pv-ring-fill" cx="60" cy="60" r="57" pathLength="100" strokeDasharray={`${completion.percent} 100`} />
+            </svg>
+          )}
+          <Avatar name={profile.name} size="xl" src={profile.avatar_url} />
+          {isMe && <>
+            <span className="pd-online" title="Online" />
+            <button type="button" className="pv-portrait-edit" onClick={() => photoInput.current?.click()} disabled={photoBusy} aria-label={profile.avatar_url ? 'Change photo' : 'Upload photo'} title={profile.avatar_url ? 'Change photo' : 'Upload photo'}><Camera size={16} weight="bold" /></button>
+            <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={uploadPhoto} />
+          </>}
+        </div>
+        <div className="pd-identity">
+          <h1>{profile.name}{badge && <SealCheck className="pd-badge" size={22} weight="fill" aria-label={`${ROLE_LABEL[profile.role]} account`} />}</h1>
+          {affiliation.length > 0 && <p className="pd-line">{affiliation.map((part, index) => <span key={part}>{index > 0 && <b aria-hidden="true">•</b>}{part}</span>)}</p>}
+          <p className="pd-tagline">{ROLE_LABEL[profile.role] ?? 'Member'}{!isMe && profile.followed_by_me ? ' · You follow' : ''}</p>
+          {tags.length > 0 && <MoreList items={tags} limit={3} className="pd-tags" render={(item) => <li key={item}>{item}</li>} />}
+          {isMe && profile.avatar_url && <button type="button" className="pv-text-btn pd-remove-photo" onClick={removePhoto} disabled={photoBusy}>Remove photo</button>}
+        </div>
+        <HeroActions isMe={isMe} followed={profile.followed_by_me} busy={following.busy} copied={copied}
+          onEdit={editProfile} onFollow={toggleFollow} onMessage={message} onShare={shareProfile} />
+        {copied && <p className="pd-hero-note" role="status">Profile link copied</p>}
+        {actionError && <p className="pd-hero-note is-error" role="alert">{actionError}</p>}
+      </header>
 
-      {user && (
-        <ProfileHighlights key={profile.id} profile={profile} isMe={isMe} backgrounds={BACKGROUNDS}
-          renderViewer={({ groups, onClose, onDeleted }) => (
-            <StoryViewer me={user} groups={groups} start={0} onClose={onClose} onSeen={() => {}} onDeleted={onDeleted} onAudience={() => {}} />
-          )} />
-      )}
-
-      {missing.length > 0 && (
-        <Link to="/settings" className="panel profile-nudge">
-          <PencilSimple size={18} />
-          <span><strong>Complete your profile</strong> Add {missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0]} so other researchers can find and follow you.</span>
-          <ArrowRight size={16} />
-        </Link>
-      )}
-
-      {people.tab && (
-        <section className="panel profile-people">
-          <header>
-            <h2>{people.tab === 'followers' ? `Followers of ${isMe ? 'you' : profile.name.split(' ')[0]}` : `${isMe ? 'You follow' : `${profile.name.split(' ')[0]} follows`}`}</h2>
-            <button type="button" className="icon-btn" onClick={() => showPeople(people.tab)} aria-label="Close list"><X size={16} /></button>
-          </header>
-          {people.list.length === 0
-            ? <p className="muted-sm">{people.tab === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}</p>
-            : <div className="people-grid">{people.list.map((person) => (
-              <Link key={person.id} to={`/users/${person.id}`} className="person-card">
-                <Avatar name={person.name} src={person.avatar_url} />
-                <strong>{person.name}</strong>
-                <small>{person.institution || ROLE_LABEL[person.role]}</small>
-              </Link>
-            ))}</div>}
-        </section>
-      )}
-
-      <div className="profile-tabs" role="tablist" aria-label="Profile content">
-        <button role="tab" aria-selected={tab === 'posts'} className={tab === 'posts' ? 'active' : ''} onClick={() => setActiveTab('posts')}>Posts <span>{profile.post_count ?? 0}</span></button>
-        <button role="tab" aria-selected={tab === 'papers'} className={tab === 'papers' ? 'active' : ''} onClick={() => setActiveTab('papers')}>Papers <span>{profile.paper_count ?? 0}</span></button>
+      <div className="pd-view">
+        <div className="pd-row">
+          <ProfileStats items={statItems} />
+          <MemberCard xp={profile.xp ?? 0} since={joined} />
+        </div>
+        <div className="pd-grid">
+          <aside className="pd-col pd-left" aria-label="About">
+            <AboutCard profile={profile} isMe={isMe} joined={joined} completion={completion} onStart={startField} />
+            {isMe && <QuickLinks />}
+          </aside>
+          <div className="pd-col pd-main">
+            {people.tab && (
+              <section id="pv-people" className="pv-people">
+                <header>
+                  <h2>{people.tab === 'followers' ? 'Followers' : 'Following'} <span>{people.list.length}</span></h2>
+                  <button type="button" className="pv-icon-btn" onClick={() => showPeople(people.tab)} aria-label="Close list"><X size={16} /></button>
+                </header>
+                {people.list.length === 0
+                  ? <p className="pv-tile-empty">{people.tab === 'followers' ? `No one follows ${isMe ? 'you' : firstName} yet.` : `${isMe ? 'You are' : `${firstName} is`} not following anyone yet.`}</p>
+                  : <MoreList items={people.list} limit={12} moreLabel={people.list.length - 12 === 1 ? 'person' : 'people'} render={(person) => (
+                    <li key={person.id}><Link to={`/users/${person.id}`}>
+                      <Avatar name={person.name} src={person.avatar_url} />
+                      <span><strong>{person.name}</strong><small>{person.institution || ROLE_LABEL[person.role]}</small></span>
+                    </Link></li>
+                  )} />}
+              </section>
+            )}
+            {user && (
+              <ProfileHighlights key={profile.id} profile={profile} isMe={isMe} backgrounds={BACKGROUNDS}
+                renderViewer={({ groups, onClose, onDeleted }) => (
+                  <StoryViewer me={user} groups={groups} start={0} onClose={onClose} onSeen={() => {}} onDeleted={onDeleted} onAudience={() => {}} />
+                )} />
+            )}
+            <ProfileFeed isMe={isMe} tab={tab} onTab={setActiveTab} postCount={profile.post_count ?? 0} paperCount={profile.paper_count ?? 0}
+              posts={posts} papers={profile.papers ?? []}
+              renderPost={(post) => <PostCard key={post.id} post={post} viewerId={user?.id ?? null} viewerRole={user?.role ?? null} onUpdate={updatePost} onRemove={removePost} onLogout={onLogout} />}
+              emptyPosts={<div className="pv-empty">
+                <span className="pv-empty-icon"><ChatCircle size={22} /></span>
+                <h3>{isMe ? 'You have not posted yet' : 'No posts yet'}</h3>
+                {isMe && <Link to="/" className="pv-btn pv-btn-solid">Write your first post</Link>}
+              </div>}
+              emptyPapers={<div className="pv-empty">
+                <span className="pv-empty-icon"><BookOpenText size={22} /></span>
+                <h3>No published papers yet</h3>
+                {isMe && user.role === 'author' && <Link to="/submit" className="pv-btn pv-btn-solid">Submit a paper</Link>}
+              </div>} />
+          </div>
+          <aside className="pd-col pd-right" aria-label="Activity">
+            <RecentActivity events={profile.recent_activity ?? []} />
+            <article className="pd-card pd-heat">
+              <h2 className="pd-head"><Pulse size={18} weight="bold" /> Contributions</h2>
+              <ActivityGrid activity={profile.activity} />
+            </article>
+            <PromoBanner />
+          </aside>
+        </div>
       </div>
-
-      {tab === 'posts' ? (
-        posts.length === 0
-          ? <div className="panel profile-empty">
-            <span className="profile-empty-icon"><ChatCircle size={24} /></span>
-            <h3>{isMe ? 'You have not posted yet' : 'No posts yet'}</h3>
-            <p>{isMe ? 'Share an update, a question or something you are reading.' : `${profile.name.split(' ')[0]} has not shared anything yet.`}</p>
-            {isMe && <Link to="/" className="btn btn-primary btn-sm">Write your first post</Link>}
-          </div>
-          : <ul className="post-stack">{posts.map((post) => <PostCard key={post.id} post={post} viewerId={user?.id ?? null} viewerRole={user?.role ?? null} onUpdate={updatePost} onRemove={removePost} onLogout={onLogout} />)}</ul>
-      ) : (
-        profile.papers?.length
-          ? <ul className="panel profile-paper-list">
-            {profile.papers.map((paper) => <li key={paper.id}>
-              <Link to={`/articles/${paper.id}`}>
-                <span className="profile-paper-icon"><BookOpenText size={18} /></span>
-                <span>
-                  <strong>{paper.title}{paper.coauthored && <span className="tag coauthor-tag">Co-author</span>}</strong>
-                  <small>{paper.domain} · {new Date(paper.published_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · {paper.like_count} {paper.like_count === 1 ? 'like' : 'likes'} · {paper.comment_count} {paper.comment_count === 1 ? 'comment' : 'comments'}</small>
-                </span>
-              </Link>
-            </li>)}
-          </ul>
-          : <div className="panel profile-empty">
-            <span className="profile-empty-icon"><BookOpenText size={24} /></span>
-            <h3>No published papers yet</h3>
-            <p>{isMe ? (user.role === 'author' ? 'Use Submit paper at the top of the page. Papers you publish or co-author appear here after peer review.' : 'Switch to an Author account in Settings to submit papers.') : 'Published and co-authored papers will appear here.'}</p>
-          </div>
-      )}
     </div>
   )
 }

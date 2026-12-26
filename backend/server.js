@@ -52,7 +52,7 @@ const SERVE_FRONTEND = process.env.SERVE_FRONTEND !== 'false' && existsSync(join
 const IS_PRODUCTION = process.env.NODE_ENV === 'production'
 const DATABASE_URL = process.env.DATABASE_URL?.trim() || ''
 const DB_NAME = process.env.PGDATABASE || 'snarp'
-const dbConfig = DATABASE_URL ? { connectionString: DATABASE_URL } : { database: DB_NAME }
+const dbConfig = { ...(DATABASE_URL ? { connectionString: DATABASE_URL } : { database: DB_NAME }), connectionTimeoutMillis: 10000 }
 const DB_AUTO_CREATE = process.env.DB_AUTO_CREATE
   ? process.env.DB_AUTO_CREATE === 'true'
   : !IS_PRODUCTION && !DATABASE_URL
@@ -129,7 +129,22 @@ async function setupDb() {
   return pool
 }
 
-const pool = await setupDb().catch((err) => {
+const RETRYABLE_DB_ERRORS = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', '57P03'])
+async function setupDbWithRetry(attempts = 5) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await setupDb()
+    } catch (err) {
+      const retryable = RETRYABLE_DB_ERRORS.has(err.code) || /timeout|terminated unexpectedly/i.test(err.message ?? '')
+      if (!retryable || attempt >= attempts) throw err
+      const waitMs = 2000 * 2 ** (attempt - 1)
+      log('warn', 'database_setup_retry', { attempt, waitMs, code: err.code ?? 'unknown', message: err.message })
+      await new Promise((resolve) => setTimeout(resolve, waitMs))
+    }
+  }
+}
+
+const pool = await setupDbWithRetry().catch((err) => {
   log('error', 'database_setup_failed', { code: err.code ?? 'unknown', message: err.message })
   console.error('Check DATABASE_URL or PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE')
   process.exit(1)
@@ -293,7 +308,11 @@ const publicUser = ({
   links,
 })
 const deviceOf = (req) => describeDevice(req?.get('user-agent')).slice(0, 80)
-const appBase = (req) => APP_URL || (IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
+// In local development the API and Vite frontend run on separate ports. Links in emails
+// must open the frontend so its client-side routes can handle verification and password resets.
+const appBase = (req) => APP_URL || (!IS_PRODUCTION && !SERVE_FRONTEND
+  ? 'http://localhost:5173'
+  : IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
 
 const recordLogin = (userId, kind, req) => pool.query(
   'INSERT INTO login_events (user_id, kind, ip, device) VALUES ($1, $2, $3, $4)',
@@ -739,7 +758,7 @@ async function sendVerification(user, req) {
      VALUES ($1, $2, now() + make_interval(hours => $3))`,
     [hash, user.id, VERIFICATION_TTL_HOURS]
   )
-  const base = APP_URL || (IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
+  const base = appBase(req)
   const link = `${base}/verify-email?token=${token}`
   try {
     const { delivered } = await mailer.send({ to: user.email, ...verificationEmail({ name: user.name, link }) })
@@ -801,7 +820,7 @@ app.post('/api/auth/forgot-password', verifyLimiter, resendLimiter, async (req, 
       'INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))',
       [hash, user.id, RESET_TTL_MINUTES]
     )
-    const base = APP_URL || (IS_PRODUCTION ? `http://localhost:${PORT}` : `${req.protocol}://${req.get('host')}`)
+    const base = appBase(req)
     // Sent in the background: the reply is the same, and as fast, whether or not the account exists.
     inBackground(
       mailer.send({ to: user.email, ...passwordResetEmail({ name: user.name, link: `${base}/reset-password?token=${token}` }) }),
@@ -2080,13 +2099,23 @@ for (const [path, joinColumn, matchColumn] of [['followers', 'follower_id', 'fol
   })
 }
 
+const PROFILE_THEMES = ['navy', 'green', 'purple', 'maroon', 'charcoal']
+
+app.put('/api/me/profile-theme', auth, async (req, res) => {
+  const theme = req.body?.theme
+  if (!PROFILE_THEMES.includes(theme)) return res.status(400).json({ error: 'Choose one of the available themes' })
+  await pool.query(`INSERT INTO user_profiles (user_id, profile_theme) VALUES ($1, $2)
+    ON CONFLICT (user_id) DO UPDATE SET profile_theme = EXCLUDED.profile_theme, updated_at = now()`, [req.userId, theme])
+  res.json({ profile_theme: theme })
+})
+
 app.get('/api/users/:id', optionalAuth, async (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
   const { rows } = await pool.query(
     `SELECT u.id, u.name, CASE WHEN u.role = 'admin' THEN 'author' ELSE u.role END AS role, u.created_at, u.profile_image_id,
       COALESCE(up.institution, '') AS institution, COALESCE(up.department, '') AS department,
       COALESCE(up.research_interests, '{}') AS research_interests, COALESCE(up.bio, '') AS bio,
-      COALESCE(up.skills, '{}') AS skills, COALESCE(up.links, '[]'::jsonb) AS links,
+      COALESCE(up.skills, '{}') AS skills, COALESCE(up.links, '[]'::jsonb) AS links, COALESCE(up.profile_theme, 'navy') AS profile_theme,
       (SELECT count(*)::int FROM posts WHERE user_id = u.id) AS post_count,
       (SELECT count(*)::int FROM papers p WHERE (p.user_id = u.id OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', u.id))) AND p.status = 'published') AS paper_count,
       (SELECT count(*)::int FROM follows WHERE followee_id = u.id) AS follower_count,
@@ -2122,12 +2151,49 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
      ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC LIMIT 20`,
     [user.id]
   )
+  const activity = await pool.query(
+    `SELECT to_char(day, 'YYYY-MM-DD') AS day, count(*)::int AS count FROM (
+       SELECT (created_at AT TIME ZONE 'UTC')::date AS day FROM posts WHERE user_id = $1 AND created_at > now() - interval '18 weeks'
+       UNION ALL
+       SELECT (COALESCE(published_at, created_at) AT TIME ZONE 'UTC')::date FROM papers
+        WHERE (user_id = $1 OR authors @> jsonb_build_array(jsonb_build_object('user_id', $1::int))) AND status = 'published'
+          AND COALESCE(published_at, created_at) > now() - interval '18 weeks'
+     ) entries GROUP BY day`,
+    [user.id]
+  )
+  const [xp, recent] = await Promise.all([
+    pool.query(
+      `SELECT (SELECT count(*)::int * 3 FROM posts WHERE user_id = $1)
+         + (SELECT count(*)::int FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = $1 AND l.user_id <> $1)
+         + (SELECT count(*)::int FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.user_id = $1 AND p.user_id <> $1)
+         + (SELECT count(*)::int * 5 FROM papers WHERE user_id = $1 AND status = 'published') AS xp`,
+      [user.id]
+    ),
+    pool.query(
+      `SELECT * FROM (
+         SELECT 'post' AS kind, p.id::text AS ref, left(p.body, 80) AS label, p.created_at AS at FROM posts p WHERE p.user_id = $1
+         UNION ALL
+         SELECT 'paper', p.id::text, p.title, COALESCE(p.published_at, p.created_at) FROM papers p
+          WHERE (p.user_id = $1 OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', $1::int))) AND p.status = 'published'
+         UNION ALL
+         SELECT 'follow', u.id::text, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.followee_id
+          WHERE f.follower_id = $1 AND u.blocked_at IS NULL
+         UNION ALL
+         SELECT 'comment', p.id::text, pu.name, c.created_at FROM comments c JOIN posts p ON p.id = c.post_id JOIN users pu ON pu.id = p.user_id
+          WHERE c.user_id = $1 AND p.user_id <> $1 AND pu.blocked_at IS NULL
+       ) events ORDER BY at DESC LIMIT 20`,
+      [user.id]
+    ),
+  ])
   const { profile_image_id, ...publicProfile } = user
   res.json({
     ...publicProfile,
     avatar_url: profile_image_id ? `/api/images/${profile_image_id}` : null,
     posts: posts.rows,
     papers: papers.rows,
+    activity: Object.fromEntries(activity.rows.map((row) => [row.day, row.count])),
+    xp: xp.rows[0].xp,
+    recent_activity: recent.rows,
   })
 })
 
@@ -2169,6 +2235,34 @@ app.put('/api/auth/me/photo', auth, writeLimiter, upload.single('photo'), async 
     await client.query('COMMIT')
     transactionStarted = false
     res.json({ avatar_url: `/api/images/${imageId}` })
+  } catch (err) {
+    if (transactionStarted) await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+})
+
+app.delete('/api/auth/me/photo', auth, writeLimiter, async (req, res) => {
+  const client = await pool.connect()
+  let transactionStarted = false
+  try {
+    await client.query('BEGIN')
+    transactionStarted = true
+    const { rows } = await client.query('SELECT profile_image_id FROM users WHERE id = $1 FOR UPDATE', [req.userId])
+    const previousImageId = rows[0]?.profile_image_id
+    await client.query('UPDATE users SET profile_image_id = NULL WHERE id = $1', [req.userId])
+    if (previousImageId) {
+      await client.query(
+        `DELETE FROM images WHERE id = $1
+          AND NOT EXISTS (SELECT 1 FROM posts WHERE image_id = $1)
+          AND NOT EXISTS (SELECT 1 FROM users WHERE profile_image_id = $1)`,
+        [previousImageId]
+      )
+    }
+    await client.query('COMMIT')
+    transactionStarted = false
+    res.json({ avatar_url: null })
   } catch (err) {
     if (transactionStarted) await client.query('ROLLBACK')
     throw err
@@ -4570,7 +4664,7 @@ app.get('/api/admin/overview', auth, requireAdmin, async (_req, res) => {
       FROM generate_series(date_trunc('day', now()) - interval '13 days', date_trunc('day', now()), interval '1 day') AS d
       ORDER BY d`),
     pool.query(`SELECT a.id, a.action, a.target_type, a.target_id, a.created_at, a.actor_id, u.name AS actor_name,
-        COALESCE(a.actor_role, u.role) AS actor_role
+        COALESCE(a.actor_role, u.role) AS actor_role, CASE a.target_type WHEN 'user' THEN (SELECT tu.name FROM users tu WHERE tu.id::text = a.target_id) WHEN 'paper' THEN (SELECT tp.title FROM papers tp WHERE tp.id::text = a.target_id) END AS target_name
       FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id ORDER BY a.created_at DESC, a.id DESC LIMIT 8`),
   ])
   res.json({ ...totals[0], daily, recent })
@@ -4635,7 +4729,7 @@ app.get('/api/admin/users/:id', auth, requireAdmin, async (req, res) => {
       WHERE p.user_id = $1 OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', $1::int))
       ORDER BY p.created_at DESC LIMIT 50`, [req.params.id]),
     pool.query(`SELECT a.id, a.action, a.target_type, a.target_id, a.details, a.created_at,
-        COALESCE(a.actor_role, u.role) AS actor_role, u.name AS actor_name, a.actor_id
+        COALESCE(a.actor_role, u.role) AS actor_role, u.name AS actor_name, a.actor_id, CASE a.target_type WHEN 'user' THEN (SELECT tu.name FROM users tu WHERE tu.id::text = a.target_id) WHEN 'paper' THEN (SELECT tp.title FROM papers tp WHERE tp.id::text = a.target_id) END AS target_name
       FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
       WHERE a.actor_id = $1 OR (a.target_type = 'user' AND a.target_id = $1::text)
       ORDER BY a.created_at DESC, a.id DESC LIMIT 30`, [req.params.id]),
@@ -4718,6 +4812,27 @@ const lockUser = (column, value) => async (db) => (await db.query(
 app.put('/api/admin/users/:id/role', auth, requireAdmin, writeLimiter, (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
   return changeRole(req, res, lockUser('id', req.params.id), String(req.body?.role ?? ''))
+})
+
+app.put('/api/admin/users/:id/password', auth, requireAdmin, writeLimiter, async (req, res) => {
+  if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
+  if (String(req.params.id) === String(req.userId)) return res.status(403).json({ error: 'Change your own password in Settings', code: 'self' })
+  const password = String(req.body?.password ?? '')
+  const result = await inTransaction(async (db) => {
+    const { rows } = await db.query('SELECT id, name, email, role FROM users WHERE id = $1 FOR UPDATE', [req.params.id])
+    const target = rows[0]
+    if (!target) return fail({ status: 404, error: 'User not found' })
+    if (target.role === 'admin') return fail({ status: 403, error: 'Super Admin passwords can only be changed by their owner' })
+    const weakness = passwordProblem(password, target)
+    if (weakness) return fail({ status: 400, error: weakness, field: 'password' })
+    await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [target.id, await bcrypt.hash(password, 10)])
+    await db.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [target.id])
+    const signedOut = await db.query('UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [target.id])
+    await audit(db, req.userId, 'user.password_set', 'user', target.id, { role: target.role, sessionsRevoked: signedOut.rowCount })
+    return { id: target.id, name: target.name, sessionsRevoked: signedOut.rowCount }
+  })
+  if (result.problem) return sendProblem(res, result.problem)
+  res.json({ message: `Password updated for ${result.name}`, sessions_revoked: result.sessionsRevoked })
 })
 
 app.post('/api/admin/moderators', auth, requireAdmin, writeLimiter, (req, res) => {
@@ -4818,7 +4933,7 @@ app.get('/api/admin/audit-logs', auth, deskOnly('audit.read'), async (req, res) 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
   const [{ rows }, countResult] = await Promise.all([
     pool.query(`SELECT a.id, a.action, a.target_type, a.target_id, a.details, a.created_at, a.actor_id,
-        u.name AS actor_name, COALESCE(a.actor_role, u.role) AS actor_role
+        u.name AS actor_name, COALESCE(a.actor_role, u.role) AS actor_role, CASE a.target_type WHEN 'user' THEN (SELECT tu.name FROM users tu WHERE tu.id::text = a.target_id) WHEN 'paper' THEN (SELECT tp.title FROM papers tp WHERE tp.id::text = a.target_id) END AS target_name
       FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id ${where}
       ORDER BY a.created_at DESC, a.id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, limit, offset]),
     pool.query(`SELECT count(*)::int AS total FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id ${where}`, values),
@@ -5959,6 +6074,21 @@ const storyExtrasLimit = (req, res, next) => (req.method === 'GET' ? next() : au
 app.use('/api/stories', storyExtrasLimit, createStoryRouter({ pool, auth, isPgId }))
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }))
+
+// Older local emails may still point at the API origin. Forward those links to Vite so
+// the React route can submit the token to the API.
+if (!IS_PRODUCTION && !SERVE_FRONTEND) {
+  app.get(['/verify-email', '/reset-password'], (req, res) => {
+    let frontendBase = appBase(req)
+    try {
+      const requestOrigin = `${req.protocol}://${req.get('host')}`
+      if (new URL(frontendBase).origin === requestOrigin) frontendBase = 'http://localhost:5173'
+    } catch {
+      frontendBase = 'http://localhost:5173'
+    }
+    res.redirect(302, `${frontendBase}${req.originalUrl}`)
+  })
+}
 
 if (SERVE_FRONTEND) {
   app.use(express.static(FRONTEND_DIST, {

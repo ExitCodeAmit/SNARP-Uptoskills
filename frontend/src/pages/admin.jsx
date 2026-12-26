@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowUUpLeft, ArrowsClockwise, Article, CheckCircle, ClipboardText, ClockCounterClockwise, Flag, Lock, LockOpen,
-  FilePdf, GearSix, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
+  ArrowLeft, ArrowSquareOut, ArrowUUpLeft, ArrowsClockwise, Article, Buildings, CalendarBlank, CaretDown, Check, UserCircle, EnvelopeSimple, SignIn, CheckCircle, ClipboardText, ClockCounterClockwise, Eye, EyeSlash, Flag, Key, Lock, LockOpen,
+  FilePdf, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
 } from '@phosphor-icons/react'
 import { api, apiBlob, isAdminArea } from '../api'
 import { REPORT_REASON_LABEL, REPORT_STATUS_LABEL } from '../reportReasons'
@@ -10,6 +10,9 @@ import { Avatar, PageHeader } from '../components/ui'
 import PdfAttachment from '../components/PdfAttachment'
 import { ExpandableText } from '../components/RichText'
 import { ROLE_LABEL as SITE_ROLE_LABEL, timeAgo } from '../format'
+import PasswordMeter from '../components/PasswordMeter'
+import ConsoleDock from '../components/ConsoleDock'
+import { passwordProblem } from '../password'
 import { StatusTag } from './review'
 
 const PAGE_SIZE = 20
@@ -38,14 +41,14 @@ const ACTION_LABEL = {
   'paper.approved': 'Approved paper', 'paper.rejected': 'Rejected paper', 'paper.published': 'Published paper',
   'paper.published_by_author': 'Published paper', 'paper.revision_requested': 'Requested changes', 'paper.review_started': 'Started paper review',
   'paper.review_released': 'Returned paper to queue', 'paper.status_changed': 'Changed paper status', 'paper.note_added': 'Added review note',
-  'paper.withdrawn': 'Withdrew paper', 'paper.resubmitted': 'Resubmitted paper', 'user.blocked': 'Blocked user', 'user.unblocked': 'Unblocked user',
+  'paper.withdrawn': 'Withdrew paper', 'paper.resubmitted': 'Resubmitted paper', 'user.blocked': 'Blocked user', 'user.password_set': 'Set user password', 'user.unblocked': 'Unblocked user',
   'user.role_changed': 'Changed role', 'moderator.added': 'Added moderator', 'moderator.removed': 'Removed moderator',
   'moderator.suspended': 'Suspended moderator', 'moderator.reactivated': 'Reactivated moderator', 'account.role_change': 'Switched account type',
   'account.delete': 'Deleted account', 'account.password_reset': 'Reset password', 'report.review_started': 'Started report review', 'report.verified': 'Verified report', 'report.rejected': 'Rejected report', 'report.content_removed': 'Removed reported content', 'report.warning_issued': 'Issued warning', 'user.auto_suspended': 'Suspended automatically', 'reel.remove': 'Removed reel', 'report.reviewed': 'Resolved report', 'report.dismissed': 'Dismissed report', 'paper_report.reviewed': 'Resolved paper report', 'paper_report.dismissed': 'Dismissed paper report',
   'post.remove': 'Removed post', 'comment.remove': 'Removed comment', 'admin.login': 'Signed in to the desk',
   'admin.2fa_enabled': 'Turned on two-step sign-in', 'admin.2fa_disabled': 'Turned off two-step sign-in', 'admin.2fa_backup_codes': 'Made new backup codes', 'admin.2fa_reset': 'Reset two-step sign-in',
 }
-const AUDIT_FILTERS = [['', 'All actions'], ['paper.', 'Papers'], ['user.', 'Users'], ['moderator.', 'Moderators'], ['account.', 'Accounts'], ['report.', 'Reports'], ['post.', 'Posts']]
+const AUDIT_FILTERS = [['', 'All'], ['paper.', 'Papers'], ['user.', 'Users'], ['moderator.', 'Moderators'], ['account.', 'Accounts'], ['report.', 'Reports'], ['post.', 'Posts']]
 
 function useApi(path) {
   const [nonce, setNonce] = useState(0)
@@ -142,6 +145,60 @@ function ConfirmDialog({ title, body, confirmLabel, tone = 'primary', reason, ru
   )
 }
 
+function SetPasswordDialog({ user, onDone, onClose }) {
+  const ref = useRef(null)
+  const id = useId()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [show, setShow] = useState(false)
+  const [state, setState] = useState({ busy: false, error: '' })
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+    return () => { if (dialog?.open) dialog.close() }
+  }, [])
+  const edit = (setter) => (e) => { setter(e.target.value); setState((c) => ({ ...c, error: '' })) }
+  const submit = async (e) => {
+    e.preventDefault()
+    const problem = passwordProblem(password, user)
+    if (problem) return setState({ busy: false, error: problem })
+    if (password !== confirm) return setState({ busy: false, error: 'Passwords do not match' })
+    setState({ busy: true, error: '' })
+    try {
+      await api(`/admin/users/${user.id}/password`, { method: 'PUT', body: { password } })
+      onDone()
+      onClose()
+    } catch (err) {
+      setState({ busy: false, error: err.message })
+    }
+  }
+  return (
+    <dialog ref={ref} className="console-dialog" aria-labelledby={`${id}-title`} onCancel={(e) => { e.preventDefault(); if (!state.busy) onClose() }}>
+      <form onSubmit={submit} noValidate>
+        <h2 id={`${id}-title`}>Set new password</h2>
+        <p className="muted-sm">{user.name} · {user.email}</p>
+        <div className="field">
+          <label htmlFor={`${id}-pw`}>New password</label>
+          <div className="password">
+            <input id={`${id}-pw`} type={show ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={edit(setPassword)} autoFocus />
+            <button type="button" className="icon-btn" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeSlash size={18} /> : <Eye size={18} />}</button>
+          </div>
+          <PasswordMeter password={password} context={user} />
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-confirm`}>Confirm password</label>
+          <input id={`${id}-confirm`} type={show ? 'text' : 'password'} autoComplete="new-password" value={confirm} onChange={edit(setConfirm)} />
+        </div>
+        {state.error && <p className="alert" role="alert">{state.error}</p>}
+        <div className="console-dialog-actions">
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={state.busy}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={state.busy}>{state.busy ? 'Saving…' : 'Set password'}</button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
 function useConfirm() {
   const [dialog, setDialog] = useState(null)
   const ask = useCallback((options) => setDialog({ ...options, key: Date.now() }), [])
@@ -152,6 +209,8 @@ function useConfirm() {
 
 function ConsoleNav({ label, items, active, onSelect }) {
   return (
+    <>
+    <ConsoleDock label={label} items={items} active={active} onSelect={onSelect} />
     <nav className="console-nav" aria-label={label}>
       {items.map(({ id, label: text, icon: Icon, badge }) => (
         <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => onSelect(id)}>
@@ -161,6 +220,7 @@ function ConsoleNav({ label, items, active, onSelect }) {
         </button>
       ))}
     </nav>
+    </>
   )
 }
 
@@ -210,6 +270,25 @@ function AccountStatus({ user }) {
   return <span className="tag tag-success">Active</span>
 }
 
+function UserCard({ user, onOpen }) {
+  const state = user.blocked_at ? 'blocked' : user.email_verified === false || user.email_verified_at === null ? 'unverified' : 'active'
+  const stateLabel = state === 'blocked' ? (user.role === 'moderator' ? 'Suspended' : 'Blocked') : state === 'unverified' ? 'Unverified' : 'Active'
+  const since = new Date(user.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
+  return (
+    <li>
+      <button type="button" className={`console-ucard is-${state}`} onClick={() => onOpen(user.id)}>
+        <span className="console-ucard-ring"><Avatar name={user.name} src={user.avatar_url} size="sm" /></span>
+        <span className="console-ucard-main">
+          <span className="console-ucard-top"><strong>{user.name}</strong><RoleTag role={user.role} /></span>
+          <small className="console-ucard-mail">{user.email}</small>
+          <span className="console-ucard-meta"><b>{stateLabel}</b><span>{user.last_login_at ? `Seen ${timeAgo(user.last_login_at)}` : 'Never signed in'}</span><span>Since {since}</span></span>
+        </span>
+        <span className="console-ucard-count"><strong>{user.paper_count}</strong><small>{user.paper_count === 1 ? 'paper' : 'papers'}</small></span>
+      </button>
+    </li>
+  )
+}
+
 function RoleTag({ role }) {
   return <span className={`tag console-role ${role}`}>{ROLE_LABEL[role] ?? role}</span>
 }
@@ -220,23 +299,38 @@ function PaperList({ admin, view, onView, filters, onOpen }) {
   const search = useDebounced(q.trim())
   const path = `${admin ? '/admin/papers' : '/moderation/papers'}${query({ status: view, q: search, page, limit: PAGE_SIZE })}`
   const { data, error, loading } = useApi(path)
+  const counts = useApi(admin && filters ? '/admin/overview' : null).data
   const select = (next) => { setPage(1); onView(next) }
+  const countOf = (id) => counts?.[id === 'all' ? 'papers_total' : `papers_${id}`]
   return (
-    <section aria-label="Papers">
-      <div className="console-toolbar">
-        {filters && (
-          <div className="console-chips" role="group" aria-label="Filter by status">
-            {filters.map(([id, label]) => (
-              <button key={id} type="button" className={`chip ${view === id ? 'active' : ''}`} aria-pressed={view === id} onClick={() => select(id)}>{label}</button>
-            ))}
-          </div>
-        )}
-        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search title, author, domain or tag" label="Search papers" />
+    <section aria-label="Papers" className="console-papers">
+      <div className="console-toolbar console-paper-tools">
+        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search papers" label="Search papers" />
+        {filters && <StatusPicker options={filters} value={view} countOf={countOf} onChange={select} />}
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
       {loading && !data ? <Loading text="Loading papers…" /> : data?.papers.length ? (
         <>
-          <div className="console-table-wrap">
+          <ul className="console-pcards">
+            {data.papers.map((paper) => (
+              <li key={paper.id}>
+                <button type="button" className={`console-pcard ps-${paper.status}`} onClick={() => onOpen(paper.id)}>
+                  <span className="console-pcard-mark"><Article size={18} weight="duotone" /></span>
+                  <span className="console-pcard-main">
+                    <strong className="console-pcard-title">{paper.title}</strong>
+                    <small className="console-pcard-by">{paper.submitter_name}{paper.domain ? ` · ${paper.domain}` : ''}</small>
+                    <span className="console-pcard-meta">
+                      <b>{STATUS_LABEL[paper.status] ?? paper.status}{paper.round > 1 ? ` · R${paper.round}` : ''}</b>
+                      <span>{formatDate(paper.resubmitted_at ?? paper.created_at)}</span>
+                      {paper.similar_score != null && <em><Warning size={11} weight="fill" /> {overlap(paper.similar_score)}</em>}
+                    </span>
+                  </span>
+                  <span className="console-pcard-count"><strong>{paper.review_count ?? 0}</strong><small>{paper.review_count === 1 ? 'review' : 'reviews'}</small></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="console-table-wrap console-paper-table">
             <table className="console-table">
               <thead>
                 <tr><th scope="col">Paper</th><th scope="col">Status</th><th scope="col">Submitted by</th><th scope="col">Moderator</th><th scope="col">Submitted</th><th scope="col"><span className="sr-only">Open</span></th></tr>
@@ -267,6 +361,42 @@ function PaperList({ admin, view, onView, filters, onOpen }) {
 }
 
 const overlap = (score) => `${Math.round(score * 100)}%`
+const STATUS_LABEL = Object.fromEntries(STATUS_FILTERS)
+
+function StatusPicker({ options, value, countOf, onChange }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  const current = options.find(([id]) => id === value) ?? options[0]
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const key = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', away)
+    window.addEventListener('keydown', key)
+    return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key) }
+  }, [open])
+  return (
+    <div ref={ref} className={`console-picker ${open ? 'is-open' : ''}`}>
+      <button type="button" className={`console-picker-btn ps-${current[0]}`} aria-haspopup="listbox" aria-expanded={open} aria-label={`Status: ${current[1]}`} onClick={() => setOpen((v) => !v)}>
+        <i aria-hidden="true" /><span>{current[1]}</span>{countOf(current[0]) != null && <b>{countOf(current[0])}</b>}<CaretDown size={13} weight="bold" />
+      </button>
+      {open && (
+        <>
+          <button type="button" className="console-picker-scrim" aria-label="Close" onClick={() => setOpen(false)} />
+          <ul className="console-picker-menu" role="listbox" aria-label="Status">
+            {options.map(([id, label]) => (
+              <li key={id}>
+                <button type="button" role="option" aria-selected={id === value} className={`ps-${id} ${id === value ? 'active' : ''}`} onClick={() => { setOpen(false); onChange(id) }}>
+                  <i aria-hidden="true" /><span>{label}</span>{countOf(id) != null && <b>{countOf(id)}</b>}{id === value && <Check size={14} weight="bold" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
 
 function SimilarPapers({ papers, onOpenPaper }) {
   if (!papers?.length) return null
@@ -358,14 +488,35 @@ function PaperReview({ id, admin, onBack, onOpenPaper, notify }) {
   return (
     <div className="console-paper">
       <button type="button" className="back-link" onClick={onBack}><ArrowLeft size={14} /> Back to papers</button>
-      <div className="console-paper-head">
-        <div>
-          <div className="console-paper-meta"><StatusTag status={paper.status} round={paper.round} /><span className="muted-sm">{paper.domain} · submitted {formatDate(paper.created_at)}{paper.resubmitted_at ? ` · revised ${formatDate(paper.resubmitted_at)}` : ''}</span></div>
-          <h2>{paper.title}</h2>
-          <p className="muted-sm">By {paper.authors.map((a) => a.name).join(', ')}{admin && paper.submitter_email ? ` · ${paper.submitter_email}` : ''}</p>
+      <section className={`panel console-phero ps-${paper.status}`}>
+        <div className="console-phero-top">
+          <span className="console-pcard-mark console-phero-mark"><Article size={22} weight="duotone" /></span>
+          <div className="console-phero-kicker">
+            <StatusTag status={paper.status} round={paper.round} />
+            <span>{paper.domain}</span>
+          </div>
+          {paper.status === 'published' && <SiteLink className="console-uhero-link" to={`/articles/${paper.id}`} aria-label="View public page" title="View public page"><ArrowSquareOut size={17} /></SiteLink>}
         </div>
-        {paper.status === 'published' && <SiteLink className="btn btn-ghost btn-sm" to={`/articles/${paper.id}`}>View public page</SiteLink>}
-      </div>
+        <h2>{paper.title}</h2>
+        <p className="console-phero-by">By {paper.authors.map((a) => a.name).join(', ')}{admin && paper.submitter_email ? <small>{paper.submitter_email}</small> : null}</p>
+        {paper.rejection_reason && paper.status === 'rejected' && <p className="console-uhero-note"><XCircle size={15} /> <span>{paper.rejection_reason}</span></p>}
+        {paper.revision_note && paper.status === 'revision_requested' && <p className="console-uhero-note is-warn"><ArrowsClockwise size={15} /> <span>{paper.revision_note}</span></p>}
+        <dl className="console-uhero-stats">
+          <div><dt>Round</dt><dd>{paper.round}</dd></div>
+          <div><dt>Reviews</dt><dd>{summary.count}</dd></div>
+          <div><dt>Rating</dt><dd>{summary.overall ?? '-'}</dd></div>
+          <div><dt>{paper.resubmitted_at ? 'Revised' : 'Submitted'}</dt><dd className="is-date">{new Date(paper.resubmitted_at ?? paper.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</dd></div>
+        </dl>
+        {(actions.start_review || actions.approve || actions.request_revision || actions.reject || actions.release) && (
+          <div className="console-uhero-actions">
+            {actions.start_review && <button type="button" className="btn btn-primary btn-sm" onClick={() => decide('start-review')}><Play size={15} /> Start review</button>}
+            {actions.approve && <button type="button" className={`btn btn-sm ${actions.start_review ? 'btn-secondary' : 'btn-primary'}`} onClick={() => decide('approve')}><CheckCircle size={15} /> Approve</button>}
+            {actions.request_revision && <button type="button" className="btn btn-secondary btn-sm" onClick={() => decide('request-revision')}><ArrowsClockwise size={15} /> Request changes</button>}
+            {actions.reject && <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={() => decide('reject')}><XCircle size={15} /> Reject</button>}
+            {actions.release && <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide('release')}><ArrowUUpLeft size={15} /> Return to queue</button>}
+          </div>
+        )}
+      </section>
       {paper.is_own && <p className="notice">You wrote or co-authored this paper, so you cannot moderate it.</p>}
       <div className="console-paper-grid">
         <div className="console-paper-main">
@@ -415,29 +566,16 @@ function PaperReview({ id, admin, onBack, onOpenPaper, notify }) {
         <aside className="console-paper-side">
           <section className="panel review-section">
             <h3>Verification</h3>
-            <dl className="console-facts">
-              <div><dt>Status</dt><dd><StatusTag status={paper.status} round={paper.round} /></dd></div>
-              <div><dt>Assigned to</dt><dd>{paper.assignee_name ?? '-'}</dd></div>
-              <div><dt>Review started</dt><dd>{formatDateTime(paper.review_started_at)}</dd></div>
-              <div><dt>Decided by</dt><dd>{paper.reviewer_name ?? '-'}</dd></div>
-              <div><dt>Decided</dt><dd>{formatDateTime(paper.reviewed_at)}</dd></div>
-              {paper.published_at && <div><dt>Published</dt><dd>{formatDateTime(paper.published_at)}{paper.publisher_name ? ` by ${paper.publisher_name}` : ''}</dd></div>}
+            <dl className="console-utiles is-single">
+              <div><UserCircle size={16} /><dt>Assigned to</dt><dd>{paper.assignee_name ?? '-'}</dd></div>
+              <div><Play size={16} /><dt>Review started</dt><dd>{paper.review_started_at ? timeAgo(paper.review_started_at) : '-'}</dd></div>
+              <div><SealCheck size={16} /><dt>Decided by</dt><dd>{paper.reviewer_name ?? '-'}{paper.reviewed_at ? ` · ${timeAgo(paper.reviewed_at)}` : ''}</dd></div>
+              {paper.published_at && <div><CalendarBlank size={16} /><dt>Published</dt><dd>{formatDate(paper.published_at)}{paper.publisher_name ? ` · ${paper.publisher_name}` : ''}</dd></div>}
             </dl>
-            {paper.rejection_reason && paper.status === 'rejected' && <blockquote>{paper.rejection_reason}</blockquote>}
-            {paper.revision_note && paper.status === 'revision_requested' && <blockquote>{paper.revision_note}</blockquote>}
-            <div className="console-actions">
-              {actions.start_review && <button type="button" className="btn btn-primary" onClick={() => decide('start-review')}><Play size={16} /> Start review</button>}
-              {actions.approve && <button type="button" className={`btn ${actions.start_review ? 'btn-secondary' : 'btn-primary'}`} onClick={() => decide('approve')}><CheckCircle size={16} /> Approve</button>}
-              {actions.request_revision && <button type="button" className="btn btn-secondary" onClick={() => decide('request-revision')}><ArrowsClockwise size={16} /> Request changes</button>}
-              {actions.reject && <button type="button" className="btn btn-ghost btn-danger" onClick={() => decide('reject')}><XCircle size={16} /> Reject</button>}
-              {actions.release && <button type="button" className="btn btn-ghost" onClick={() => decide('release')}><ArrowUUpLeft size={16} /> Return to queue</button>}
-              {!actions.approve && !actions.start_review && !actions.reject && <p className="muted-sm">No moderator action is open for this status.</p>}
-            </div>
           </section>
           {admin && (
             <section className="panel review-section">
               <h3>Change status</h3>
-              <p className="muted-sm">Super Admin only. Use when the normal workflow cannot be followed.</p>
               <div className="field">
                 <label htmlFor="override-status">New status</label>
                 <select id="override-status" value={override} onChange={(e) => setOverride(e.target.value)}>
@@ -450,7 +588,6 @@ function PaperReview({ id, admin, onBack, onOpenPaper, notify }) {
           )}
           <section className="panel review-section">
             <h3><NotePencil size={16} /> Internal notes</h3>
-            <p className="muted-sm">Visible to moderators and the Super Admin only. Authors never see these.</p>
             {paper.notes.length ? (
               <ul className="console-notes">
                 {paper.notes.map((n) => <li key={n.id}><p>{n.body}</p><small>{n.author_name ?? 'Former user'} · {timeAgo(n.created_at)}</small></li>)}
@@ -545,10 +682,10 @@ export function ModeratorDashboard() {
     <Shell
       title="Moderator dashboard" kicker="Reading room" sub="Read each submission, check its claims, and decide whether it is ready for the public shelf." toasts={toasts}
       nav={<ConsoleNav label="Moderator sections" active={paperId ? 'queue' : tab} onSelect={go} items={[
-        { id: 'queue', label: 'Review queue', icon: ClipboardText, badge: s?.pending },
-        { id: 'mine', label: 'My reviews', icon: Play, badge: s?.mine },
-        { id: 'reviewed', label: 'Reviewed by me', icon: CheckCircle },
-        { id: 'activity', label: 'My activity', icon: ClockCounterClockwise },
+        { id: 'queue', label: 'Review queue', short: 'Queue', icon: ClipboardText, badge: s?.pending },
+        { id: 'mine', label: 'My reviews', short: 'Mine', icon: Play, badge: s?.mine },
+        { id: 'reviewed', label: 'Reviewed by me', short: 'Reviewed', icon: CheckCircle },
+        { id: 'activity', label: 'My activity', short: 'Activity', icon: ClockCounterClockwise },
         { id: 'reports', label: 'Reports', icon: Flag, badge: s?.post_reports },
       ]} />}
     >
@@ -644,31 +781,87 @@ function Overview({ onOpen }) {
       </div>
       <section className="panel review-section">
         <div className="console-section-head"><h3><span className="desk-mark">05</span> Recent activity</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpen('audit')}>Full audit log</button></div>
-        <AuditRows items={data.recent} compact />
+        <AuditRows items={data.recent} />
       </section>
       {data.reports_pending > 0 && <p className="notice"><Flag size={15} /> {data.reports_pending} reported post{data.reports_pending === 1 ? '' : 's'} waiting. <button type="button" className="console-link inline" onClick={() => onOpen('reports')}>Review reports</button></p>}
     </>
   )
 }
 
-function AuditRows({ items, compact = false }) {
-  if (!items?.length) return <p className="muted-sm">Nothing recorded yet.</p>
+const AUDIT_KIND = [
+  ['paper', Article], ['moderator.', ShieldCheck], ['report', Flag], ['post.', Article], ['reel.', Play], ['admin.', Key], ['account.', UserCircle], ['user.', Users],
+]
+const BAD_ACTION = /(block|delete|reject|remov|suspend|dismiss|withdraw|failed)/
+const GOOD_ACTION = /(approv|publish|unblock|reactivat|added|restor|verified)/
+function auditIcon(action) {
+  const [, Glyph] = AUDIT_KIND.find(([prefix]) => action.startsWith(prefix)) ?? [null, ClipboardText]
+  return <Glyph size={17} weight="duotone" />
+}
+const auditTone = (action) => (BAD_ACTION.test(action) && !/unblock/.test(action) ? 'bad' : GOOD_ACTION.test(action) ? 'ok' : 'neutral')
+const humanKey = (key) => key.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+const humanValue = (value) => (typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'object' ? JSON.stringify(value) : String(value))
+const dayLabel = (iso) => {
+  const day = new Date(iso)
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  if (day.toDateString() === today.toDateString()) return 'Today'
+  if (day.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function AuditEntry({ entry, onOpenUser, onOpenPaper }) {
+  const [open, setOpen] = useState(false)
+  const who = entry.actor_name ?? (entry.actor_id ? 'Deleted user' : 'System')
+  const details = Object.entries(entry.details ?? {}).filter(([, v]) => v !== null && v !== '')
+  const linkable = ['user', 'paper'].includes(entry.target_type)
+  const gone = linkable && !entry.target_name
+  const target = entry.target_name ? `${entry.target_name}` : `${gone ? 'Deleted ' : ''}${entry.target_type} #${entry.target_id}`
+  const openTarget = gone ? null : entry.target_type === 'user' && onOpenUser ? () => onOpenUser(entry.target_id) : entry.target_type === 'paper' && onOpenPaper ? () => onOpenPaper(entry.target_id) : null
   return (
-    <div className="console-table-wrap">
-      <table className="console-table">
-        <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th>{!compact && <th scope="col">Details</th>}</tr></thead>
-        <tbody>
-          {items.map((entry) => (
-            <tr key={entry.id}>
-              <td data-label="When">{formatDateTime(entry.created_at)}</td>
-              <td data-label="Who">{entry.actor_name ?? (entry.actor_id ? 'Deleted user' : 'System')}{entry.actor_name && entry.actor_role && <small>{ROLE_LABEL[entry.actor_role] ?? entry.actor_role}</small>}</td>
-              <td data-label="Action">{ACTION_LABEL[entry.action] ?? entry.action}</td>
-              <td data-label="Target">{entry.target_type} #{entry.target_id}</td>
-              {!compact && <td data-label="Details" className="console-details">{Object.entries(entry.details ?? {}).filter(([, v]) => v !== null && v !== '' && typeof v !== 'object').map(([k, v]) => `${k}: ${v}`).join(' · ') || '-'}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <li className={`console-aentry is-${auditTone(entry.action)} ${open ? 'is-open' : ''}`}>
+      <button type="button" className="console-aentry-row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span className="console-aentry-icon">{auditIcon(entry.action)}</span>
+        <span className="console-aentry-main">
+          <span className="console-aentry-line"><strong>{who}</strong> {(ACTION_LABEL[entry.action] ?? entry.action).toLowerCase()}</span>
+          <small>{target}{entry.actor_name && entry.actor_role ? ` · ${ROLE_LABEL[entry.actor_role] ?? entry.actor_role}` : ''}</small>
+        </span>
+        <time className="console-aentry-time" dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</time>
+        <CaretDown size={14} weight="bold" className="console-aentry-caret" />
+      </button>
+      {open && (
+        <div className="console-aentry-body">
+          <dl className="console-aentry-facts">
+            <div><dt>When</dt><dd>{formatDateTime(entry.created_at)}</dd></div>
+            <div><dt>Action</dt><dd><code>{entry.action}</code></dd></div>
+            <div><dt>By</dt><dd>{who}{entry.actor_role ? ` (${ROLE_LABEL[entry.actor_role] ?? entry.actor_role})` : ''}</dd></div>
+            <div><dt>Target</dt><dd>{target}{entry.target_name ? <small className="console-aentry-id"> {entry.target_type} #{entry.target_id}</small> : null}</dd></div>
+            {details.map(([key, value]) => <div key={key} className={String(humanValue(value)).length > 40 ? 'is-wide' : ''}><dt>{humanKey(key)}</dt><dd>{humanValue(value)}</dd></div>)}
+          </dl>
+          {openTarget && <button type="button" className="btn btn-secondary btn-sm" onClick={openTarget}><ArrowSquareOut size={14} /> Open {entry.target_type}</button>}
+          {gone && <p className="console-aentry-gone">This {entry.target_type} no longer exists.</p>}
+        </div>
+      )}
+    </li>
+  )
+}
+
+function AuditRows({ items, onOpenUser, onOpenPaper }) {
+  if (!items?.length) return <p className="muted-sm">Nothing recorded yet.</p>
+  const groups = []
+  for (const entry of items) {
+    const label = dayLabel(entry.created_at)
+    if (groups.at(-1)?.label !== label) groups.push({ label, entries: [] })
+    groups.at(-1).entries.push(entry)
+  }
+  return (
+    <div className="console-afeed">
+      {groups.map((group) => (
+        <section key={group.label} className="console-aday" aria-label={group.label}>
+          <h4><span>{group.label}</span><b>{group.entries.length}</b></h4>
+          <ol>{group.entries.map((entry) => <AuditEntry key={entry.id} entry={entry} onOpenUser={onOpenUser} onOpenPaper={onOpenPaper} />)}</ol>
+        </section>
+      ))}
     </div>
   )
 }
@@ -763,7 +956,7 @@ function SecuritySection({ onOpenUser }) {
   )
 }
 
-function AuditLog() {
+function AuditLog({ onOpenUser, onOpenPaper }) {
   const [action, setAction] = useState('')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
@@ -771,19 +964,19 @@ function AuditLog() {
   const { data, error, loading } = useApi(`/admin/audit-logs${query({ action, q: search, page, limit: 30 })}`)
   return (
     <section aria-label="Audit log">
-      <div className="console-toolbar">
+      <div className="console-toolbar console-users-tools">
+        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search log" label="Search audit log" />
         <div className="field console-select">
-          <label htmlFor="audit-action">Action</label>
+          <label htmlFor="audit-action" className="sr-only">Action</label>
           <select id="audit-action" value={action} onChange={(e) => { setAction(e.target.value); setPage(1) }}>
             {AUDIT_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
-        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search by person, action or target ID" label="Search audit log" />
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
       {loading && !data ? <Loading /> : (
         <>
-          <AuditRows items={data?.items} />
+          <AuditRows items={data?.items} onOpenUser={onOpenUser} onOpenPaper={onOpenPaper} />
           {data && <Pager page={data.page} total={data.total} limit={data.limit} onPage={setPage} />}
         </>
       )}
@@ -793,6 +986,7 @@ function AuditLog() {
 
 function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
   const { data: user, error, loading, reload } = useApi(`/admin/users/${id}`)
+  const [settingPassword, setSettingPassword] = useState(false)
   if (error) return <div><button type="button" className="back-link" onClick={onBack}><ArrowLeft size={14} /> Back to users</button><p className="alert" role="alert">{error}</p></div>
   if (loading && !user) return <Loading text="Loading account…" />
   const moderator = user.role === 'moderator'
@@ -818,34 +1012,44 @@ function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
   return (
     <div className="console-user">
       <button type="button" className="back-link" onClick={onBack}><ArrowLeft size={14} /> Back to users</button>
-      <section className="panel console-user-head">
-        <Avatar name={user.name} src={user.avatar_url} size="lg" />
-        <div>
-          <h2>{user.name}</h2>
-          <p className="muted-sm">{user.email}</p>
-          <div className="tag-row"><RoleTag role={user.role} /><AccountStatus user={user} /></div>
+      <section className={`panel console-uhero is-${user.blocked_at ? 'blocked' : user.email_verified_at ? 'active' : 'unverified'}`}>
+        <div className="console-uhero-id">
+          <span className="console-uhero-ring"><Avatar name={user.name} src={user.avatar_url} size="lg" /></span>
+          <div className="console-uhero-name">
+            <h2>{user.name}</h2>
+            <p>{user.email}</p>
+            <div className="tag-row"><RoleTag role={user.role} /><AccountStatus user={user} /></div>
+          </div>
+          <SiteLink className="console-uhero-link" to={`/users/${user.id}`} aria-label="Public profile" title="Public profile"><ArrowSquareOut size={17} /></SiteLink>
         </div>
-        <div className="console-actions">
-          <SiteLink className="btn btn-ghost btn-sm" to={`/users/${user.id}`}>Public profile</SiteLink>
-          {!admin && (user.blocked_at
-            ? <button type="button" className="btn btn-secondary btn-sm" onClick={unblock}><LockOpen size={15} /> {moderator ? 'Reactivate' : 'Unblock'}</button>
-            : <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={block}><Lock size={15} /> {moderator ? 'Suspend' : 'Block'}</button>)}
-          {!admin && !moderator && !user.blocked_at && user.email_verified_at && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRole('moderator')}><UserPlus size={15} /> Make moderator</button>}
-          {moderator && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRole('author')}><UserMinus size={15} /> Remove moderator</button>}
-        </div>
+        {user.blocked_at && <p className="console-uhero-note"><Prohibit size={15} /> <span>{moderator ? 'Suspended' : 'Blocked'} {formatDate(user.blocked_at)}{user.blocked_by_name ? ` by ${user.blocked_by_name}` : ''}{user.blocked_reason ? `: ${user.blocked_reason}` : ''}</span></p>}
+        <dl className="console-uhero-stats">
+          <div><dt>Papers</dt><dd>{user.papers.length}</dd></div>
+          <div><dt>Posts</dt><dd>{user.post_count}</dd></div>
+          <div><dt>Followers</dt><dd>{user.follower_count}</dd></div>
+          <div><dt>Sessions</dt><dd>{user.active_sessions}</dd></div>
+        </dl>
+        {!admin && (
+          <div className="console-uhero-actions">
+            {user.blocked_at
+              ? <button type="button" className="btn btn-secondary btn-sm" onClick={unblock}><LockOpen size={15} /> {moderator ? 'Reactivate' : 'Unblock'}</button>
+              : <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={block}><Lock size={15} /> {moderator ? 'Suspend' : 'Block'}</button>}
+            {!moderator && !user.blocked_at && user.email_verified_at && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRole('moderator')}><UserPlus size={15} /> Make moderator</button>}
+            {moderator && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRole('author')}><UserMinus size={15} /> Remove moderator</button>}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingPassword(true)}><Key size={15} /> Set password</button>
+          </div>
+        )}
       </section>
-      {user.blocked_at && <p className="alert">{moderator ? 'Suspended' : 'Blocked'} {formatDateTime(user.blocked_at)}{user.blocked_by_name ? ` by ${user.blocked_by_name}` : ''}{user.blocked_reason ? `: ${user.blocked_reason}` : ''}</p>}
+      {settingPassword && <SetPasswordDialog user={user} onDone={() => notify(`Password updated for ${user.name}. They were signed out everywhere.`)} onClose={() => setSettingPassword(false)} />}
       <div className="console-split">
         <section className="panel review-section">
           <h3>Account</h3>
-          <dl className="console-facts">
-            <div><dt>Joined</dt><dd>{formatDate(user.created_at)}</dd></div>
-            <div><dt>Email confirmed</dt><dd>{user.email_verified_at ? formatDate(user.email_verified_at) : 'Not yet'}</dd></div>
-            <div><dt>Last sign-in</dt><dd>{formatDateTime(user.last_login_at)}</dd></div>
-            <div><dt>Last seen</dt><dd>{formatDateTime(user.last_seen_at)}</dd></div>
-            <div><dt>Active sessions</dt><dd>{user.active_sessions}</dd></div>
-            <div><dt>Posts · followers</dt><dd>{user.post_count} · {user.follower_count}</dd></div>
-            {user.institution && <div><dt>Institution</dt><dd>{[user.department, user.institution].filter(Boolean).join(', ')}</dd></div>}
+          <dl className="console-utiles">
+            <div><CalendarBlank size={16} /><dt>Joined</dt><dd>{formatDate(user.created_at)}</dd></div>
+            <div><EnvelopeSimple size={16} /><dt>Email confirmed</dt><dd>{user.email_verified_at ? formatDate(user.email_verified_at) : 'Not yet'}</dd></div>
+            <div><SignIn size={16} /><dt>Last sign-in</dt><dd>{user.last_login_at ? timeAgo(user.last_login_at) : 'Never'}</dd></div>
+            <div><Eye size={16} /><dt>Last seen</dt><dd>{user.last_seen_at ? timeAgo(user.last_seen_at) : 'Never'}</dd></div>
+            {user.institution && <div className="is-wide"><Buildings size={16} /><dt>Institution</dt><dd>{[user.department, user.institution].filter(Boolean).join(', ')}</dd></div>}
           </dl>
         </section>
         <section className="panel review-section">
@@ -863,36 +1067,44 @@ function UserDetail({ id, onBack, notify, ask, onOpenPaper }) {
         </section>
       </div>
       {user.moderation && <section className="panel review-section"><h3>Moderator activity</h3><ModeratorStats stats={user.moderation} /><ActivityList items={user.moderation.recent} /></section>}
-      <section className="panel review-section"><h3>Recent account activity</h3><AuditRows items={user.activity} compact /></section>
+      <section className="panel review-section"><h3>Recent account activity</h3><AuditRows items={user.activity} onOpenPaper={onOpenPaper} /></section>
     </div>
   )
 }
 
-function UsersSection({ userId, onOpenUser, onBack, notify, ask, onOpenPaper }) {
+function UsersSection({ userId, view = 'all', onView, onOpenUser, onBack, notify, ask, onOpenPaper }) {
   const [q, setQ] = useState('')
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const search = useDebounced(q.trim())
-  const { data, error, loading } = useApi(userId ? null : `/admin/users${query({ q: search, role, status, page, limit: PAGE_SIZE })}`)
+  const blocked = view === 'blocked'
+  const { data, error, loading } = useApi(userId || blocked ? null : `/admin/users${query({ q: search, role, status, page, limit: PAGE_SIZE })}`)
   if (userId) return <UserDetail id={userId} onBack={onBack} notify={notify} ask={ask} onOpenPaper={onOpenPaper} />
+  const switcher = (
+    <div className="console-chips console-users-switch" role="group" aria-label="Show">
+      <button type="button" className={`chip ${blocked ? '' : 'active'}`} aria-pressed={!blocked} onClick={() => onView('all')}><Users size={14} /> All users</button>
+      <button type="button" className={`chip ${blocked ? 'active' : ''}`} aria-pressed={blocked} onClick={() => onView('blocked')}><Prohibit size={14} /> Blocked</button>
+    </div>
+  )
+  if (blocked) return <>{switcher}<SuspendedAccounts notify={notify} ask={ask} /></>
   return (
     <section aria-label="Users">
-      <div className="console-toolbar">
-        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search by name or email" label="Search users" />
+      {switcher}
+      <div className="console-toolbar console-users-tools">
+        <SearchBox value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Search users" label="Search users" />
         <div className="field console-select">
-          <label htmlFor="user-role">Role</label>
+          <label htmlFor="user-role" className="sr-only">Role</label>
           <select id="user-role" value={role} onChange={(e) => { setRole(e.target.value); setPage(1) }}>
-            <option value="">All roles</option>
+            <option value="">Role</option>
             {['admin', 'moderator', 'author', 'user'].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </select>
         </div>
         <div className="field console-select">
-          <label htmlFor="user-status">Status</label>
+          <label htmlFor="user-status" className="sr-only">Status</label>
           <select id="user-status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
-            <option value="">Any status</option>
+            <option value="">Status</option>
             <option value="active">Active</option>
-            <option value="blocked">Blocked</option>
             <option value="unverified">Unverified</option>
           </select>
         </div>
@@ -900,7 +1112,8 @@ function UsersSection({ userId, onOpenUser, onBack, notify, ask, onOpenPaper }) 
       {error && <p className="alert" role="alert">{error}</p>}
       {loading && !data ? <Loading text="Loading users…" /> : data?.users.length ? (
         <>
-          <div className="console-table-wrap">
+          <ul className="console-ucards">{data.users.map((u) => <UserCard key={u.id} user={u} onOpen={onOpenUser} />)}</ul>
+          <div className="console-table-wrap console-users-table">
             <table className="console-table">
               <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Papers</th><th scope="col">Joined</th><th scope="col">Last sign-in</th></tr></thead>
               <tbody>
@@ -1396,12 +1609,13 @@ function ReportsSection({ notify, onOpenPaper }) {
   )
 }
 
-const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'suspended', 'security']
+const ADMIN_TABS = ['overview', 'users', 'moderators', 'papers', 'audit', 'reports', 'security']
 
 export function AdminDashboard({ settings = null }) {
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
-  const tab = ADMIN_TABS.includes(requested) || (settings && requested === 'settings') ? requested : 'overview'
+  const tab = requested === 'suspended' ? 'users' : ADMIN_TABS.includes(requested) || (settings && requested === 'settings') ? requested : 'overview'
+  const usersView = requested === 'suspended' || params.get('view') === 'blocked' ? 'blocked' : 'all'
   const paperId = /^\d+$/.test(params.get('paper') ?? '') ? params.get('paper') : null
   const userId = /^\d+$/.test(params.get('user') ?? '') ? params.get('user') : null
   const view = STATUS_FILTERS.some(([id]) => id === params.get('status')) ? params.get('status') : 'all'
@@ -1412,26 +1626,23 @@ export function AdminDashboard({ settings = null }) {
     <Shell
       title="Super Admin" kicker="Daily report" sub="Everything that happens on SNARP passes across this desk: people, moderators, papers and the record of who did what." toasts={<>{toasts}{dialog}</>}
       nav={<ConsoleNav label="Admin sections" active={tab} onSelect={(next) => go(next)} items={[
-        { id: 'overview', label: 'Overview', icon: SquaresFour },
-        { id: 'users', label: 'Users', icon: Users },
-        { id: 'moderators', label: 'Moderators', icon: ShieldCheck },
-        { id: 'papers', label: 'Research papers', icon: Article },
-        { id: 'audit', label: 'Audit log', icon: ClockCounterClockwise },
-        { id: 'reports', label: 'Reports', icon: Flag },
-        { id: 'suspended', label: 'Suspended accounts', icon: Prohibit },
+        { id: 'overview', label: 'Overview', icon: SquaresFour, dock: true },
+        { id: 'users', label: 'Users', icon: Users, dock: true },
+        { id: 'moderators', label: 'Moderators', short: 'Mods', icon: ShieldCheck },
+        { id: 'papers', label: 'Research papers', short: 'Papers', icon: Article, dock: true },
+        { id: 'audit', label: 'Audit log', short: 'Audit', icon: ClockCounterClockwise },
+        { id: 'reports', label: 'Reports', icon: Flag, dock: true },
         { id: 'security', label: 'Security', icon: ShieldWarning },
-        ...(settings ? [{ id: 'settings', label: 'Settings', icon: GearSix }] : []),
       ]} />}
     >
       {tab === 'overview' && <Overview onOpen={go} />}
-      {tab === 'users' && <UsersSection key={userId ?? 'list'} userId={userId} onOpenUser={(id) => go('users', { user: id })} onBack={() => go('users')} notify={notify} ask={ask} onOpenPaper={(id) => go('papers', { paper: id })} />}
+      {tab === 'users' && <UsersSection key={userId ?? usersView} userId={userId} view={usersView} onView={(next) => go('users', next === 'blocked' ? { view: 'blocked' } : {})} onOpenUser={(id) => go('users', { user: id })} onBack={() => go('users')} notify={notify} ask={ask} onOpenPaper={(id) => go('papers', { paper: id })} />}
       {tab === 'moderators' && <ModeratorsSection notify={notify} ask={ask} onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'papers' && (paperId
         ? <PaperReview key={paperId} id={paperId} admin onBack={() => go('papers', { status: view === 'all' ? '' : view })} onOpenPaper={(next) => go('papers', { paper: next })} notify={notify} />
-        : <PaperList key={view} admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
-      {tab === 'audit' && <AuditLog />}
+        : <PaperList admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
+      {tab === 'audit' && <AuditLog onOpenUser={(id) => go('users', { user: id })} onOpenPaper={(id) => go('papers', { paper: id })} />}
       {tab === 'reports' && <ReportsSection notify={notify} onOpenPaper={(next) => go('papers', { paper: next })} />}
-      {tab === 'suspended' && <SuspendedAccounts notify={notify} ask={ask} />}
       {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'settings' && settings}
     </Shell>
