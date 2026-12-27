@@ -45,25 +45,25 @@
 }
 
 :root[data-theme='dark'] {
-  --bg: #0f1512;
-  --surface: #161e1a;
-  --raised: #1e2823;
-  --border: #26312b;
-  --border-strong: #36433b;
-  --text: #ecefe9;
-  --text-2: #b9c2ba;
-  --text-3: #8c968e;
-  --ink: #ecefe9;
-  --ink-hover: #cfd6ce;
-  --on-ink: #0f1512;
-  --selected: #222d27;
+  --bg: #121416;
+  --surface: #1a1d20;
+  --raised: #222629;
+  --border: #2b3034;
+  --border-strong: #3a4045;
+  --text: #e9ebec;
+  --text-2: #b4babe;
+  --text-3: #868d92;
+  --ink: #e9ebec;
+  --ink-hover: #cdd2d5;
+  --on-ink: #121416;
+  --selected: #25292d;
   --scrim: rgba(0, 0, 0, 0.6);
 
-  --orange: #f08a5d;
-  --orange-ink: #f08a5d;
-  --orange-soft: #3a2218;
-  --blue: #8fd1af;
-  --blue-soft: #1d3329;
+  --orange: #e8875c;
+  --orange-ink: #e8875c;
+  --orange-soft: #33241d;
+  --blue: #7cc4a0;
+  --blue-soft: #1c2a24;
   --yellow-ink: #f0c454;
   --yellow-soft: #33290f;
   --danger: #ff7b72;
@@ -502,7 +502,7 @@ button {
     padding: 40px 48px;
     color: #f4f4f5;
     background:
-      radial-gradient(circle at 15% 10%, rgba(143, 209, 175, 0.22), transparent 45%),
+      radial-gradient(circle at 15% 10%, rgba(124, 196, 160, 0.16), transparent 45%),
       radial-gradient(circle at 90% 85%, rgba(196, 87, 42, 0.28), transparent 50%),
       #13201a;
     overflow: hidden;
@@ -5107,8 +5107,8 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
   .pv-text-btn { justify-self: center; }
   .pv-people ul { grid-template-columns: minmax(0, 1fr); }
 }
-.pd { --pd-navy: color-mix(in srgb, var(--pv-accent) 62%, #0f1512); --pd-lav: color-mix(in srgb, var(--pv-glow) 20%, #ffffff); --pd-lav-2: color-mix(in srgb, var(--pv-glow) 34%, #ffffff); --pd-sky: color-mix(in srgb, #8fb8ff 24%, #ffffff); --pd-icon-bg: color-mix(in srgb, var(--pv-glow) 18%, var(--surface)); --pd-icon: var(--pv-accent); --pd-shadow: 0 1px 2px rgba(28, 36, 32, 0.04), 0 4px 14px rgba(28, 36, 32, 0.05); }
-:root[data-theme='dark'] .pd { --pd-navy: color-mix(in srgb, var(--pv-glow) 24%, #0f1512); --pd-lav: color-mix(in srgb, var(--pv-glow) 16%, var(--surface)); --pd-lav-2: color-mix(in srgb, var(--pv-glow) 26%, var(--surface)); --pd-sky: color-mix(in srgb, #8fb8ff 12%, var(--surface)); --pd-icon-bg: color-mix(in srgb, var(--pv-glow) 16%, var(--surface)); --pd-icon: var(--pv-glow); --pd-shadow: none; }
+.pd { --pd-navy: color-mix(in srgb, var(--pv-accent) 62%, #121416); --pd-lav: color-mix(in srgb, var(--pv-glow) 20%, #ffffff); --pd-lav-2: color-mix(in srgb, var(--pv-glow) 34%, #ffffff); --pd-sky: color-mix(in srgb, #8fb8ff 24%, #ffffff); --pd-icon-bg: color-mix(in srgb, var(--pv-glow) 18%, var(--surface)); --pd-icon: var(--pv-accent); --pd-shadow: 0 1px 2px rgba(28, 36, 32, 0.04), 0 4px 14px rgba(28, 36, 32, 0.05); }
+:root[data-theme='dark'] .pd { --pd-navy: color-mix(in srgb, var(--pv-glow) 24%, #121416); --pd-lav: color-mix(in srgb, var(--pv-glow) 16%, var(--surface)); --pd-lav-2: color-mix(in srgb, var(--pv-glow) 26%, var(--surface)); --pd-sky: color-mix(in srgb, #8fb8ff 12%, var(--surface)); --pd-icon-bg: color-mix(in srgb, var(--pv-glow) 16%, var(--surface)); --pd-icon: var(--pv-glow); --pd-shadow: none; }
 .shell .page.profile-page.pd { gap: 16px; }
 .pd-card { min-width: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: var(--pd-shadow); }
 .pd-head { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text); font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }

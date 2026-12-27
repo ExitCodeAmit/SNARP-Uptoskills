@@ -34,29 +34,29 @@
 
 :root[data-theme='dark'] .shell,
 :root[data-theme='dark'] .auth {
-  --bg: #0f1512;
-  --surface: #161e1a;
-  --raised: #1e2823;
-  --border: #26312b;
-  --border-strong: #36433b;
-  --text: #ecefe9;
-  --text-2: #b9c2ba;
-  --text-3: #8c968e;
-  --ink: #8fd1af;
-  --ink-hover: #a8ddc1;
-  --on-ink: #0f1512;
-  --orange: #f08a5d;
-  --orange-ink: #f08a5d;
-  --orange-soft: #3a2218;
-  --blue: #8fd1af;
-  --blue-soft: #1d3329;
-  --teal: #6cc4a6;
-  --teal-soft: #12291f;
+  --bg: #121416;
+  --surface: #1a1d20;
+  --raised: #222629;
+  --border: #2b3034;
+  --border-strong: #3a4045;
+  --text: #e9ebec;
+  --text-2: #b4babe;
+  --text-3: #868d92;
+  --ink: #7cc4a0;
+  --ink-hover: #95d2b3;
+  --on-ink: #121416;
+  --orange: #e8875c;
+  --orange-ink: #e8875c;
+  --orange-soft: #33241d;
+  --blue: #7cc4a0;
+  --blue-soft: #1c2a24;
+  --teal: #5fb59a;
+  --teal-soft: #15231e;
   --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   --b-card: 0 1px 2px rgba(0, 0, 0, 0.3);
   --b-card-hover: 0 10px 26px rgba(0, 0, 0, 0.45);
-  --b-go: linear-gradient(180deg, #9ad8b8 0%, #82c8a4 100%);
-  --b-go-hover: linear-gradient(180deg, #ade2c6 0%, #93d3b2 100%);
+  --b-go: linear-gradient(180deg, #86cba7 0%, #72bb95 100%);
+  --b-go-hover: linear-gradient(180deg, #9ad6b7 0%, #85c7a4 100%);
 }
 
 .shell button,
