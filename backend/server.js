@@ -118,7 +118,7 @@ async function createDatabaseIfMissing() {
 
 async function setupDb() {
   if (DB_AUTO_CREATE) await createDatabaseIfMissing()
-  const pool = new pg.Pool({ ...dbConfig, max: PG_POOL_MAX })
+  const pool = new pg.Pool({ ...dbConfig, max: PG_POOL_MAX, idleTimeoutMillis: 300000, keepAlive: true, keepAliveInitialDelayMillis: 10000 })
   pool.on('error', (err) => log('error', 'database_pool_error', { code: err.code ?? 'unknown' }))
   try {
     await runMigrations(pool, new URL('./migrations/', import.meta.url))
@@ -2128,7 +2128,7 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
   if (!rows[0]) return res.status(404).json({ error: 'User not found' })
   const user = rows[0]
   const pinnedPostId = isPgId(req.query.post) ? req.query.post : null
-  const posts = await pool.query(
+  const [posts, papers, activity, xp, recent] = await Promise.all([pool.query(
     `SELECT p.id, p.user_id, p.body, p.image_id, p.created_at, p.updated_at,
       (SELECT count(*)::int FROM likes l WHERE l.post_id = p.id) AS like_count, (SELECT count(*)::int FROM post_views pv WHERE pv.post_id = p.id) AS view_count,
       EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = $2) AS liked_by_me,
@@ -2141,8 +2141,7 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
      )
      ORDER BY CASE WHEN p.id = $3 THEN 0 ELSE 1 END, p.created_at DESC, p.id DESC LIMIT 20`,
     [user.id, req.userId ?? null, pinnedPostId]
-  )
-  const papers = await pool.query(
+  ), pool.query(
     `SELECT p.id, p.title, p.domain, p.tags, COALESCE(p.published_at, p.created_at) AS published_at,
        (SELECT count(*)::int FROM paper_likes pl WHERE pl.paper_id = p.id) AS like_count, (SELECT count(*)::int FROM paper_views pw WHERE pw.paper_id = p.id) AS view_count,
        (SELECT count(*)::int FROM paper_comments pc WHERE pc.paper_id = p.id) AS comment_count
@@ -2150,8 +2149,7 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
      FROM papers p WHERE (p.user_id = $1 OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', $1::int))) AND p.status = 'published'
      ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC LIMIT 20`,
     [user.id]
-  )
-  const activity = await pool.query(
+  ), pool.query(
     `SELECT to_char(day, 'YYYY-MM-DD') AS day, count(*)::int AS count FROM (
        SELECT (created_at AT TIME ZONE 'UTC')::date AS day FROM posts WHERE user_id = $1 AND created_at > now() - interval '18 weeks'
        UNION ALL
@@ -2160,8 +2158,7 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
           AND COALESCE(published_at, created_at) > now() - interval '18 weeks'
      ) entries GROUP BY day`,
     [user.id]
-  )
-  const [xp, recent] = await Promise.all([
+  ),
     pool.query(
       `SELECT (SELECT count(*)::int * 3 FROM posts WHERE user_id = $1)
          + (SELECT count(*)::int FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = $1 AND l.user_id <> $1)
