@@ -12,6 +12,14 @@ const THEME_OPTIONS = [
   { value: 'dark', label: 'Dark', icon: Moon },
 ]
 
+const PROFILE_COLORS = [
+  { value: 'navy', label: 'Navy' },
+  { value: 'green', label: 'Green' },
+  { value: 'purple', label: 'Purple' },
+  { value: 'maroon', label: 'Maroon' },
+  { value: 'charcoal', label: 'Charcoal' },
+]
+
 const TEXT_SIZE_LABELS = { small: 'Small', default: 'Default', large: 'Large' }
 
 export function ThemeSection() {
@@ -29,6 +37,43 @@ export function ThemeSection() {
               className={`theme-option ${theme.preference === value ? 'active' : ''}`} onClick={() => theme.setPreference(value)}>
               <span className={`theme-swatch theme-swatch-${value}`} aria-hidden="true"><i /><i /><i /></span>
               <span><Icon size={16} /> {label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function ProfileColorSection({ user }) {
+  const [color, setColor] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!user?.id) return
+    let live = true
+    api(`/users/${user.id}`).then((data) => { if (live) setColor(data.profile_theme || 'navy') }).catch(() => { if (live) setColor('navy') })
+    return () => { live = false }
+  }, [user?.id])
+  const choose = async (next) => {
+    const previous = color
+    setColor(next)
+    setError('')
+    try { await api('/me/profile-theme', { method: 'PUT', body: { theme: next } }) }
+    catch (err) { setColor(previous); setError(err.message) }
+  }
+  return (
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Profile colour</h2>
+      </div>
+      <div className="settings-fields">
+        {error && <p className="alert" role="alert">{error}</p>}
+        <div className="profile-colors" role="radiogroup" aria-label="Profile colour">
+          {PROFILE_COLORS.map(({ value, label }) => (
+            <button key={value} type="button" role="radio" aria-checked={color === value} disabled={!color}
+              className={`profile-color ${color === value ? 'active' : ''}`} onClick={() => choose(value)}>
+              <span className={`pv-theme-${value} profile-color-chip`} aria-hidden="true" />
+              {label}
             </button>
           ))}
         </div>

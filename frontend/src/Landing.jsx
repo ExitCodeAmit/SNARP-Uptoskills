@@ -25,10 +25,10 @@ gsap.registerPlugin(ScrollTrigger, ScrollSmoother, SplitText, DrawSVGPlugin, Fli
 const Icon = ({ icon, size = 22 }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.8} />
 
 const ROTATOR = [
-  { text: 'readers.', bg: '#c2481a', fg: '#ffffff' },
-  { text: 'peers.', bg: '#0f7666', fg: '#ffffff' },
-  { text: 'reviewers.', bg: '#355fb5', fg: '#ffffff' },
-  { text: 'citations.', bg: '#fabb17', fg: '#17212f' },
+  { text: 'readers.', bg: '#1f4e5f', fg: '#ffffff' },
+  { text: 'peers.', bg: '#a8742e', fg: '#ffffff' },
+  { text: 'reviewers.', bg: '#17191c', fg: '#ffffff' },
+  { text: 'citations.', bg: '#5d6f78', fg: '#ffffff' },
 ]
 
 const MARQUEE = ['Post updates', 'Publish papers', 'Get reviewed', 'Join communities', 'Cite instantly', 'Message peers']

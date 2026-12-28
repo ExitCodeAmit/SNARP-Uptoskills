@@ -21,7 +21,7 @@ import { askConfirm } from '../components/confirm'
 import { recordView } from '../views'
 import useChat from '../useChat'
 import PaperChatThread, { AiMark } from './ChatPage'
-import { DisplaySection, PasswordSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
+import { DisplaySection, PasswordSection, ProfileColorSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import MyReports from '../components/MyReports'
 import { AccountOverview, ProfileForm } from '../components/ProfileSettings'
 import { ActivityGrid } from '../components/ProfileArt'
@@ -2081,6 +2081,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           {tab === 'profile' && <ProfileForm user={user} onUserUpdate={onUserUpdate} onDirtyChange={setProfileDirty} />}
           {tab === 'appearance' && <>
           <ThemeSection />
+          <ProfileColorSection user={user} />
           <DisplaySection />
           </>}
           {tab === 'notifications' && <NotificationsSection />}
@@ -2284,7 +2285,6 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   const [peopleState, setPeople] = useState({ profileId: null, tab: null, list: [] })
   const [tabState, setTabState] = useState({ profileId: null, tab: null })
   const [copied, setCopied] = useState(false)
-  const [previewTheme, setPreviewTheme] = useState({ profileId: null, theme: null })
   const [photoBusy, setPhotoBusy] = useState(false)
   const photoInput = useRef(null)
   useEffect(() => {
@@ -2355,14 +2355,6 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   const joinedDate = new Date(profile.created_at)
   const joined = joinedDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
   const savedTheme = PROFILE_THEMES.includes(profile.profile_theme) ? profile.profile_theme : 'navy'
-  const theme = !isMe && previewTheme.profileId === profile.id ? previewTheme.theme : savedTheme
-  const changeTheme = async (next) => {
-    if (!isMe) return setPreviewTheme({ profileId: profile.id, theme: next })
-    const previous = savedTheme
-    patchProfile({ profile_theme: next })
-    try { await api('/me/profile-theme', { method: 'PUT', body: { theme: next } }) }
-    catch (err) { patchProfile({ profile_theme: previous }); setActionError(err.message) }
-  }
   const shareProfile = async () => {
     const url = `${location.origin}/users/${profile.id}`
     try {
@@ -2411,15 +2403,9 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   const affiliation = [profile.department, profile.institution].filter(Boolean)
 
   return (
-    <div className={`page profile-page pv pd pv-theme-${theme}`}>
+    <div className={`page profile-page pv pd pv-theme-${savedTheme}`}>
       <header className="pd-hero">
         <div className="pd-hero-art" aria-hidden="true"><i /><i /><i /><i /><Sparkle className="pd-hero-star" size={44} weight="fill" /></div>
-        <div className="pv-themes pd-themes" role="radiogroup" aria-label={isMe ? 'Profile theme' : 'Preview theme'}>
-          {PROFILE_THEMES.map((option) => (
-            <button key={option} type="button" role="radio" aria-checked={theme === option} aria-label={`${option} theme`} title={isMe ? `Use ${option}` : `Preview ${option}`}
-              className={`pv-swatch pv-swatch-${option} ${theme === option ? 'is-active' : ''}`} onClick={() => changeTheme(option)} />
-          ))}
-        </div>
         <div className={`pv-portrait pd-portrait ${photoBusy ? 'is-busy' : ''}`}>
           {isMe && (
             <svg className="pv-ring" viewBox="0 0 120 120" aria-hidden="true">
