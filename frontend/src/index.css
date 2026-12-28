@@ -5343,3 +5343,146 @@ body:has(.acct-savebar.is-visible) .guide-fab { opacity: 0; pointer-events: none
   .acct-savebar > div { display: grid; grid-template-columns: 1fr 1fr; }
   .acct-savebar-text { justify-content: center; }
 }
+
+/* TF-IDF recommendation tabs, similarity badge, and match progress bar */
+.recs-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recs-tabs button {
+  white-space: nowrap;
+}
+
+.rec-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rec-card-matched,
+.paper-card-matched {
+  border-left: 3px solid var(--teal);
+}
+
+.rec-sim-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--raised);
+  color: var(--text-2);
+}
+
+.rec-sim-badge.is-high {
+  background: color-mix(in srgb, var(--teal) 18%, transparent);
+  color: var(--teal-ink);
+}
+
+.rec-sim-badge.is-medium {
+  background: color-mix(in srgb, var(--blue) 18%, transparent);
+  color: var(--blue);
+}
+
+.rec-sim-badge.is-low {
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
+  color: var(--orange-ink);
+}
+
+.rec-sim-wrap {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.rec-sim-wrap .rec-reason {
+  margin: 0;
+  padding-top: 0;
+}
+
+.rec-sim-bar {
+  display: block;
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+.rec-sim-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--teal);
+  transition: width 0.25s var(--ease);
+}
+
+.rec-sim-bar span.is-medium {
+  background: var(--blue);
+}
+
+.rec-sim-bar span.is-low {
+  background: var(--orange);
+}
+
+.recommendation-sim {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.recommendation-sim-text {
+  font-size: 0.84rem;
+  color: var(--text-2);
+}
+
+.recommendation-sim-text strong {
+  color: var(--teal-ink);
+}
+
+.recommendation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rec-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 0 4px;
+}
+
+.paper-card-meta .rec-sim-badge {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .recs-controls {
+    width: 100%;
+  }
+
+  .recs-tabs {
+    flex: 1;
+    display: flex;
+  }
+
+  .recs-tabs button {
+    flex: 1;
+  }
+
+  .recommendation-actions {
+    width: 100%;
+  }
+}

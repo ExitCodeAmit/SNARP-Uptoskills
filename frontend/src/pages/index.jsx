@@ -516,22 +516,41 @@ function PaperPdf({ paperId, label = 'View paper', title, filename }) {
 function PublishedPaperCard({ paper, onRemove }) {
   const authorNames = (paper.authors ?? []).map((author) => typeof author === 'string' ? author : author.name).filter(Boolean)
   const tags = paper.tags ?? []
-  return <article className="panel paper-card">
+  const hasSim = typeof paper.similarity === 'number' && Number.isFinite(paper.similarity)
+  const simPct = hasSim ? Math.max(0, Math.min(100, paper.similarity)) : 0
+  const simLabel = hasSim ? `${Math.round(simPct * 10) / 10}%` : ''
+  const simTier = simPct >= 60 ? 'high' : simPct >= 30 ? 'medium' : 'low'
+
+  return <article className={`panel paper-card ${hasSim ? 'paper-card-matched' : ''}`}>
     <div className="paper-card-meta">
       {paper.domain && <span className="paper-card-domain">{paper.domain}</span>}
       <time dateTime={paper.publication_date ?? paper.published_at ?? paper.created_at}>{(parseDate(paper.publication_date) ?? new Date(paper.published_at ?? paper.reviewed_at ?? paper.created_at)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</time>
+      {hasSim && (
+        <span className={`rec-sim-badge is-${simTier}`} title="TF-IDF cosine similarity to your research interests">
+          {simLabel} match
+        </span>
+      )}
     </div>
     <h3><Link to={`/articles/${paper.id}`}>{paper.title}</Link></h3>
     {authorNames.length > 0 && <p className="paper-card-authors">{authorNames.join(', ')}</p>}
     <p className="paper-card-abstract">{paper.abstract}</p>
     {tags.length > 0 && <div className="paper-card-tags">{tags.slice(0, 3).map((tag) => <Link key={tag} to={`/articles?tag=${encodeURIComponent(tag)}`}>#{tag}</Link>)}{tags.length > 3 && <span>+{tags.length - 3}</span>}</div>}
-    {paper.matched_interests?.length > 0 && <p className="recommendation-relevance">
-      <strong>Match score: {paper.score}</strong>
-      {' · '}
-      {paper.matched_interests.map(({ interest, signals }) => (
-        <span key={interest}>{interest} ({signals.map(({ field, points }) => `${field} +${points}`).join(', ')})</span>
-      ))}
-    </p>}
+    {hasSim ? (
+      <div className="recommendation-sim">
+        <div className="rec-sim-bar" aria-hidden="true">
+          <span className={`is-${simTier}`} style={{ width: `${simPct}%` }} />
+        </div>
+        <span className="recommendation-sim-text"><strong>{simLabel} similarity</strong> based on your research interests</span>
+      </div>
+    ) : paper.matched_interests?.length > 0 && (
+      <p className="recommendation-relevance">
+        <strong>Match score: {paper.score}</strong>
+        {' · '}
+        {paper.matched_interests.map(({ interest, signals }) => (
+          <span key={interest}>{interest} ({signals.map(({ field, points }) => `${field} +${points}`).join(', ')})</span>
+        ))}
+      </p>
+    )}
     <div className="paper-card-foot">
       <Link className="btn btn-secondary btn-sm" to={`/articles/${paper.id}`}><FilePdf size={15} /> Read paper</Link>
       {paper.doi && <a className="btn btn-ghost btn-sm" href={`https://doi.org/${encodeURIComponent(paper.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, ''))}`} target="_blank" rel="noreferrer">DOI</a>}
@@ -2210,6 +2229,7 @@ export function Search({ user, onLogout }) {
     return () => { active = false }
   }, [query, user])
   const shownPapers = q ? papers : []
+  const visibleRecommendations = recommendations.filter((paper) => typeof paper.similarity !== 'number' || paper.similarity > 0)
   const total = communities.length + shownPapers.length + events.length + users.length + posts.length
   const updateCommunityMembership = async (community) => {
     try {
@@ -2230,12 +2250,20 @@ export function Search({ user, onLogout }) {
         <section className="recommendations" aria-labelledby="recommendations-title">
           <div className="recommendation-heading">
             <div>
-              <h2 className="section-title" id="recommendations-title">Recommended For You</h2>
-              <p className="recommendation-description">Discover research papers selected based on your interests.</p>
+              <h2 className="section-title" id="recommendations-title">
+                Recommended For You
+                {!recommendationLoading && !recommendationError && (
+                  <span className="recs-count">{visibleRecommendations.length}</span>
+                )}
+              </h2>
+              <p className="recommendation-description">Papers ranked by similarity to your saved research interests.</p>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={refreshRecommendations} disabled={recommendationLoading}>
-              {recommendationLoading ? 'Refreshing…' : 'Refresh Recommendations'}
-            </button>
+            <div className="recommendation-actions">
+              <Link to="/settings" className="btn btn-ghost btn-sm">Manage interests</Link>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={refreshRecommendations} disabled={recommendationLoading}>
+                {recommendationLoading ? 'Refreshing…' : 'Refresh Recommendations'}
+              </button>
+            </div>
           </div>
           {recommendationError && <p className="alert" role="alert">
             {recommendationError.message}
@@ -2245,9 +2273,9 @@ export function Search({ user, onLogout }) {
             ? <p className="muted-sm" role="status">Loading recommendations…</p>
             : recommendationError
               ? null
-              : recommendations.length
-                ? <div className="stack">{recommendations.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div>
-                : <div className="panel empty"><h3>No recommendations yet</h3><p>No approved papers match your saved interests yet. Add or update interests in Settings, or check back as more papers are approved.</p></div>}
+              : visibleRecommendations.length
+                ? <div className="stack">{visibleRecommendations.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div>
+                : <div className="panel empty"><h3>No matching recommendations yet</h3><p>No published papers scored above 0% for your saved interests yet. Add or update interests in Settings, or check back as more papers are approved.</p><Link to="/settings" className="btn btn-secondary btn-sm">Update interests</Link></div>}
         </section>
       )}
       {paperError && <p className="alert" role="alert">{paperError}</p>}
