@@ -81,105 +81,714 @@
 }
 
 
-
-/* SNARP - Comments and Likes UI Polish */
+/* ===== SNARP - Professional Comments UI ===== */
 
 .comments-sheet {
   overflow: hidden;
   border-radius: 18px 18px 0 0;
 }
 
-.comments-sheet-head {
-  padding: 16px 18px;
+.thread-comments-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px 20px 0 0;
 }
 
-.comments-sheet-head h2 {
+/* Header */
+
+.thread-comments-sheet .comments-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.thread-comments-sheet .comments-sheet-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   font-size: 1.05rem;
+  font-weight: 700;
 }
 
-.comments-sheet-list {
-  gap: 18px;
-  padding: 18px;
+.thread-comments-sheet .comments-sheet-head h2 span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 20px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 0.75rem;
 }
 
-.comments-sheet-list .comment-row {
-  min-width: 0;
-  align-items: flex-start;
-  gap: 10px;
-}
+/* Scrollable comments area */
 
-.comments-sheet-list .comment-row > div {
-  min-width: 0;
+.thread-comments-sheet .comments-sheet-list {
+  display: flex;
+  flex-direction: column;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 16px;
+  padding: 18px 20px;
 }
 
-.comments-sheet-list .comment-row p {
+/* Reel caption */
+
+.thread-comments-sheet .comment-caption {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.thread-comments-sheet .comment-caption > .avatar {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+}
+
+.thread-comments-sheet .comment-caption > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.thread-comments-sheet .comment-caption .comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 5px;
+}
+
+.thread-comments-sheet .comment-caption-text {
+  margin: 0;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
-.comments-sheet-list .comment-head {
-  flex-wrap: wrap;
-  gap: 5px 8px;
-}
+/* Comment cards */
 
-.reel-thread {
-  padding: 12px;
+.thread-comments-sheet .reel-thread {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg);
+  border-radius: 14px;
+  background: var(--surface);
 }
 
-.reel-thread-toggle {
-  margin: 8px 0 0 42px;
-  color: var(--blue);
-  font-size: 0.8rem;
+.thread-comments-sheet .reel-comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+}
+
+.thread-comments-sheet .reel-comment > .avatar {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+}
+
+.thread-comments-sheet .reel-comment > div {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.thread-comments-sheet .reel-comment .comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 5px;
+}
+
+.thread-comments-sheet .reel-comment .comment-head strong {
+  font-size: 0.87rem;
+  font-weight: 700;
+}
+
+.thread-comments-sheet .reel-comment .comment-head time {
+  color: var(--text-3);
+  font-size: 0.72rem;
+}
+
+.thread-comments-sheet .reel-comment p:not(.comment-head) {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* Like, reply and delete actions */
+
+.thread-comments-sheet .reel-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-top: 9px;
+  color: var(--text-3);
+  font-size: 0.76rem;
   font-weight: 600;
 }
 
-.reel-thread-replies {
+.thread-comments-sheet .reel-comment-actions button {
+  padding: 0;
+  color: var(--text-3);
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.thread-comments-sheet .reel-comment-actions button:hover {
+  color: var(--text);
+}
+
+.thread-comments-sheet .reel-comment-actions .link-danger {
+  color: var(--danger);
+}
+
+.thread-comments-sheet .reel-comment-like {
   display: grid;
-  gap: 12px;
-  margin: 12px 0 0 24px;
-  padding-left: 12px;
+  flex: 0 0 30px;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 2px 0 0 auto;
+  border-radius: 50%;
+  color: var(--text-3);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.thread-comments-sheet .reel-comment-like:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.thread-comments-sheet .reel-comment-like.liked {
+  color: #ff3b5c;
+}
+
+/* Reply threads */
+
+.thread-comments-sheet .reel-thread-toggle {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 10px;
+  margin-left: 43px;
+  padding: 0;
+  color: var(--blue);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.thread-comments-sheet .reel-thread-toggle::before {
+  width: 24px;
+  height: 1px;
+  background: var(--border-strong);
+  content: '';
+}
+
+.thread-comments-sheet .reel-thread-replies {
+  display: grid;
+  gap: 13px;
+  margin: 2px 0 0 42px;
+  padding-left: 13px;
   border-left: 2px solid var(--border);
 }
 
-.reel-thread-replies .comment-row {
-  padding: 2px 0;
+/* Reply indicator */
+
+.thread-comments-sheet .reel-replying {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 16px 0;
+  color: var(--text-3);
+  font-size: 0.78rem;
 }
 
-.comments-sheet-list .comment-row a {
-  text-decoration: none;
+.thread-comments-sheet .reel-replying strong {
+  color: var(--text);
 }
 
-.comments-sheet-list .comment-row a:hover {
+.thread-comments-sheet .reel-replying button {
+  margin-left: auto;
+}
+
+/* Bottom comment composer */
+
+.thread-comments-sheet .reel-comment-compose {
+  flex: none;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.thread-comments-sheet .comments-sheet-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 30px;
+  background: var(--bg);
+}
+
+.thread-comments-sheet .comments-sheet-form input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+}
+
+.thread-comments-sheet .comments-sheet-form button {
+  min-width: 65px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 24px;
+  background: var(--primary);
+  color: white;
+  font-weight: 650;
+}
+
+.thread-comments-sheet .comments-sheet-form button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Mobile responsiveness */
+
+@media (max-width: 600px) {
+  .thread-comments-sheet .comments-sheet-list {
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .thread-comments-sheet .reel-thread {
+    padding: 11px;
+  }
+
+  .thread-comments-sheet .reel-thread-replies,
+  .thread-comments-sheet .reel-thread-toggle {
+    margin-left: 28px;
+  }
+
+  .thread-comments-sheet .reel-comment-compose {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+
+/* Better comments popup proportions */
+
+.thread-comments-sheet {
+  height: min(680px, 78vh);
+  max-height: 78vh;
+}
+
+.thread-comments-sheet .comments-sheet-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@media (max-width: 600px) {
+  .thread-comments-sheet {
+    height: min(680px, 85dvh);
+    max-height: 85dvh;
+  }
+}
+
+
+
+
+
+
+/* ==================================
+   SNARP - Premium Comments Experience
+================================== */
+
+/* Popup surface */
+.thread-comments-sheet {
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.16);
+}
+
+/* Header */
+.thread-comments-sheet .comments-sheet-head {
+  padding: 19px 22px;
+  background: var(--surface);
+}
+
+.thread-comments-sheet .comments-sheet-head h2 {
+  font-size: 1.12rem;
+  letter-spacing: -0.35px;
+}
+
+.thread-comments-sheet .comments-sheet-head h2 span {
+  border: 1px solid var(--border);
+  background: var(--raised);
+  font-weight: 700;
+}
+
+.thread-comments-sheet .comments-sheet-head .icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  transition: background 0.2s ease;
+}
+
+.thread-comments-sheet .comments-sheet-head .icon-btn:hover {
+  background: var(--raised);
+}
+
+/* Comments background */
+.thread-comments-sheet .comments-sheet-list {
+  padding: 20px 22px;
+  background: var(--bg);
+  gap: 15px;
+}
+
+/* Reel author's caption */
+.thread-comments-sheet .comment-caption {
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+}
+
+.thread-comments-sheet .comment-caption .comment-head strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.thread-comments-sheet .comment-caption-text {
+  color: var(--text-2);
+  font-size: 0.88rem;
+}
+
+/* Individual comment cards */
+.thread-comments-sheet .reel-thread {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.025);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.thread-comments-sheet .reel-thread:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.045);
+}
+
+/* Avatar */
+.thread-comments-sheet .reel-comment > .avatar,
+.thread-comments-sheet .comment-caption > .avatar {
+  border: 1px solid var(--border);
+}
+
+/* Comment author */
+.thread-comments-sheet .reel-comment .comment-head strong {
+  color: var(--text);
+  letter-spacing: -0.15px;
+}
+
+.thread-comments-sheet .reel-comment p:not(.comment-head) {
+  color: var(--text-2);
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+/* Comment actions */
+.thread-comments-sheet .reel-comment-actions {
+  margin-top: 12px;
+  gap: 18px;
+}
+
+.thread-comments-sheet .reel-comment-actions button {
+  transition: color 0.2s ease;
+}
+
+.thread-comments-sheet .reel-comment-actions button:hover {
   color: var(--blue);
 }
 
-.comments-sheet-form {
-  padding: 12px 16px;
+.thread-comments-sheet .reel-comment-actions .link-danger:hover {
+  color: var(--danger);
 }
 
-.comments-sheet-form input {
-  min-height: 42px;
+/* Like button */
+.thread-comments-sheet .reel-comment-like {
+  border: 1px solid transparent;
 }
 
-.comments-sheet-form button {
-  min-height: 36px;
+.thread-comments-sheet .reel-comment-like:hover {
+  border-color: var(--border);
+  background: var(--raised);
 }
 
-@media (max-width: 680px) {
-  .comments-sheet-list {
-    padding: 14px;
-    gap: 14px;
+/* Reply thread */
+.thread-comments-sheet .reel-thread-toggle {
+  margin-top: 2px;
+  color: var(--blue);
+  font-weight: 650;
+}
+
+.thread-comments-sheet .reel-thread-replies {
+  margin-top: 5px;
+  padding: 12px 0 4px 14px;
+  border-left: 2px solid var(--border-strong);
+}
+
+/* Composer section */
+.thread-comments-sheet .reel-comment-compose {
+  padding: 15px 20px 17px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.thread-comments-sheet .comments-sheet-form {
+  padding: 5px 6px 5px 13px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  transition: border-color 0.2s ease,
+              box-shadow 0.2s ease;
+}
+
+.thread-comments-sheet .comments-sheet-form:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(50, 120, 220, 0.10);
+}
+
+.thread-comments-sheet .comments-sheet-form input {
+  font-size: 0.9rem;
+}
+
+.thread-comments-sheet .comments-sheet-form button {
+  min-width: 70px;
+  height: 38px;
+  border-radius: 22px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  transition: opacity 0.2s ease,
+              transform 0.2s ease;
+}
+
+.thread-comments-sheet .comments-sheet-form button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .thread-comments-sheet {
+    border-radius: 20px 20px 0 0;
   }
 
-  .reel-thread {
+  .thread-comments-sheet .comments-sheet-head {
+    padding: 16px;
+  }
+
+  .thread-comments-sheet .comments-sheet-list {
+    padding: 14px;
+  }
+
+  .thread-comments-sheet .reel-thread {
+    padding: 13px;
+  }
+
+  .thread-comments-sheet .reel-comment-compose {
+    padding: 12px 14px;
+  }
+}
+
+
+/* =================================
+   SNARP - Who Liked This UI
+================================= */
+
+.likes-sheet {
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(600px, 80vh);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.18);
+}
+
+.likes-sheet .comments-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 19px 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.likes-sheet .comments-sheet-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.likes-sheet .comments-sheet-head h2 span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 25px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 20px;
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 0.75rem;
+}
+
+.likes-sheet .comments-sheet-list {
+  display: grid;
+  gap: 5px;
+  max-height: 480px;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.likes-sheet .comments-sheet-list .comment-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.likes-sheet .comments-sheet-list .comment-row:hover {
+  background: var(--bg);
+  border-color: var(--border);
+}
+
+.likes-sheet .comment-row > .avatar {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+}
+
+.likes-sheet .comment-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.likes-sheet .comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+
+.likes-sheet .comment-head strong {
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.likes-sheet .comment-head time {
+  color: var(--text-3);
+  font-size: 0.74rem;
+}
+
+.likes-sheet .comment-row .muted-sm {
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 0.76rem;
+}
+
+.likes-sheet .comment-row a {
+  text-decoration: none;
+}
+
+.likes-sheet .comment-row a:hover {
+  color: var(--blue);
+}
+
+@media (max-width: 600px) {
+  .likes-sheet {
+    width: calc(100vw - 20px);
+    max-height: 80vh;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .likes-sheet .comments-sheet-head {
+    padding: 16px;
+  }
+
+  .likes-sheet .comments-sheet-list {
     padding: 10px;
   }
+}
 
-  .reel-thread-replies {
-    margin-left: 14px;
-    padding-left: 10px;
+
+
+/* ===== Long Text and Large Image Improvements ===== */
+
+/* Prevent long text from breaking the post layout */
+.feed .post-body {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+
+/* Keep images responsive and proportional */
+.feed .post-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 560px;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+/* Prevent media from expanding the post card */
+.feed .post-main,
+.feed .post {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Mobile adjustments */
+@media (max-width: 680px) {
+  .feed .post-body {
+    font-size: 0.94rem;
+  }
+
+  .feed .post-image {
+    max-height: 400px;
+    border-radius: 10px;
   }
 }
+
+

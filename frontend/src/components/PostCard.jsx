@@ -230,7 +230,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
       </div>
       {error && !commentsOpen && <p className="field-error" role="alert">{error}</p>}
       {likers && (
-        <Overlay className="comments-sheet" labelledBy={`likes-title-${post.id}`} onClose={() => setLikers(null)}>
+         <Overlay className="comments-sheet likes-sheet" labelledBy={`likes-title-${post.id}`} onClose={() => setLikers(null)}>
           <span className="comments-grip" aria-hidden="true" />
           <header className="comments-sheet-head">
             <h2 id={`likes-title-${post.id}`}>Liked by <span>{likes}</span></h2>
