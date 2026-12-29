@@ -7908,5 +7908,34 @@ button.story-views:focus-visible {
 :root[data-ui-heading] .pd-head,
 :root[data-ui-heading] .feed-bar h2,
 :root[data-ui-heading] .ui-sample-heading {
-  color: var(--u-heading);
+  color: var(--u-heading-shown, var(--u-heading));
+}
+
+:root[data-theme='dark'][data-ui-primary],
+:root[data-theme='dark'][data-ui-primary] .shell,
+:root[data-theme='dark'][data-ui-primary] .auth {
+  --ink: color-mix(in srgb, var(--u-primary) 52%, #ffffff);
+  --ink-hover: color-mix(in srgb, var(--u-primary) 40%, #ffffff);
+  --on-ink: #121416;
+  --blue: color-mix(in srgb, var(--u-primary) 52%, #ffffff);
+  --blue-soft: color-mix(in srgb, var(--u-primary) 26%, var(--surface));
+  --b-go: var(--ink);
+  --b-go-hover: var(--ink-hover);
+}
+
+:root[data-theme='dark'][data-ui-primary] .btn-primary,
+:root[data-theme='dark'][data-ui-primary] .pd-btn-dark,
+:root[data-theme='dark'][data-ui-primary] .pv-btn-solid {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+:root[data-theme='dark'][data-ui-primary] .btn-primary:hover:not(:disabled),
+:root[data-theme='dark'][data-ui-primary] .pd-btn-dark:hover:not(:disabled),
+:root[data-theme='dark'][data-ui-primary] .pv-btn-solid:hover:not(:disabled) {
+  background: var(--ink-hover);
+}
+
+:root[data-theme='dark'][data-ui-heading] {
+  --u-heading-shown: color-mix(in srgb, var(--u-heading) 38%, #ffffff);
 }

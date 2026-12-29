@@ -9,7 +9,7 @@ import {
 } from 'react-router-dom'
 
 import { api, hasSession, markSignedIn, markSignedOut, isAdminArea } from './api'
-import { clearTheme } from './theme'
+import { clearTheme, saveUiColors } from './theme'
 import Auth from './Auth'
 import { LoginGateProvider } from './components/LoginPrompt'
 import VerifyEmail from './VerifyEmail'
@@ -111,11 +111,13 @@ function SiteApp() {
     } catch {
     }
 
+    saveUiColors({})
     markSignedOut()
     setUser(null)
   }
 
   const accountDeleted = () => {
+    saveUiColors({})
     markSignedOut()
     setUser(null)
   }

@@ -167,7 +167,7 @@ export default function Layout({ user, onLogout }) {
   const navigate = useNavigate()
   const { pathname, search: locationSearch } = useLocation()
   const next = encodeURIComponent(`${pathname}${locationSearch}`)
-  useApplyTheme()
+  useApplyTheme({ ui: Boolean(user) })
   const close = () => setOpen(false)
 
   const reviewNav = user && ['author', 'admin', 'moderator'].includes(user.role)

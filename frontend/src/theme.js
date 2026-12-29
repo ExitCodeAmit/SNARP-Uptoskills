@@ -107,6 +107,14 @@ function luminance(hex) {
 
 export const readableOn = (hex) => (luminance(hex) > 0.4 ? '#17191c' : '#ffffff')
 
+export function contrastRatio(a, b) {
+  if (!HEX.test(a ?? '') || !HEX.test(b ?? '')) return 21
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+export const isHexColor = (value) => HEX.test(value ?? '')
+
 const UI_VARS = ['--u-primary', '--u-primary-hover', '--u-primary-active', '--u-on-primary', '--u-secondary', '--u-secondary-text', '--u-heading']
 const UI_FLAGS = ['uiPrimary', 'uiSecondary', 'uiHeading']
 
@@ -172,13 +180,14 @@ export function clearTheme() {
   applyUiColors({})
 }
 
-export function useApplyTheme() {
+export function useApplyTheme({ ui = false } = {}) {
   const { resolved } = useTheme()
   const display = useSyncExternalStore(subscribeDisplay, readDisplay)
   const uiRaw = useSyncExternalStore(subscribeUi, readUiColorsRaw)
   useEffect(() => {
+    if (!ui) return applyUiColors({})
     try { applyUiColors(JSON.parse(uiRaw)) } catch { applyUiColors({}) }
-  }, [uiRaw])
+  }, [uiRaw, ui])
   useEffect(() => {
     document.documentElement.dataset.theme = resolved
   }, [resolved])

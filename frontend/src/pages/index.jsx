@@ -2287,6 +2287,7 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   const [following, setFollowing] = useState({ busy: false })
   const [cardDraft, setCardDraft] = useState(null)
   const [cardState, setCardState] = useState({ busy: false, error: '' })
+  const cancelCard = useCallback(() => { setCardDraft(null); setCardState({ busy: false, error: '' }) }, [])
   const [peopleState, setPeople] = useState({ profileId: null, tab: null, list: [] })
   const [tabState, setTabState] = useState({ profileId: null, tab: null })
   const [copied, setCopied] = useState(false)
@@ -2457,7 +2458,7 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
       </header>
       {isMe && cardDraft && (
         <ProfileCardEditor value={cardDraft} saved={savedCard} busy={cardState.busy} error={cardState.error}
-          onChange={setCardDraft} onSave={saveCard} onCancel={() => { setCardDraft(null); setCardState({ busy: false, error: '' }) }} />
+          onChange={setCardDraft} onSave={saveCard} onCancel={cancelCard} />
       )}
 
       <div className="pd-view">

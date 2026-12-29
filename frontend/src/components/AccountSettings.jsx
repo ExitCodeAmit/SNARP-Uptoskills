@@ -3,7 +3,8 @@ import { Desktop, DeviceMobile, Moon, SignOut, Sun, TextAa } from '@phosphor-ico
 import { api } from '../api'
 import { timeAgo } from '../format'
 import { passwordProblem } from '../password'
-import { applyUiColors, readUiColors, saveUiColors, TEXT_SIZES, useDisplay, useTheme, useUiColors } from '../theme'
+import { applyUiColors, contrastRatio, readUiColors, saveUiColors, TEXT_SIZES, useDisplay, useTheme, useUiColors } from '../theme'
+import ColorField from './ColorField'
 import PasswordMeter from './PasswordMeter'
 
 const THEME_OPTIONS = [
@@ -38,6 +39,12 @@ const UI_PRESETS = [
 ]
 
 const sameColors = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+function uiWarning(key, colors) {
+  if (key === 'heading' && colors.heading && contrastRatio(colors.heading, '#f6f4ef') < 3) return 'Low contrast'
+  if (key === 'secondaryText' && colors.secondaryText && contrastRatio(colors.secondaryText, colors.secondary ?? '#fffefb') < 4.5) return 'Low contrast'
+  return ''
+}
 
 const TEXT_SIZE_LABELS = { small: 'Small', default: 'Default', large: 'Large' }
 
@@ -152,10 +159,8 @@ export function ButtonColorsSection() {
         </div>
         <div className="ui-color-grid">
           {UI_FIELDS.map(({ key, label, fallback }) => (
-            <label key={key} className="ui-color-field">
-              <input type="color" value={current[key] ?? fallback} onChange={(event) => update({ ...current, [key]: event.target.value })} />
-              <span>{label}<small>{current[key] ?? 'Default'}</small></span>
-            </label>
+            <ColorField key={key} label={label} value={current[key]} fallback={fallback} warning={uiWarning(key, current)}
+              onChange={(color) => update({ ...current, [key]: color })} />
           ))}
         </div>
         <div className="ui-color-sample" aria-hidden="true">

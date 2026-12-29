@@ -1,11 +1,21 @@
+import { useEffect, useRef } from 'react'
+import { contrastRatio } from '../theme'
+import ColorField from './ColorField'
 import { CARD_COLORS, CARD_RADIUS_DEFAULT, CARD_RADIUS_MAX, CARD_SHADOWS, CARD_TEMPLATES, cleanCard } from '../profileCard'
 
 export default function ProfileCardEditor({ value, saved, busy, error, onChange, onSave, onCancel }) {
   const set = (change) => onChange(cleanCard({ ...value, ...change }))
   const dirty = JSON.stringify(cleanCard(value)) !== JSON.stringify(cleanCard(saved))
   const radius = Number.isInteger(value.radius) ? value.radius : CARD_RADIUS_DEFAULT
+  const panel = useRef(null)
+  useEffect(() => {
+    panel.current?.querySelector('.pcard-template.active')?.focus({ preventScroll: true })
+    const onKey = (event) => { if (event.key === 'Escape' && !event.defaultPrevented) onCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
   return (
-    <section className="pcard-editor" aria-label="Customize profile card">
+    <section ref={panel} className="pcard-editor" aria-label="Customize profile card">
       <div className="pcard-editor-head">
         <h2 className="pd-head">Customize profile card</h2>
       </div>
@@ -29,10 +39,9 @@ export default function ProfileCardEditor({ value, saved, busy, error, onChange,
         <span className="pcard-label">Colours</span>
         <div className="ui-color-grid">
           {CARD_COLORS.map(({ key, label, fallback }) => (
-            <label key={key} className="ui-color-field">
-              <input type="color" value={value[key] ?? fallback} onChange={(event) => set({ [key]: event.target.value })} />
-              <span>{label}<small>{value[key] ?? 'Default'}</small></span>
-            </label>
+            <ColorField key={key} label={label} value={value[key]} fallback={fallback}
+              warning={(key === 'text' || key === 'name') && value[key] && value.background && contrastRatio(value[key], value.background) < 3 ? 'Low contrast' : ''}
+              onChange={(color) => set({ [key]: color })} />
           ))}
         </div>
       </div>
