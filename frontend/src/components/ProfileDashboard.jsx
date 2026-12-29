@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Article, ArrowRight, ArrowUpRight, BookmarkSimple, BookOpenText, Buildings, CalendarBlank, CaretRight, ChatCircle, Check,
-  GraduationCap, Heart, LinkSimple, PencilSimple, Pulse, RocketLaunch, Sparkle, Star, Trophy, UserPlus, UsersThree,
+  GraduationCap, Heart, LinkSimple, PaintBrush, PencilSimple, Pulse, RocketLaunch, Sparkle, Star, Trophy, UserPlus, UsersThree,
 } from '@phosphor-icons/react'
 import { api } from '../api'
 import { timeAgo } from '../format'
@@ -222,11 +222,14 @@ export function PromoBanner() {
   )
 }
 
-export function HeroActions({ isMe, followed, busy, copied, onEdit, onFollow, onMessage, onShare }) {
+export function HeroActions({ isMe, followed, busy, copied, customizing, onEdit, onCustomize, onFollow, onMessage, onShare }) {
   return (
     <div className="pd-hero-actions">
       {isMe
-        ? <button type="button" className="pd-btn-dark" onClick={onEdit}><PencilSimple size={16} weight="bold" /> Edit profile</button>
+        ? <>
+          <button type="button" className="pd-btn-dark" onClick={onEdit}><PencilSimple size={16} weight="bold" /> Edit profile</button>
+          <button type="button" className="pd-btn-light pd-btn-icon" onClick={onCustomize} aria-pressed={customizing} aria-label="Customize profile card" title="Customize profile card"><PaintBrush size={16} weight="bold" /></button>
+        </>
         : <>
           <button type="button" className={followed ? 'pd-btn-light' : 'pd-btn-dark'} onClick={onFollow} disabled={busy} aria-pressed={followed}>
             {followed ? <><Check size={16} weight="bold" /> Following</> : <><UserPlus size={16} weight="bold" /> Follow</>}

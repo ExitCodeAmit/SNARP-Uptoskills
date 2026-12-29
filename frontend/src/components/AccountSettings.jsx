@@ -3,7 +3,7 @@ import { Desktop, DeviceMobile, Moon, SignOut, Sun, TextAa } from '@phosphor-ico
 import { api } from '../api'
 import { timeAgo } from '../format'
 import { passwordProblem } from '../password'
-import { TEXT_SIZES, useDisplay, useTheme } from '../theme'
+import { applyUiColors, readUiColors, saveUiColors, TEXT_SIZES, useDisplay, useTheme, useUiColors } from '../theme'
 import PasswordMeter from './PasswordMeter'
 
 const THEME_OPTIONS = [
@@ -19,6 +19,25 @@ const PROFILE_COLORS = [
   { value: 'maroon', label: 'Maroon' },
   { value: 'charcoal', label: 'Charcoal' },
 ]
+
+const UI_FIELDS = [
+  { key: 'primary', label: 'Primary button', fallback: '#1f4e5f' },
+  { key: 'primaryHover', label: 'Primary hover', fallback: '#173d4b' },
+  { key: 'secondary', label: 'Secondary button', fallback: '#fffefb' },
+  { key: 'secondaryText', label: 'Secondary text', fallback: '#17191c' },
+  { key: 'heading', label: 'Headings', fallback: '#17191c' },
+]
+
+const UI_PRESETS = [
+  { name: 'Petrol', colors: {} },
+  { name: 'Ink', colors: { primary: '#17191c', primaryHover: '#2c3035' } },
+  { name: 'Forest', colors: { primary: '#1f5c45', primaryHover: '#174a37', heading: '#1f3d31' } },
+  { name: 'Oxblood', colors: { primary: '#7a2632', primaryHover: '#621e28', heading: '#4a1c23' } },
+  { name: 'Cobalt', colors: { primary: '#2949a8', primaryHover: '#203a87', heading: '#1d2c5c' } },
+  { name: 'Brass', colors: { primary: '#8c5f22', primaryHover: '#734d1b', secondary: '#f4ead9', secondaryText: '#5a3d14' } },
+]
+
+const sameColors = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 const TEXT_SIZE_LABELS = { small: 'Small', default: 'Default', large: 'Large' }
 
@@ -76,6 +95,79 @@ export function ProfileColorSection({ user }) {
               {label}
             </button>
           ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function ButtonColorsSection() {
+  const saved = useUiColors()
+  const [draft, setDraft] = useState(null)
+  const [state, setState] = useState({ busy: false, error: '', done: '' })
+  const current = draft ?? saved
+  const dirty = draft !== null && !sameColors(draft, saved)
+
+  useEffect(() => () => applyUiColors(readUiColors()), [])
+
+  const update = (next) => {
+    const clean = Object.fromEntries(Object.entries(next).filter(([, value]) => value))
+    setDraft(clean)
+    setState({ busy: false, error: '', done: '' })
+    applyUiColors(clean)
+  }
+  const persist = async (colors, done) => {
+    setState({ busy: true, error: '', done: '' })
+    try {
+      const result = await api('/me/customization', { method: 'PUT', body: { ui_colors: colors } })
+      saveUiColors(result.ui_colors)
+      applyUiColors(result.ui_colors)
+      setDraft(null)
+      setState({ busy: false, error: '', done })
+    } catch (err) {
+      setState({ busy: false, error: err.message, done: '' })
+    }
+  }
+  const cancel = () => {
+    setDraft(null)
+    applyUiColors(saved)
+    setState({ busy: false, error: '', done: '' })
+  }
+
+  return (
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Button and heading colours</h2>
+        <p>All pages.</p>
+      </div>
+      <div className="settings-fields">
+        {state.error && <p className="alert" role="alert">{state.error}</p>}
+        <div className="ui-presets" role="group" aria-label="Presets">
+          {UI_PRESETS.map((preset) => (
+            <button key={preset.name} type="button" className={`ui-preset ${sameColors(preset.colors, current) ? 'active' : ''}`} onClick={() => update(preset.colors)}>
+              <span className="ui-preset-chip" style={{ background: preset.colors.primary ?? UI_FIELDS[0].fallback }} aria-hidden="true" />
+              {preset.name}
+            </button>
+          ))}
+        </div>
+        <div className="ui-color-grid">
+          {UI_FIELDS.map(({ key, label, fallback }) => (
+            <label key={key} className="ui-color-field">
+              <input type="color" value={current[key] ?? fallback} onChange={(event) => update({ ...current, [key]: event.target.value })} />
+              <span>{label}<small>{current[key] ?? 'Default'}</small></span>
+            </label>
+          ))}
+        </div>
+        <div className="ui-color-sample" aria-hidden="true">
+          <strong className="ui-sample-heading">Heading</strong>
+          <span className="btn btn-primary">Primary</span>
+          <span className="btn btn-secondary">Secondary</span>
+        </div>
+        <div className="settings-actions ui-color-actions">
+          <button type="button" className="btn btn-ghost" onClick={() => update({})} disabled={state.busy || !Object.keys(current).length}>Reset to default</button>
+          <button type="button" className="btn btn-ghost" onClick={cancel} disabled={state.busy || !dirty}>Cancel</button>
+          <button type="button" className="btn btn-primary" onClick={() => persist(current, 'Saved')} disabled={state.busy || !dirty}>{state.busy ? 'Saving…' : 'Save changes'}</button>
+          {state.done && <span className="ui-color-done" role="status">{state.done}</span>}
         </div>
       </div>
     </section>

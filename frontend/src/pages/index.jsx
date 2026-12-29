@@ -21,11 +21,13 @@ import { askConfirm } from '../components/confirm'
 import { recordView } from '../views'
 import useChat from '../useChat'
 import PaperChatThread, { AiMark } from './ChatPage'
-import { DisplaySection, PasswordSection, ProfileColorSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
+import { ButtonColorsSection, DisplaySection, PasswordSection, ProfileColorSection, SessionsSection, ThemeSection } from '../components/AccountSettings'
 import MyReports from '../components/MyReports'
 import { AccountOverview, ProfileForm } from '../components/ProfileSettings'
 import { ActivityGrid } from '../components/ProfileArt'
 import { MoreList } from '../components/ReadMore'
+import ProfileCardEditor from '../components/ProfileCardEditor'
+import { cardPresentation, cleanCard } from '../profileCard'
 import { AboutCard, HeroActions, MemberCard, ProfileFeed, ProfileStats, PromoBanner, QuickLinks, RecentActivity } from '../components/ProfileDashboard'
 import { profileCompletion } from '../profileCompleteness'
 import NotificationItem from '../components/NotificationItem'
@@ -2081,6 +2083,7 @@ export function Settings({ user, onUserUpdate, onAccountDeleted }) {
           {tab === 'profile' && <ProfileForm user={user} onUserUpdate={onUserUpdate} onDirtyChange={setProfileDirty} />}
           {tab === 'appearance' && <>
           <ThemeSection />
+          <ButtonColorsSection />
           <ProfileColorSection user={user} />
           <DisplaySection />
           </>}
@@ -2282,6 +2285,8 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   const [result, setResult] = useState({ id: null, profile: null, error: '' })
   const [actionError, setActionError] = useState('')
   const [following, setFollowing] = useState({ busy: false })
+  const [cardDraft, setCardDraft] = useState(null)
+  const [cardState, setCardState] = useState({ busy: false, error: '' })
   const [peopleState, setPeople] = useState({ profileId: null, tab: null, list: [] })
   const [tabState, setTabState] = useState({ profileId: null, tab: null })
   const [copied, setCopied] = useState(false)
@@ -2355,6 +2360,24 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   const joinedDate = new Date(profile.created_at)
   const joined = joinedDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
   const savedTheme = PROFILE_THEMES.includes(profile.profile_theme) ? profile.profile_theme : 'navy'
+  const savedCard = cleanCard(profile.profile_card)
+  const card = isMe && cardDraft ? cardDraft : savedCard
+  const cardLook = cardPresentation(card)
+  const toggleCustomize = () => {
+    setCardState({ busy: false, error: '' })
+    setCardDraft((draft) => (draft ? null : savedCard))
+  }
+  const saveCard = async () => {
+    setCardState({ busy: true, error: '' })
+    try {
+      const result = await api('/me/customization', { method: 'PUT', body: { profile_card: cleanCard(cardDraft) } })
+      patchProfile({ profile_card: result.profile_card })
+      setCardDraft(null)
+      setCardState({ busy: false, error: '' })
+    } catch (err) {
+      setCardState({ busy: false, error: err.message })
+    }
+  }
   const shareProfile = async () => {
     const url = `${location.origin}/users/${profile.id}`
     try {
@@ -2404,7 +2427,7 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
 
   return (
     <div className={`page profile-page pv pd pv-theme-${savedTheme}`}>
-      <header className="pd-hero">
+      <header className={`pd-hero ${cardLook.className}`} style={cardLook.style}>
         <div className="pd-hero-art" aria-hidden="true"><i /><i /><i /><i /><Sparkle className="pd-hero-star" size={44} weight="fill" /></div>
         <div className={`pv-portrait pd-portrait ${photoBusy ? 'is-busy' : ''}`}>
           {isMe && (
@@ -2427,11 +2450,15 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
           {tags.length > 0 && <MoreList items={tags} limit={3} className="pd-tags" render={(item) => <li key={item}>{item}</li>} />}
           {isMe && profile.avatar_url && <button type="button" className="pv-text-btn pd-remove-photo" onClick={removePhoto} disabled={photoBusy}>Remove photo</button>}
         </div>
-        <HeroActions isMe={isMe} followed={profile.followed_by_me} busy={following.busy} copied={copied}
-          onEdit={editProfile} onFollow={toggleFollow} onMessage={message} onShare={shareProfile} />
+        <HeroActions isMe={isMe} followed={profile.followed_by_me} busy={following.busy} copied={copied} customizing={Boolean(cardDraft)}
+          onEdit={editProfile} onCustomize={toggleCustomize} onFollow={toggleFollow} onMessage={message} onShare={shareProfile} />
         {copied && <p className="pd-hero-note" role="status">Profile link copied</p>}
         {actionError && <p className="pd-hero-note is-error" role="alert">{actionError}</p>}
       </header>
+      {isMe && cardDraft && (
+        <ProfileCardEditor value={cardDraft} saved={savedCard} busy={cardState.busy} error={cardState.error}
+          onChange={setCardDraft} onSave={saveCard} onCancel={() => { setCardDraft(null); setCardState({ busy: false, error: '' }) }} />
+      )}
 
       <div className="pd-view">
         <div className="pd-row">

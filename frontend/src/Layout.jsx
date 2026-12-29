@@ -11,7 +11,7 @@ import { api } from './api'
 import { SuggestBox } from './components/Discover'
 import Assistant from './components/Assistant'
 import NotificationPanel from './components/NotificationPanel'
-import { useApplyTheme } from './theme'
+import { saveUiColors, useApplyTheme } from './theme'
 import Logo from './components/Logo'
 
 // Main navigation
@@ -206,7 +206,11 @@ export default function Layout({ user, onLogout }) {
   useEffect(() => {
     if (!user) return undefined
     let active = true
-    api('/auth/me').then((fresh) => { if (active) setMe(fresh) }).catch(() => {})
+    api('/auth/me').then((fresh) => {
+      if (!active) return
+      setMe(fresh)
+      if (fresh.ui_colors) saveUiColors(fresh.ui_colors)
+    }).catch(() => {})
     return () => { active = false }
   }, [pathname, user, meTick])
 

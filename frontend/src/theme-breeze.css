@@ -7854,3 +7854,59 @@ button.story-views:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
+
+:root[data-ui-primary],
+:root[data-ui-primary] .shell,
+:root[data-ui-primary] .auth {
+  --ink: var(--u-primary);
+  --ink-hover: var(--u-primary-hover);
+  --on-ink: var(--u-on-primary);
+  --blue: var(--u-primary);
+  --blue-soft: color-mix(in srgb, var(--u-primary) 13%, var(--surface));
+  --b-go: var(--u-primary);
+  --b-go-hover: var(--u-primary-hover);
+}
+
+:root[data-ui-primary] .btn-primary,
+:root[data-ui-primary] .pd-btn-dark,
+:root[data-ui-primary] .pv-btn-solid {
+  background: var(--u-primary);
+  color: var(--u-on-primary);
+}
+
+:root[data-ui-primary] .btn-primary:hover:not(:disabled),
+:root[data-ui-primary] .pd-btn-dark:hover:not(:disabled),
+:root[data-ui-primary] .pv-btn-solid:hover:not(:disabled) {
+  background: var(--u-primary-hover);
+  opacity: 1;
+}
+
+:root[data-ui-primary] .btn-primary:active:not(:disabled),
+:root[data-ui-primary] .pd-btn-dark:active:not(:disabled),
+:root[data-ui-primary] .pv-btn-solid:active:not(:disabled) {
+  background: var(--u-primary-active);
+}
+
+:root[data-ui-secondary] .btn-secondary {
+  border-color: color-mix(in srgb, var(--u-secondary-text) 24%, transparent);
+  background: var(--u-secondary);
+  color: var(--u-secondary-text);
+}
+
+:root[data-ui-secondary] .btn-secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--u-secondary) 88%, var(--u-secondary-text));
+}
+
+:root[data-ui-secondary] .btn-secondary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--u-secondary) 78%, var(--u-secondary-text));
+}
+
+:root[data-ui-heading] .settings-section-head h2,
+:root[data-ui-heading] .page-head h1,
+:root[data-ui-heading] .section-title,
+:root[data-ui-heading] .acct-page-head h1,
+:root[data-ui-heading] .pd-head,
+:root[data-ui-heading] .feed-bar h2,
+:root[data-ui-heading] .ui-sample-heading {
+  color: var(--u-heading);
+}

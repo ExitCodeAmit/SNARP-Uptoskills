@@ -24,6 +24,7 @@ import { clientOf, cookieNameFor, cookieOptions, csrfProblem, readSessionToken }
 import { createTicket, decryptSecret, encryptSecret, generateBackupCodes, generateSecret, hashBackupCode, isBackupShape, isTotpShape, otpauthUrl, readTicket, ticketUser, verifyTotp } from './twofactor.js'
 import { runMigrations } from './migrate.js'
 import { validateProfileUpdate } from './profile.js'
+import { validateProfileCard, validateUiColors } from './customization.js'
 import { buildPaperDiscovery } from './paper-search.js'
 import { buildProfile, recommendPapers, relatedTopics, similarPapers, suggestTopics, topInterests } from './recommend.js'
 import { validateCommunity, validateCommunityPost } from './community.js'
@@ -910,6 +911,7 @@ app.get('/api/auth/me', auth, async (req, res) => {
     `SELECT u.*, COALESCE(up.institution, '') AS institution, COALESCE(up.department, '') AS department,
       COALESCE(up.research_interests, '{}') AS research_interests, COALESCE(up.bio, '') AS bio,
       COALESCE(up.skills, '{}') AS skills, COALESCE(up.links, '[]'::jsonb) AS links,
+      COALESCE(up.ui_colors, '{}'::jsonb) AS ui_colors,
       (SELECT count(*)::int FROM posts WHERE user_id = u.id) AS post_count,
       (SELECT count(*)::int FROM papers p WHERE (p.user_id = u.id OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', u.id))) AND p.status = 'published') AS paper_count,
       (SELECT count(*)::int FROM follows WHERE followee_id = u.id) AS follower_count,
@@ -918,8 +920,8 @@ app.get('/api/auth/me', auth, async (req, res) => {
     [req.userId]
   )
   if (!rows[0]) return res.status(401).json({ error: 'Please log in again' })
-  const { post_count, paper_count, follower_count, following_count } = rows[0]
-  res.json({ ...publicUser(rows[0]), post_count, paper_count, follower_count, following_count })
+  const { post_count, paper_count, follower_count, following_count, ui_colors } = rows[0]
+  res.json({ ...publicUser(rows[0]), post_count, paper_count, follower_count, following_count, ui_colors })
 })
 
 app.put('/api/auth/me', auth, async (req, res) => {
@@ -2109,6 +2111,30 @@ app.put('/api/me/profile-theme', auth, async (req, res) => {
   res.json({ profile_theme: theme })
 })
 
+app.put('/api/me/customization', auth, async (req, res) => {
+  const body = req.body ?? {}
+  let uiColors = null
+  let profileCard = null
+  try {
+    if ('ui_colors' in body) uiColors = validateUiColors(body.ui_colors)
+    if ('profile_card' in body) profileCard = validateProfileCard(body.profile_card)
+  } catch (err) {
+    if (err.field) return res.status(400).json({ error: err.message, field: err.field })
+    throw err
+  }
+  if (!uiColors && !profileCard) return res.status(400).json({ error: 'Nothing to save' })
+  const { rows } = await pool.query(
+    `INSERT INTO user_profiles (user_id, ui_colors, profile_card) VALUES ($1, COALESCE($2::jsonb, '{}'::jsonb), COALESCE($3::jsonb, '{}'::jsonb))
+     ON CONFLICT (user_id) DO UPDATE SET
+       ui_colors = COALESCE($2::jsonb, user_profiles.ui_colors),
+       profile_card = COALESCE($3::jsonb, user_profiles.profile_card),
+       updated_at = now()
+     RETURNING ui_colors, profile_card`,
+    [req.userId, uiColors && JSON.stringify(uiColors), profileCard && JSON.stringify(profileCard)]
+  )
+  res.json(rows[0])
+})
+
 app.get('/api/users/:id', optionalAuth, async (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
   const { rows } = await pool.query(
@@ -2116,6 +2142,7 @@ app.get('/api/users/:id', optionalAuth, async (req, res) => {
       COALESCE(up.institution, '') AS institution, COALESCE(up.department, '') AS department,
       COALESCE(up.research_interests, '{}') AS research_interests, COALESCE(up.bio, '') AS bio,
       COALESCE(up.skills, '{}') AS skills, COALESCE(up.links, '[]'::jsonb) AS links, COALESCE(up.profile_theme, 'navy') AS profile_theme,
+      COALESCE(up.profile_card, '{}'::jsonb) AS profile_card,
       (SELECT count(*)::int FROM posts WHERE user_id = u.id) AS post_count,
       (SELECT count(*)::int FROM papers p WHERE (p.user_id = u.id OR p.authors @> jsonb_build_array(jsonb_build_object('user_id', u.id))) AND p.status = 'published') AS paper_count,
       (SELECT count(*)::int FROM follows WHERE followee_id = u.id) AS follower_count,
