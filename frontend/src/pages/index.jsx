@@ -1433,6 +1433,7 @@ function SubmitWizard({ user }) {
   }
 
   const suggestion = analysis.result
+  const validationReport = suggestion?.validation_report ?? null
   const currentTags = splitTags(form.tags)
   const extraTags = (suggestion?.tags ?? []).filter((tag) => !currentTags.some((t) => sameText(t, tag)))
   const domainOptions = [...new Set([...categories, ...COMMON_DOMAINS])]
@@ -1538,6 +1539,71 @@ function SubmitWizard({ user }) {
                 {analysis.status === 'done' ? (
                   <div className={`scan-report ${suggestion.text_found && suggestion.looks_like_paper ? '' : 'warn'}`} role="status">
                     <h3><MagicWand size={16} /> {analysis.filled.length ? `Filled ${analysis.filled.length} field${analysis.filled.length === 1 ? '' : 's'} from your PDF` : 'Nothing new to fill in'}</h3>
+
+                    {validationReport && (
+  <div className="scan-summary">
+    <h3>PDF Validation Report</h3>
+
+    <p>
+      <strong>Overall status:</strong>{' '}
+      {validationReport.overall_status ?? 'Unavailable'}
+    </p>
+
+    <p>
+      <strong>Pages detected:</strong>{' '}
+      {validationReport.page_count ?? suggestion.pages ?? 'Unavailable'}
+    </p>
+
+    <p>
+      <strong>Readable text:</strong>{' '}
+      {validationReport.text_extraction?.text_found ? 'Yes' : 'No'}
+    </p>
+
+    <h4>Research Paper Section Validation</h4>
+
+    {validationReport.section_validation?.map((section) => (
+      <p key={section.key}>
+        <strong>{section.name}:</strong> {section.status}
+        {section.page != null && ` (Page ${section.page})`}
+        {section.reason && ` - ${section.reason}`}
+      </p>
+    ))}
+
+    <h4>Warnings</h4>
+    {validationReport.warnings?.length ? (
+      <ul>
+        {validationReport.warnings.map((warning, index) => (
+          <li key={index}>{typeof warning === 'string' ? warning : warning.message}</li>
+        ))}
+      </ul>
+    ) : (
+      <p>No warnings.</p>
+    )}
+
+    <h4>Errors</h4>
+    {validationReport.errors?.length ? (
+      <ul>
+        {validationReport.errors.map((error, index) => (
+          <li key={index}>{typeof error === 'string' ? error : error.message}</li>
+        ))}
+      </ul>
+    ) : (
+      <p>No errors.</p>
+    )}
+
+    <h4>Recommendations</h4>
+    {validationReport.recommendations?.length ? (
+      <ul>
+        {validationReport.recommendations.map((recommendation, index) => (
+          <li key={index}>{recommendation}</li>
+        ))}
+      </ul>
+    ) : (
+      <p>No recommendations.</p>
+    )}
+  </div>
+)}
+
                     <ul className="scan-list">
                       {FOUND.map(([key, label]) => {
                         const ok = !!foundValue(key)
@@ -1582,6 +1648,7 @@ function SubmitWizard({ user }) {
                 <div><h2 id="step-2-title">Paper details</h2><p>Check what was filled in and complete the rest.</p></div>
                 {file && !previewUrl && <button type="button" className="btn btn-ghost btn-sm wizard-head-action" onClick={togglePreview}><FilePdf size={15} /> Show PDF alongside</button>}
               </header>
+
 
               <div className={`field ${fromPdf.title ? 'suggested' : ''}`} data-field="title">
                 <label htmlFor="p-title">Paper title <span className="req" aria-hidden="true">*</span>{fromPdf.title && <FromPdf />}<span className="field-count">{form.title.length}/300</span></label>
