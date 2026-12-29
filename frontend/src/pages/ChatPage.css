@@ -1,0 +1,287 @@
+/* Paper chat (AI assistant) inside the Messages page. */
+
+.pchat-thread {
+    min-width: 0;
+}
+
+.pchat-head {
+    gap: 10px;
+}
+
+.pchat-head-title {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.pchat-head-title strong {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.pchat-head-title small {
+    overflow: hidden;
+    color: var(--text-3);
+    font-size: 0.8rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pchat-ai-tag {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.pchat-ai-mark {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--b-go, var(--ink));
+    color: #ffffff;
+}
+
+.pchat-head-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+}
+
+.pchat-switch {
+    width: 170px;
+    max-width: 30vw;
+    height: 32px;
+    margin-right: 4px;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.84rem;
+    text-overflow: ellipsis;
+}
+
+.pchat-transcript {
+    min-height: 0;
+}
+
+.pchat-state,
+.pchat-loading {
+    color: var(--text-3);
+}
+
+.pchat-welcome {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    max-width: 420px;
+    margin: auto;
+    padding: 24px 12px;
+    color: var(--text-3);
+    text-align: center;
+}
+
+.pchat-welcome strong {
+    color: var(--text);
+    font-size: 1rem;
+}
+
+.pchat-welcome p {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+}
+
+.pchat-error {
+    margin: 0 12px 10px;
+}
+
+.pchat-message {
+    display: flex;
+    width: 100%;
+}
+
+.pchat-message.user {
+    justify-content: flex-end;
+}
+
+.pchat-message.assistant {
+    justify-content: flex-start;
+}
+
+.pchat-message-content {
+    position: relative;
+    max-width: min(84%, 720px);
+    min-width: 0;
+    padding: 11px 42px 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow-wrap: anywhere;
+}
+
+.pchat-message.user .pchat-message-content {
+    padding-right: 14px;
+    border-color: transparent;
+    background: var(--teal-soft);
+}
+
+.pchat-message-content p+p,
+.pchat-message-content ul,
+.pchat-message-content ol,
+.pchat-message-content pre,
+.pchat-message-content blockquote {
+    margin-top: 8px;
+}
+
+.pchat-message-content ul,
+.pchat-message-content ol {
+    padding-left: 22px;
+}
+
+.pchat-message-content pre {
+    max-width: 100%;
+    padding: 10px;
+    border-radius: var(--radius);
+    background: var(--raised);
+    overflow-x: auto;
+}
+
+.pchat-message-content code {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.88em;
+}
+
+.pchat-message-content blockquote {
+    padding-left: 12px;
+    border-left: 3px solid var(--border-strong);
+    color: var(--text-2);
+}
+
+.pchat-message-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+}
+
+.pchat-copy {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    display: grid;
+    place-items: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 5px;
+    border-radius: var(--radius);
+    color: var(--text-3);
+    font-size: 0.72rem;
+}
+
+.pchat-copy:hover,
+.pchat-retry:hover {
+    background: var(--raised);
+    color: var(--text);
+}
+
+.pchat-retry {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 8px;
+    padding: 4px 7px;
+    border-radius: var(--radius);
+    color: var(--orange-ink);
+    font-size: 0.8rem;
+}
+
+.pchat-inline-error {
+    margin-top: 7px;
+    color: var(--danger);
+    font-size: 0.8rem;
+}
+
+.pchat-composer {
+    align-items: flex-end;
+}
+
+.pchat-composer textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    max-height: 120px;
+    padding: 8px 12px;
+    resize: vertical;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+}
+
+.pchat-composer textarea:focus {
+    outline: none;
+    border-color: var(--orange);
+}
+
+/* Pinned Paper chat item at the top of the conversation list */
+.inbox-ai {
+    border-bottom: 1px solid var(--line);
+}
+
+.inbox-ai .inbox-item small {
+    color: var(--text-3);
+}
+
+@media (max-width: 760px) {
+    .pchat-message-content {
+        max-width: 96%;
+    }
+
+    .pchat-switch {
+        width: 120px;
+    }
+}
+
+@media (max-width: 420px) {
+    .pchat-switch {
+        width: 96px;
+        margin-right: 0;
+    }
+}
+
+/* Show which conversation is open (the theme makes the default "selected" colour transparent). */
+.inbox .inbox-item.active {
+    background: var(--raised);
+}
+
+/* Phones: put the chat switcher and buttons on their own row under the title. */
+@media (max-width: 560px) {
+    .pchat-head {
+        flex-wrap: wrap;
+        height: auto;
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    .pchat-head-actions {
+        width: 100%;
+    }
+
+    .pchat-switch {
+        flex: 1;
+        width: auto;
+        max-width: none;
+    }
+}

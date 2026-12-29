@@ -14,26 +14,26 @@ import {
 } from '@hugeicons/core-free-icons'
 import { initials } from './format'
 import { apa, bibtex } from './cite'
-import { ARTICLES } from './sample'
-import logo from './assets/logo.png'
+import { EXAMPLE_PAPER } from './content'
+import Logo from './components/Logo'
+
+const MOTES = [[6, 22, 4, 0, 'warm'], [14, 68, 3, 3.2, 'green'], [23, 38, 2, 6.1, 'warm'], [31, 82, 3, 1.4, 'ochre'], [42, 18, 2, 4.8, 'green'], [48, 58, 4, 2.3, 'warm'], [57, 30, 2, 7.4, 'ochre'], [63, 76, 3, 0.9, 'green'], [71, 14, 3, 5.6, 'warm'], [78, 48, 2, 3.9, 'green'], [86, 70, 4, 6.8, 'ochre'], [93, 26, 2, 2.1, 'warm'], [37, 52, 2, 8.3, 'green'], [88, 88, 3, 4.4, 'warm']]
 import './Landing.css'
 
 gsap.registerPlugin(ScrollTrigger, ScrollSmoother, SplitText, DrawSVGPlugin, Flip)
 
 const Icon = ({ icon, size = 22 }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.8} />
 
-/* ---------- Content ---------- */
-
 const ROTATOR = [
-  { text: 'readers.', bg: '#c2481a', fg: '#ffffff' },
-  { text: 'peers.', bg: '#0f7666', fg: '#ffffff' },
-  { text: 'reviewers.', bg: '#355fb5', fg: '#ffffff' },
-  { text: 'citations.', bg: '#fabb17', fg: '#17212f' },
+  { text: 'readers.', bg: '#1f4e5f', fg: '#ffffff' },
+  { text: 'peers.', bg: '#a8742e', fg: '#ffffff' },
+  { text: 'reviewers.', bg: '#17191c', fg: '#ffffff' },
+  { text: 'citations.', bg: '#5d6f78', fg: '#ffffff' },
 ]
 
 const MARQUEE = ['Post updates', 'Publish papers', 'Get reviewed', 'Join communities', 'Cite instantly', 'Message peers']
 
-const PAPER = ARTICLES[1]
+const PAPER = EXAMPLE_PAPER
 const APA_TEXT = apa(PAPER)
 const BIB_TEXT = bibtex(PAPER)
 
@@ -94,8 +94,6 @@ const STEPS = [
   { verb: 'Get cited.', tone: 'ink', icon: QuoteDownIcon, text: 'Peers find your work through search and communities, then read it and cite it.' },
 ]
 
-/* ---------- Research network (hero visual) ---------- */
-
 const C = { x: 280, y: 280 }
 const polar = (r, deg) => ({ x: C.x + r * Math.cos((deg * Math.PI) / 180), y: C.y + r * Math.sin((deg * Math.PI) / 180) })
 
@@ -124,7 +122,6 @@ const EDGES = [
   [RING[5], RING[7]],
 ]
 
-// Packets: "out" = your work reaching a peer, "in" = a peer citing you back
 const TRIPS = [[0, 'out'], [2, 'out'], [5, 'in'], [3, 'out'], [7, 'out'], [1, 'in'], [4, 'out'], [6, 'out'], [2, 'in'], [5, 'out']]
 
 function NetworkGraph() {
@@ -168,8 +165,6 @@ function NetworkGraph() {
     </svg>
   )
 }
-
-/* ---------- Feature card visuals ---------- */
 
 function Visual({ kind }) {
   if (kind === 'photos') {
@@ -240,14 +235,11 @@ function Visual({ kind }) {
   )
 }
 
-/* ---------- Page ---------- */
-
 export default function Landing() {
   const root = useRef(null)
   const wrapper = useRef(null)
   const content = useRef(null)
 
-  // Anchor links scroll through the smoother when it is active
   const go = (e, id) => {
     e.preventDefault()
     const el = document.getElementById(id)
@@ -260,7 +252,6 @@ export default function Landing() {
     const ctx = gsap.context(() => {
       const mm = gsap.matchMedia()
 
-      // Content is fully visible without JS; everything below only runs when motion is allowed
       mm.add(
         {
           motion: '(prefers-reduced-motion: no-preference)',
@@ -284,11 +275,9 @@ export default function Landing() {
             return s
           }
 
-          // Smooth scrolling must exist before any other ScrollTrigger
           const smoother = ScrollSmoother.create({ wrapper: wrapper.current, content: content.current, smooth: 1.15, effects: true, smoothTouch: false })
           cleanups.push(() => smoother.kill())
 
-          // Nav hides while scrolling down, returns on the way up
           const nav = q('.l-nav')
           ScrollTrigger.create({
             start: 140,
@@ -298,7 +287,6 @@ export default function Landing() {
           })
           cleanups.push(() => nav.classList.remove('is-hidden'))
 
-          /* Hero entrance */
           const title = split('.hero-title .hl', { type: 'words,chars', mask: 'words' })
           gsap.set(['.g-node', '.g-center', '.g-dot'], { transformOrigin: '50% 50%' })
           gsap.timeline({ defaults: { ease: 'expo.out' } })
@@ -316,7 +304,6 @@ export default function Landing() {
           gsap.to('.g-guide-2', { rotation: -360, svgOrigin: `${C.x} ${C.y}`, duration: 120, repeat: -1, ease: 'none' })
           gsap.to('.g-halo', { scale: 1.12, svgOrigin: `${C.x} ${C.y}`, duration: 1.8, repeat: -1, yoyo: true, ease: 'sine.inOut', delay: 1.6 })
 
-          // Packets travel the network on a loop; arrivals pulse the node and show what happened
           const packets = gsap.utils.toArray('.g-packet')
           const nodes = gsap.utils.toArray('.g-node')
           const labels = gsap.utils.toArray('.g-label:not(.g-center-label)')
@@ -336,7 +323,6 @@ export default function Landing() {
               .to(label, { opacity: 0, y: -8, duration: 0.3 }, at + 2.2)
           })
 
-          // Rotating word: measure once fonts are in, then morph width and colour per word
           let alive = true
           cleanups.push(() => { alive = false })
           document.fonts.ready.then(() => {
@@ -355,13 +341,11 @@ export default function Landing() {
                 const next = (i + 1) % words.length
                 tl.to(rot, { width: widths[next], backgroundColor: ROTATOR[next].bg, duration: 0.75, ease: 'expo.inOut' }, '+=1.9')
                   .to(w, { yPercent: -115, duration: 0.75, ease: 'expo.inOut' }, '<')
-                  // immediateRender off, or the final step (back to word 0) would hide word 0 at build time
                   .fromTo(words[next], { yPercent: 115 }, { yPercent: 0, duration: 0.75, ease: 'expo.inOut', immediateRender: false }, '<')
               })
             })
           })
 
-          // Graph tilts toward the pointer
           if (fine) {
             const hero = q('.hero')
             const tilt = q('.graph-tilt')
@@ -375,7 +359,6 @@ export default function Landing() {
             on(hero, 'pointerleave', () => { rx(0); ry(0) })
           }
 
-          /* Marquee: constant drift, speeds up and leans with scroll velocity */
           const drift = gsap.to('.mq-track', { xPercent: -50, ease: 'none', duration: 34, repeat: -1 })
           const lean = gsap.quickTo('.mq-skew', 'skewX', { duration: 0.5, ease: 'power3.out' })
           ScrollTrigger.create({
@@ -391,7 +374,6 @@ export default function Landing() {
             },
           })
 
-          /* Section headings rise line by line */
           gsap.utils.toArray('.split-lines').forEach((el) => {
             const s = split(el, { type: 'lines', mask: 'lines' })
             gsap.from(s.lines, { yPercent: 105, duration: 1.1, stagger: 0.1, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top 86%', once: true } })
@@ -400,7 +382,6 @@ export default function Landing() {
             gsap.from(el, { y: 30, opacity: 0, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top 88%', once: true } })
           })
 
-          /* Feature cards: pinned stack on desktop, each new card buries the last */
           const cards = gsap.utils.toArray('.stack-card')
           if (wide) {
             const last = cards[cards.length - 1]
@@ -433,7 +414,6 @@ export default function Landing() {
               .to('.sheet-front', { x: 7, duration: 0.05, yoyo: true, repeat: 5 }, '<0.3')
           )
 
-          // Community chips reshuffle with FLIP while the card is on screen
           const chips = gsap.utils.toArray('.cchip')
           const shuffle = () => {
             const state = Flip.getState(chips)
@@ -447,7 +427,6 @@ export default function Landing() {
           whileVisible('.v-chips', chipLoop)
           cleanups.push(() => chips.forEach((c) => { c.style.order = '' }))
 
-          // Citation types itself out in APA, then BibTeX
           const out = q('.cite-out')
           const tabs = gsap.utils.toArray('.ct')
           const setTab = (i) => tabs.forEach((t, j) => t.classList.toggle('active', i === j))
@@ -464,13 +443,11 @@ export default function Landing() {
           whileVisible('.v-cite', citeLoop)
           cleanups.push(() => { out.textContent = APA_TEXT; setTab(0) })
 
-          // Notifications drop in one after another, then clear
           const notifLoop = gsap.timeline({ repeat: -1, repeatDelay: 0.3, paused: true })
             .from('.nt', { y: -44, opacity: 0, scale: 0.94, duration: 0.7, stagger: 0.55, ease: 'expo.out' })
             .to('.nt', { y: 18, opacity: 0, duration: 0.45, stagger: 0.07, ease: 'power2.in' }, '+=2.4')
           whileVisible('.v-notifs', notifLoop)
 
-          /* How it works: horizontal pan on desktop, giant verbs rise as each panel arrives */
           const verbs = gsap.utils.toArray('.jp-verb')
           if (wide) {
             const journey = q('.journey')
@@ -500,7 +477,6 @@ export default function Landing() {
             })
           }
 
-          /* Statement fills in word by word with the scroll */
           const statement = split('.statement p', { type: 'words' })
           gsap.from(statement.words, {
             opacity: 0.12,
@@ -509,11 +485,9 @@ export default function Landing() {
             scrollTrigger: { trigger: '.statement', start: 'top 78%', end: 'bottom 60%', scrub: true },
           })
 
-          /* Footer wordmark rises letter by letter */
           const mark = split('.l-wordmark', { type: 'chars', mask: 'chars' })
           gsap.from(mark.chars, { yPercent: 100, stagger: 0.06, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: '.l-wordmark', start: 'top 98%', once: true } })
 
-          /* Magnetic buttons */
           if (fine) {
             gsap.utils.toArray('.magnetic').forEach((btn) => {
               const x = gsap.quickTo(btn, 'x', { duration: 0.6, ease: 'elastic.out(1, 0.45)' })
@@ -535,7 +509,6 @@ export default function Landing() {
       )
     }, root)
 
-    // Webfont swap changes line heights; recalculate trigger positions once it lands
     document.fonts?.ready.then(() => ScrollTrigger.refresh())
     return () => ctx.revert()
   }, [])
@@ -543,12 +516,13 @@ export default function Landing() {
   return (
     <div className="landing" ref={root}>
       <header className="l-nav">
-        <Link to="/" className="l-nav-logo"><img src={logo} alt="UptoSkills" /></Link>
+        <Link to="/" className="l-nav-logo"><Logo /></Link>
         <nav className="l-links" aria-label="Sections">
           <a href="#features" onClick={(e) => go(e, 'features')}>Features</a>
           <a href="#how" onClick={(e) => go(e, 'how')}>How it works</a>
         </nav>
         <div className="l-nav-ctas">
+          <Link to="/explore" className="l-login">Explore</Link>
           <Link to="/login" className="l-login">Log in</Link>
           <Link to="/signup" className="btn btn-primary l-pill">Create account</Link>
         </div>
@@ -557,6 +531,11 @@ export default function Landing() {
       <div ref={wrapper} className="smooth-wrapper">
         <div ref={content} className="smooth-content">
           <section className="hero">
+            <div className="hero-atmos" aria-hidden="true">
+              <i className="fog fog-a" />
+              <i className="fog fog-b" />
+              {MOTES.map(([x, y, size, delay, tone], index) => <i key={index} className={`mote mote-${tone}`} style={{ left: `${x}%`, top: `${y}%`, width: size, height: size, animationDelay: `${delay}s` }} />)}
+            </div>
             <div className="l-wrap hero-inner">
               <h1 className="hero-title">
                 <span className="hl">Where research finds its</span>
@@ -576,7 +555,7 @@ export default function Landing() {
                 <Link to="/signup" className="btn btn-primary l-btn-xl magnetic">
                   Create account <Icon icon={ArrowRight02Icon} size={20} />
                 </Link>
-                <Link to="/login" className="btn btn-ghost l-btn-xl">Log in</Link>
+                <Link to="/explore" className="btn btn-ghost l-btn-xl">Explore posts</Link>
               </div>
               <div className="hero-visual" data-speed="0.88">
                 <div className="graph-tilt">
@@ -670,7 +649,7 @@ export default function Landing() {
           <footer className="l-footer">
             <div className="l-wrap l-footer-grid">
               <div className="l-footer-brand">
-                <img src={logo} alt="UptoSkills" />
+                <Logo />
                 <p>Social Networking and Academic Research Platform, built at UptoSkills.</p>
               </div>
               <nav className="l-footer-col" aria-label="Platform">

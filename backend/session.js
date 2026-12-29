@@ -14,7 +14,7 @@ export function createSessionToken(userId, sessionId, secret, remember = true) {
 
 export function verifySessionToken(token, secret) {
   const payload = jwt.verify(token, secret, { algorithms: ['HS256'] })
-  if (typeof payload.sub !== 'string' || !/^\d+$/.test(payload.sub) ||
+  if (payload.purpose !== undefined || typeof payload.sub !== 'string' || !/^\d+$/.test(payload.sub) ||
       typeof payload.jti !== 'string' || !SESSION_ID_PATTERN.test(payload.jti)) {
     throw new Error('Invalid session token')
   }
