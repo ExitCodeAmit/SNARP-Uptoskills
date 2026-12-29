@@ -13,10 +13,11 @@ import {
   groupStories, mp4Duration, parseOverlay, sniffVideo, splitVideo,
   STORY_ACTIVE_LIMIT, STORY_BACKGROUNDS, STORY_IMAGE_MAX_BYTES, STORY_KINDS, STORY_VIDEO_MAX_BYTES, STORY_VIDEO_MAX_SECONDS,
 } from './story.js'
-import { DEFAULT_MAX_PDF_BYTES, isPdf, validatePaperSubmission } from './paper.js'
+import { DEFAULT_MAX_PDF_BYTES, inspectPdfUpload, isPdf, pdfUploadFileFilter, validatePaperSubmission } from './paper.js'
 import { checkSuspension, EVIDENCE_LIMITS, evidenceKind, notify, REPORT_STATUSES, reportAction, reportActionProblem, SUSPENSION_MESSAGE, SUSPENSION_THRESHOLD, validateReport, WARNING_MESSAGE } from './contentReports.js'
 import { createStoryRouter, storyAudienceSql } from './stories/routes.js'
 import { analysePdf } from './pdf-analysis.js'
+import { buildErrorValidationReport, buildValidationReport, mapPdfErrorToHttp } from './pdf-validation.js'
 import { rankRecommendations } from './recommendations.js'
 import { createSessionToken, REMEMBERED_SESSION_SECONDS, TEMPORARY_SESSION_SECONDS, verifySessionToken } from './session.js'
 import { FAILED_ALERT_THRESHOLD, isNewSignIn, LOGIN_EVENT_KINDS, networkOf, NEW_SIGNIN_LOOKBACK_DAYS, normalizeIp, TWO_STEP_ALERT_THRESHOLD } from './security.js'
@@ -288,7 +289,7 @@ const passwordLimiter = rateLimit({
 })
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 20, fieldSize: 64 * 1024 } })
-const paperUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PDF_BYTES, files: 1 } })
+const paperUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PDF_BYTES, files: 1 }, fileFilter: pdfUploadFileFilter })
 
 const publicUser = ({
   id, name, email, role, created_at, profile_image_id,
@@ -4020,17 +4021,35 @@ const analyseLimiter = rateLimit({
 })
 
 app.post('/api/papers/analyze', auth, requireAuthor, analyseLimiter, paperUpload.single('pdf'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Choose a PDF to analyse', field: 'pdf' })
-  if (!isPdf(req.file.buffer)) return res.status(400).json({ error: 'The selected file is not a valid PDF', field: 'pdf' })
+  const fileValidation = inspectPdfUpload(req.file, MAX_PDF_BYTES)
+  if (fileValidation.status === 'Failed') {
+    const first = fileValidation.errors[0] ?? { code: 'invalid_pdf', message: 'The selected file is not a valid PDF' }
+    const message = first.code === 'missing'
+      ? 'Choose a PDF to analyse'
+      : first.code === 'invalid_pdf'
+        ? 'The selected file is not a valid PDF'
+        : first.message
+    return res.status(400).json({
+      error: message,
+      code: first.code,
+      field: 'pdf',
+      validation_report: buildErrorValidationReport({ fileValidation, errorCode: first.code, errorMessage: message }),
+    })
+  }
   try {
-    res.json(await analysePdf(req.file.buffer))
+    const analysis = await analysePdf(req.file.buffer)
+    const validation_report = buildValidationReport({ fileValidation, analysis })
+    res.json({ ...analysis, validation_report })
   } catch (err) {
-    if (err.code === 'busy') return res.status(503).json({ error: 'The server is reading other PDFs. Try again in a few seconds.' })
-    log('warn', 'pdf_analysis_failed', { reason: err.code ?? 'error', message: err.message })
-    const message = err.code === 'timeout'
-      ? 'This PDF took too long to read. Fill in the details by hand.'
-      : 'We could not read this PDF. It may be damaged or protected; fill in the details by hand.'
-    res.status(422).json({ error: message })
+    const mapped = mapPdfErrorToHttp(err)
+    if (mapped.status === 503) return res.status(503).json({ error: mapped.message, code: mapped.code })
+    if (mapped.status >= 422) log('warn', 'pdf_analysis_failed', { reason: mapped.code, message: err.message })
+    res.status(mapped.status).json({
+      error: mapped.message,
+      code: mapped.code,
+      field: 'pdf',
+      validation_report: buildErrorValidationReport({ fileValidation, errorCode: mapped.code, errorMessage: mapped.message }),
+    })
   }
 })
 
@@ -4073,6 +4092,24 @@ app.post('/api/papers/submit', auth, requireAuthor, writeLimiter, paperUpload.si
     throw err
   }
 
+  // Validate PDF readability & structure (blocks invalid/empty/corrupted/encrypted PDFs; allows missing sections with warnings).
+  const fileValidation = inspectPdfUpload(req.file, MAX_PDF_BYTES)
+  let validationReport = null
+  try {
+    const analysis = await analysePdf(paper.pdfData)
+    validationReport = buildValidationReport({ fileValidation, analysis })
+  } catch (err) {
+    const mapped = mapPdfErrorToHttp(err)
+    if (mapped.status === 503) return res.status(503).json({ error: mapped.message, code: mapped.code })
+    log('warn', 'pdf_submit_validation_failed', { reason: mapped.code, message: err.message })
+    return res.status(mapped.status).json({
+      error: mapped.message,
+      code: mapped.code,
+      field: 'pdf',
+      validation_report: buildErrorValidationReport({ fileValidation, errorCode: mapped.code, errorMessage: mapped.message }),
+    })
+  }
+
   // Duplicate detection: the same PDF file, the same text (normalized) or the same DOI cannot be submitted twice.
   const fHash = fileHash(paper.pdfData)
   let cHash = null
@@ -4081,21 +4118,34 @@ app.post('/api/papers/submit', auth, requireAuthor, writeLimiter, paperUpload.si
     pdfText = await extractPdfText(paper.pdfData)
     cHash = contentHash(pdfText)
   } catch {
-    return res.status(400).json({ error: 'The uploaded PDF is corrupted, password-protected, or unreadable.', field: 'pdf' })
+    return res.status(422).json({
+      error: 'The uploaded PDF is corrupted, password-protected, or unreadable.',
+      code: 'corrupted',
+      field: 'pdf',
+      validation_report: buildErrorValidationReport({
+        fileValidation,
+        errorCode: 'corrupted',
+        errorMessage: 'The uploaded PDF is corrupted, password-protected, or unreadable.',
+      }),
+    })
   }
   const duplicate = { status: 409, body: { code: 'DUPLICATE_PAPER', error: 'This research paper has already been submitted to SNARP.', message: 'This research paper has already been submitted to SNARP.' } }
   const dupCheck = await checkDuplicate(pool, { fileHash: fHash, contentHash: cHash, doi: normalizeDoi(paper.doi) })
   if (dupCheck.isDuplicate) return res.status(duplicate.status).json(duplicate.body)
 
+  const pageCount = Number.isInteger(validationReport?.page_count) && validationReport.page_count >= 0
+    ? validationReport.page_count
+    : null
   let inserted
   try {
     inserted = await pool.query(
       `INSERT INTO papers
          (user_id, title, abstract, doi, domain, tags, authors, pdf_data, pdf_filename,
-          pdf_content_type, pdf_size, additional_notes, idempotency_key, status, file_hash, content_hash, publication_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, 'application/pdf', $10, $11, $12, $13, $14, $15, $16)
+          pdf_content_type, pdf_size, additional_notes, idempotency_key, status, file_hash, content_hash, publication_date,
+          validation_report, page_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, 'application/pdf', $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18)
        ON CONFLICT (user_id, idempotency_key) DO NOTHING
-       RETURNING id, title, status, created_at`,
+       RETURNING id, title, status, created_at, page_count, validation_report`,
       [
         req.userId,
         paper.title,
@@ -4113,6 +4163,8 @@ app.post('/api/papers/submit', auth, requireAuthor, writeLimiter, paperUpload.si
         fHash,
         cHash,
         paper.publicationDate,
+        validationReport ? JSON.stringify(validationReport) : null,
+        pageCount,
       ]
     )
   } catch (err) {
@@ -4128,7 +4180,7 @@ app.post('/api/papers/submit', auth, requireAuthor, writeLimiter, paperUpload.si
   if (result) watchInBackground(saveFingerprint(pool, result.id, pdfText), 'paper_fingerprint_failed')
   if (!result && idempotencyKey) {
     const existing = await pool.query(
-      'SELECT id, title, status, created_at FROM papers WHERE user_id = $1 AND idempotency_key = $2',
+      'SELECT id, title, status, created_at, page_count, validation_report FROM papers WHERE user_id = $1 AND idempotency_key = $2',
       [req.userId, idempotencyKey]
     )
     result = existing.rows[0]
@@ -4144,7 +4196,14 @@ app.post('/api/papers/submit', auth, requireAuthor, writeLimiter, paperUpload.si
     ).catch((err) => log('error', 'coauthor_notify_failed', { paperId: result.id, code: err.code }))
   }
 
-  res.status(statusCode).json({ id: result.id, title: result.title, status: result.status, submittedAt: result.created_at })
+  res.status(statusCode).json({
+    id: result.id,
+    title: result.title,
+    status: result.status,
+    submittedAt: result.created_at,
+    page_count: result.page_count ?? pageCount,
+    validation_report: result.validation_report ?? validationReport,
+  })
 })
 
 const likePattern = (q) => `%${q.replace(/[\\%_]/g, '\\$&')}%`
@@ -4947,6 +5006,22 @@ app.get('/api/papers/:id/pdf', optionalAuth, async (req, res) => {
   const paper = rows[0]
   if (!paper || !canReadPaperPdf(paper, req)) return res.status(404).json({ error: 'Paper not found' })
   sendPdf(res, paper)
+})
+
+app.get('/api/papers/:id/validation', auth, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Paper not found' })
+  const { rows } = await pool.query(
+    'SELECT id, user_id, status, authors, page_count, validation_report FROM papers WHERE id = $1',
+    [req.params.id]
+  )
+  const paper = rows[0]
+  if (!paper || !canReadPaperPdf(paper, req)) return res.status(404).json({ error: 'Paper not found' })
+  if (paper.validation_report == null) return res.status(404).json({ error: 'Validation report not found' })
+  res.json({
+    paper_id: String(paper.id),
+    page_count: paper.page_count,
+    validation_report: paper.validation_report,
+  })
 })
 
 const OPEN_FOR_REVIEW = ['pending', 'under_review']
@@ -6110,7 +6185,11 @@ app.use((err, req, res, _next) => {
     status: err.status || 500,
     code: err.code ?? 'unknown',
   })
-  res.status(err.status || 500).json({ error: err.status ? err.message : 'Server error' })
+  res.status(err.status || 500).json({
+    error: err.status ? err.message : 'Server error',
+    ...(err.status && err.field ? { field: err.field } : {}),
+    ...(err.status && err.code ? { code: err.code } : {}),
+  })
 })
 
 const server = app.listen(PORT, (err) => {

@@ -1,8 +1,9 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { analyseExtracted, extractPdf } from './pdf-analysis.js'
+import { analyseExtracted, classifyPdfError, extractPdf } from './pdf-analysis.js'
 
 try {
   parentPort.postMessage({ result: analyseExtracted(await extractPdf(workerData.data)) })
 } catch (err) {
-  parentPort.postMessage({ error: err?.message ?? 'Could not read PDF' })
+  const { code, message } = classifyPdfError(err)
+  parentPort.postMessage({ error: message, code })
 }

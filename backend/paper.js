@@ -1,7 +1,97 @@
 export const DEFAULT_MAX_PDF_BYTES = 10 * 1024 * 1024
+export const ALLOWED_PDF_MIME_TYPES = new Set(['application/pdf', 'application/x-pdf'])
 
 export function isPdf(buffer) {
   return Buffer.isBuffer(buffer) && buffer.length >= 5 && buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))
+}
+
+export function sanitizePdfFilename(originalname) {
+  return String(originalname || 'paper.pdf')
+    .replace(/\\/g, '/')
+    .split('/')
+    .at(-1)
+    .replace(/[\r\n\0]/g, '')
+    .slice(0, 255) || 'paper.pdf'
+}
+
+export function hasPdfExtension(filename) {
+  return /\.pdf$/i.test(String(filename || '').trim())
+}
+
+export function isAllowedPdfType(originalname, mimetype) {
+  const mime = String(mimetype || '').toLowerCase().split(';')[0].trim()
+  if (ALLOWED_PDF_MIME_TYPES.has(mime)) return true
+  if ((!mime || mime === 'application/octet-stream') && hasPdfExtension(originalname)) return true
+  return false
+}
+
+export function pdfUploadFileFilter(_req, file, cb) {
+  if (!isAllowedPdfType(file?.originalname, file?.mimetype)) {
+    return cb(Object.assign(new Error('Only PDF files are allowed'), {
+      status: 400,
+      field: 'pdf',
+      code: 'INVALID_FILE_TYPE',
+    }))
+  }
+  cb(null, true)
+}
+
+export function validatePdfFile(file, maxPdfBytes = DEFAULT_MAX_PDF_BYTES) {
+  const limit = Number.isSafeInteger(maxPdfBytes) && maxPdfBytes > 0
+    ? Math.min(maxPdfBytes, DEFAULT_MAX_PDF_BYTES)
+    : DEFAULT_MAX_PDF_BYTES
+  if (!file) throw Object.assign(new Error('Choose a PDF to upload'), { field: 'pdf', code: 'missing' })
+  if (!isAllowedPdfType(file.originalname, file.mimetype)) {
+    throw Object.assign(new Error('Only PDF files are allowed'), { field: 'pdf', code: 'invalid_type' })
+  }
+  if (!file.buffer || !Buffer.isBuffer(file.buffer) || file.size === 0 || file.buffer.length === 0) {
+    throw Object.assign(new Error('The uploaded PDF file is empty'), { field: 'pdf', code: 'empty' })
+  }
+  if (file.size > limit || file.buffer.length > limit) {
+    throw Object.assign(new Error(`PDF must be ${Math.floor(limit / 1024 / 1024)} MB or smaller`), { field: 'pdf', code: 'too_large' })
+  }
+  if (!isPdf(file.buffer)) {
+    throw Object.assign(new Error('The uploaded file is not a valid PDF'), { field: 'pdf', code: 'invalid_pdf' })
+  }
+  return {
+    filename: sanitizePdfFilename(file.originalname),
+    pdfSize: file.buffer.length,
+    mimeType: String(file.mimetype || 'application/pdf').toLowerCase().split(';')[0].trim() || 'application/pdf',
+    pdfData: file.buffer,
+  }
+}
+
+export function inspectPdfUpload(file, maxPdfBytes = DEFAULT_MAX_PDF_BYTES) {
+  const limit = Number.isSafeInteger(maxPdfBytes) && maxPdfBytes > 0
+    ? Math.min(maxPdfBytes, DEFAULT_MAX_PDF_BYTES)
+    : DEFAULT_MAX_PDF_BYTES
+  const errors = []
+  const mimeType = String(file?.mimetype || '').toLowerCase().split(';')[0].trim() || 'unknown'
+  const filename = file ? sanitizePdfFilename(file.originalname) : ''
+  const size = file ? Math.max(Number(file.size || 0), Buffer.isBuffer(file.buffer) ? file.buffer.length : 0) : 0
+  const hasExtension = file ? hasPdfExtension(file.originalname) : false
+  const hasValidMime = file ? isAllowedPdfType(file.originalname, file.mimetype) : false
+  const hasMagicHeader = file ? isPdf(file.buffer) : false
+
+  if (!file) {
+    errors.push({ code: 'missing', message: 'No PDF file was uploaded.' })
+  } else {
+    if (!hasValidMime) errors.push({ code: 'invalid_type', message: 'Only PDF files are allowed.' })
+    if (size === 0) errors.push({ code: 'empty', message: 'The uploaded PDF file is empty.' })
+    else if (size > limit) errors.push({ code: 'too_large', message: `PDF must be ${Math.floor(limit / 1024 / 1024)} MB or smaller.` })
+    if (size > 0 && !hasMagicHeader) errors.push({ code: 'invalid_pdf', message: 'The uploaded file does not have a valid PDF signature (%PDF-).' })
+  }
+
+  return {
+    status: errors.length === 0 ? 'Passed' : 'Failed',
+    filename,
+    size_bytes: size,
+    max_size_bytes: limit,
+    mime_type: mimeType,
+    has_pdf_extension: hasExtension,
+    has_valid_signature: hasMagicHeader,
+    errors,
+  }
 }
 
 function readJsonArray(value, field, label) {
@@ -81,15 +171,13 @@ export function validatePaperSubmission(fields, file, maxPdfBytes = DEFAULT_MAX_
     return { title, abstract, doi: doi || null, domain, tags, authors, additionalNotes: additionalNotes || null, filename: null, pdfSize: null, pdfData: null }
   }
   if (!file) throw Object.assign(new Error('Choose a PDF to upload'), { field: 'pdf' })
+  if (file.size === 0 || (Buffer.isBuffer(file.buffer) && file.buffer.length === 0)) {
+    throw Object.assign(new Error('The uploaded PDF file is empty'), { field: 'pdf' })
+  }
   if (file.size > limit) throw Object.assign(new Error(`PDF must be ${Math.floor(limit / 1024 / 1024)} MB or smaller`), { field: 'pdf' })
   if (!isPdf(file.buffer)) throw Object.assign(new Error('The uploaded file is not a valid PDF'), { field: 'pdf' })
 
-  const filename = String(file.originalname || 'paper.pdf')
-    .replace(/\\/g, '/')
-    .split('/')
-    .at(-1)
-    .replace(/[\r\n\0]/g, '')
-    .slice(0, 255) || 'paper.pdf'
+  const filename = sanitizePdfFilename(file.originalname)
 
   return {
     title,

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analyseExtracted, analysePdf } from './pdf-analysis.js'
+import { analyseExtracted, analysePdf, classifyPdfError } from './pdf-analysis.js'
 
 function makePdf(lines, info = {}) {
   const esc = (s) => s.replace(/[\\()]/g, (c) => `\\${c}`)
@@ -72,8 +72,59 @@ test('falls back to PDF metadata when the page has no usable layout', async () =
   assert.deepEqual(result.tags, ['soil carbon', 'climate', 'rainfall'])
 })
 
-test('a broken PDF is reported as unreadable, not thrown as a crash', async () => {
-  await assert.rejects(analysePdf(Buffer.from('%PDF-1.4\nthis is not really a pdf')), { code: 'unreadable' })
+test('a broken PDF is reported as corrupted, not thrown as a crash', async () => {
+  await assert.rejects(analysePdf(Buffer.from('%PDF-1.4\nthis is not really a pdf')), { code: 'corrupted' })
+})
+
+test('empty and non-PDF buffers are rejected before spawning a worker', async () => {
+  await assert.rejects(analysePdf(Buffer.alloc(0)), { code: 'empty' })
+  await assert.rejects(analysePdf(Buffer.from('<html>not a pdf</html>')), { code: 'invalid_pdf' })
+})
+
+test('encrypted / password-protected PDF is classified as password_protected', async () => {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>',
+    '<< /Filter /Standard /V 1 /R 2 /O <0000000000000000000000000000000000000000000000000000000000000000> /U <0000000000000000000000000000000000000000000000000000000000000000> /P -4 >>',
+  ]
+  let out = '%PDF-1.4\n'
+  const offsets = []
+  objects.forEach((body, i) => { offsets.push(Buffer.byteLength(out)); out += `${i + 1} 0 obj\n${body}\nendobj\n` })
+  const xref = Buffer.byteLength(out)
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 4 0 R /ID [<01020304> <01020304>] >>\nstartxref\n${xref}\n%%EOF\n`
+  await assert.rejects(analysePdf(Buffer.from(out, 'latin1')), { code: 'password_protected' })
+  assert.equal(classifyPdfError({ name: 'PasswordException', message: 'No password given' }).code, 'password_protected')
+})
+
+test('scanned / image-only PDF is flagged with is_scanned and needs_ocr', async () => {
+  const pdf = makePdf([])
+  const result = await analysePdf(pdf)
+  assert.equal(result.pages, 1)
+  assert.equal(result.text_found, false)
+  assert.equal(result.readability.status, 'empty')
+  assert.equal(result.readability.is_scanned, true)
+  assert.equal(result.readability.needs_ocr, true)
+  assert.equal(result.readability.readable_pages, 0)
+  assert.equal(result.readability.empty_pages, 1)
+})
+
+test('valid readable PDF reports page readability details', async () => {
+  let y = 720
+  const line = (text, size) => { const l = { text, size, y }; y -= size + 8; return l }
+  const pdf = makePdf([
+    line('A Valid Paper Title', 18),
+    line('Abstract', 11),
+    ...ABSTRACT_LINES.map((t) => line(t, 10)),
+  ])
+  const result = await analysePdf(pdf)
+  assert.equal(result.readability.status, 'readable')
+  assert.equal(result.readability.total_pages, 1)
+  assert.equal(result.readability.readable_pages, 1)
+  assert.equal(result.readability.unreadable_pages, 0)
+  assert.equal(result.readability.is_scanned, false)
+  assert.equal(result.readability.needs_ocr, false)
 })
 
 test('heuristics: generated tags, hyphen repair and filename titles are ignored', () => {

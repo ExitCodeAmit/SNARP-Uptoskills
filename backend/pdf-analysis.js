@@ -1,13 +1,59 @@
 import { Worker } from 'node:worker_threads'
+import { extractReferences, validatePaperStructure } from './pdf-validation.js'
 
 const PAGES_TO_READ = 5
+export const MAX_PAGES_TO_CHECK = 50
+export const MAX_EXTRACTED_CHARS = 300_000
+export const SCANNED_CHARS_PER_PAGE_THRESHOLD = 30
 const ANALYSIS_TIMEOUT_MS = 15000
 const MAX_CONCURRENT = 3
 
+export function classifyPdfError(err) {
+  const name = String(err?.name || '')
+  const message = String(err?.message || 'Could not read PDF')
+  const code = err?.code
+  if (
+    name === 'PasswordException' ||
+    code === 'password_protected' ||
+    /password|encrypted|no password given|incorrect password/i.test(message)
+  ) {
+    return {
+      code: 'password_protected',
+      message: 'This PDF is password-protected. Please remove the password and upload an unlocked copy.',
+    }
+  }
+  if (
+    name === 'InvalidPDFException' ||
+    name === 'FormatError' ||
+    name === 'MissingPDFException' ||
+    code === 'corrupted' ||
+    /invalid pdf|bad xref|corrupt|not a pdf|missing catalog|no root|malformed|unexpected end|stream.*error|invalid root/i.test(message)
+  ) {
+    return {
+      code: 'corrupted',
+      message: 'This PDF appears to be corrupted or damaged and cannot be read.',
+    }
+  }
+  if (code === 'empty') {
+    return { code: 'empty', message: 'The uploaded PDF file is empty.' }
+  }
+  if (code === 'invalid_pdf') {
+    return { code: 'invalid_pdf', message: 'The uploaded file is not a valid PDF.' }
+  }
+  return { code: 'unreadable', message }
+}
+
 export async function extractPdf(buffer) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer ?? [])
+  if (bytes.byteLength === 0) {
+    throw Object.assign(new Error('The uploaded PDF file is empty.'), { code: 'empty' })
+  }
+  if (bytes.byteLength < 5 || String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') {
+    throw Object.assign(new Error('The uploaded file is not a valid PDF.'), { code: 'invalid_pdf' })
+  }
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const task = pdfjs.getDocument({
-    data: new Uint8Array(buffer),
+    data: bytes,
     isEvalSupported: false,
     disableFontFace: true,
     useSystemFonts: false,
@@ -17,19 +63,97 @@ export async function extractPdf(buffer) {
   const doc = await task.promise
   try {
     const { info = {} } = await doc.getMetadata().catch(() => ({}))
+    const totalPages = doc.numPages
+    const pagesToCheck = Math.min(totalPages, MAX_PAGES_TO_CHECK)
     const lines = []
-    const pageCount = Math.min(doc.numPages, PAGES_TO_READ)
-    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-      const page = await doc.getPage(pageNumber)
-      const height = page.getViewport({ scale: 1 }).height
-      const content = await page.getTextContent()
-      lines.push(...groupLines(content.items, pageNumber, height))
-      page.cleanup()
+    const allLines = []
+    const pageErrors = []
+    let readablePages = 0
+    let unreadablePages = 0
+    let emptyPages = 0
+    let totalChars = 0
+    let truncated = totalPages > MAX_PAGES_TO_CHECK
+
+    for (let pageNumber = 1; pageNumber <= pagesToCheck; pageNumber++) {
+      if (totalChars >= MAX_EXTRACTED_CHARS) {
+        truncated = true
+        break
+      }
+      let page = null
+      try {
+        page = await doc.getPage(pageNumber)
+        const content = await page.getTextContent()
+        const pageText = content.items
+          .filter((item) => typeof item.str === 'string' && item.str.trim())
+          .map((item) => item.str)
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+        const remaining = Math.max(0, MAX_EXTRACTED_CHARS - totalChars)
+        const countedChars = Math.min(pageText.length, remaining)
+        totalChars += countedChars
+        if (pageText.length > remaining) truncated = true
+        if (pageText.length > 0) readablePages += 1
+        else emptyPages += 1
+
+        const height = page.getViewport({ scale: 1 }).height
+        const pageLines = groupLines(content.items, pageNumber, height)
+        if (pageNumber <= PAGES_TO_READ) lines.push(...pageLines)
+        if (remaining > 0) {
+          let lineChars = 0
+          for (const line of pageLines) {
+            if (lineChars >= remaining) {
+              truncated = true
+              break
+            }
+            allLines.push(line)
+            lineChars += line.text.length + 1
+          }
+        }
+      } catch (pageErr) {
+        unreadablePages += 1
+        if (pageErrors.length < 10) {
+          pageErrors.push({ page: pageNumber, message: String(pageErr?.message || 'Page could not be read').slice(0, 200) })
+        }
+      } finally {
+        page?.cleanup()
+      }
     }
+
+    const pagesChecked = readablePages + emptyPages + unreadablePages
+    if (totalPages > 0 && pagesChecked > 0 && unreadablePages === pagesChecked) {
+      throw Object.assign(new Error('All checked PDF pages failed to read. The file may be corrupted.'), { code: 'corrupted' })
+    }
+
+    const avgCharsPerPage = pagesChecked > 0 ? Math.round(totalChars / pagesChecked) : 0
+    const isScanned = totalPages > 0 && totalChars < 200 && avgCharsPerPage < SCANNED_CHARS_PER_PAGE_THRESHOLD
+    const readabilityStatus = unreadablePages > 0
+      ? 'partial'
+      : totalChars === 0
+        ? 'empty'
+        : isScanned
+          ? 'scanned'
+          : 'readable'
+
     return {
       info: { title: info.Title ?? '', author: info.Author ?? '', subject: info.Subject ?? '', keywords: info.Keywords ?? '' },
       lines,
-      pages: doc.numPages,
+      allLines,
+      pages: totalPages,
+      readability: {
+        status: readabilityStatus,
+        total_pages: totalPages,
+        pages_checked: pagesChecked,
+        readable_pages: readablePages,
+        unreadable_pages: unreadablePages,
+        empty_pages: emptyPages,
+        page_errors: pageErrors,
+        total_chars: totalChars,
+        avg_chars_per_page: avgCharsPerPage,
+        is_scanned: isScanned,
+        needs_ocr: isScanned,
+        truncated,
+      },
     }
   } finally {
     await task.destroy()
@@ -351,8 +475,11 @@ function guessDomain(text) {
   return best?.domain ?? ''
 }
 
-export function analyseExtracted({ info = {}, lines = [], pages = 0 }) {
-  const textFound = lines.reduce((n, l) => n + l.text.length, 0) >= 200
+export function analyseExtracted({ info = {}, lines = [], allLines = null, pages = 0, readability = null }) {
+  const validationLines = Array.isArray(allLines) && allLines.length ? allLines : lines
+  const lineChars = lines.reduce((n, l) => n + l.text.length, 0)
+  const totalChars = readability ? readability.total_chars : lineChars
+  const textFound = totalChars >= 200
   const title = findTitle(lines, info)
   const abstract = findAbstract(lines, info, title.endLine)
   const keywords = findKeywords(lines, info)
@@ -361,9 +488,35 @@ export function analyseExtracted({ info = {}, lines = [], pages = 0 }) {
     : { value: realAbstract ? generateTags(title.value, abstract.value) : bodyTags(lines, title.value), source: 'generated' }
   const authors = findAuthors(lines, info, title.endLine, abstract.index)
   const domain = guessDomain([title.value, title.value, title.value, abstract.value, keywords.value.join(' '), lines.map((l) => l.text).join(' ').slice(0, 30000)].join(' '))
+  const resolvedReadability = readability ?? {
+    status: pages === 0 || lineChars === 0 ? 'empty' : lineChars < 200 ? 'scanned' : 'readable',
+    total_pages: pages,
+    pages_checked: Math.min(pages, PAGES_TO_READ),
+    readable_pages: lineChars > 0 ? Math.min(pages, PAGES_TO_READ) : 0,
+    unreadable_pages: 0,
+    empty_pages: lineChars === 0 ? Math.min(pages, PAGES_TO_READ) : 0,
+    page_errors: [],
+    total_chars: lineChars,
+    avg_chars_per_page: pages > 0 ? Math.round(lineChars / Math.min(pages, PAGES_TO_READ)) : 0,
+    is_scanned: pages > 0 && lineChars < 200,
+    needs_ocr: pages > 0 && lineChars < 200,
+    truncated: pages > PAGES_TO_READ,
+  }
+  const references = extractReferences(validationLines)
+  const sources = { title: title.source, abstract: abstract.source, authors: authors.source, tags: tags.value.length ? tags.source : null }
+  const sections = validatePaperStructure({
+    lines: validationLines,
+    title: title.value,
+    abstract: abstract.value,
+    keywords: keywords.value,
+    sources,
+    readability: resolvedReadability,
+    references,
+  })
   return {
     pages,
     text_found: textFound,
+    readability: resolvedReadability,
     title: title.value,
     abstract: abstract.value,
     authors: authors.value,
@@ -371,19 +524,28 @@ export function analyseExtracted({ info = {}, lines = [], pages = 0 }) {
     doi: findDoi(lines, info),
     domain,
     notes: findNotes(lines, pages),
-    sources: { title: title.source, abstract: abstract.source, authors: authors.source, tags: tags.value.length ? tags.source : null },
+    sources,
     looks_like_paper: abstract.source === 'text' || authors.source === 'text' || keywords.source === 'text',
+    references,
+    sections,
   }
 }
 
 let running = 0
 
 export function analysePdf(buffer, { timeoutMs = ANALYSIS_TIMEOUT_MS } = {}) {
+  const bytes = buffer instanceof Uint8Array ? buffer : Buffer.from(buffer ?? [])
+  if (bytes.byteLength === 0) {
+    return Promise.reject(Object.assign(new Error('The uploaded PDF file is empty.'), { code: 'empty' }))
+  }
+  if (bytes.byteLength < 5 || String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') {
+    return Promise.reject(Object.assign(new Error('The uploaded file is not a valid PDF.'), { code: 'invalid_pdf' }))
+  }
   if (running >= MAX_CONCURRENT) return Promise.reject(Object.assign(new Error('Analysis is busy'), { code: 'busy' }))
   running++
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./pdf-analysis-worker.js', import.meta.url), {
-      workerData: { data: new Uint8Array(buffer) },
+      workerData: { data: new Uint8Array(bytes) },
       resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 64 },
     })
     let settled = false
@@ -396,10 +558,18 @@ export function analysePdf(buffer, { timeoutMs = ANALYSIS_TIMEOUT_MS } = {}) {
       fn(value)
     }
     const timer = setTimeout(() => finish(reject, Object.assign(new Error('PDF analysis timed out'), { code: 'timeout' })), timeoutMs)
-    worker.once('message', (message) => (message.error
-      ? finish(reject, Object.assign(new Error(message.error), { code: 'unreadable' }))
-      : finish(resolve, message.result)))
-    worker.once('error', (err) => finish(reject, Object.assign(err, { code: 'unreadable' })))
+    worker.once('message', (message) => {
+      if (message.error) {
+        const classified = classifyPdfError({ message: message.error, code: message.code })
+        finish(reject, Object.assign(new Error(classified.message), { code: classified.code }))
+      } else {
+        finish(resolve, message.result)
+      }
+    })
+    worker.once('error', (err) => {
+      const classified = classifyPdfError(err)
+      finish(reject, Object.assign(new Error(classified.message), { code: classified.code }))
+    })
     worker.once('exit', (code) => finish(reject, Object.assign(new Error(`PDF worker exited with code ${code}`), { code: 'unreadable' })))
   })
 }

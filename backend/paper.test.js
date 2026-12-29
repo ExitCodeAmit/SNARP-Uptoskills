@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isPdf, validatePaperSubmission } from './paper.js'
+import { isAllowedPdfType, isPdf, inspectPdfUpload, pdfUploadFileFilter, validatePaperSubmission, validatePdfFile } from './paper.js'
 
 const fields = {
   title: 'A useful research paper',
@@ -53,4 +53,43 @@ test('rejects invalid DOI, malformed authors, oversized and non-PDF uploads', ()
 test('sanitizes path components from the uploaded filename', () => {
   const result = validatePaperSubmission(fields, { ...file, originalname: '..\\private\\paper.pdf' })
   assert.equal(result.filename, 'paper.pdf')
+})
+
+test('rejects empty PDF uploads in both metadata and file validators', () => {
+  const empty = { originalname: 'empty.pdf', mimetype: 'application/pdf', size: 0, buffer: Buffer.alloc(0) }
+  assert.throws(() => validatePaperSubmission(fields, empty), { field: 'pdf' })
+  assert.throws(() => validatePdfFile(empty), { field: 'pdf', code: 'empty' })
+  const report = inspectPdfUpload(empty)
+  assert.equal(report.status, 'Failed')
+  assert.equal(report.errors[0].code, 'empty')
+})
+
+test('file filter allows valid PDF MIME/extensions and blocks non-PDF files', () => {
+  assert.equal(isAllowedPdfType('paper.pdf', 'application/pdf'), true)
+  assert.equal(isAllowedPdfType('paper.pdf', 'application/octet-stream'), true)
+  assert.equal(isAllowedPdfType('notes.txt', 'text/plain'), false)
+  assert.equal(isAllowedPdfType('photo.png', 'image/png'), false)
+
+  let okResult = null
+  pdfUploadFileFilter({}, { originalname: 'paper.pdf', mimetype: 'application/pdf' }, (err, ok) => { okResult = { err, ok } })
+  assert.equal(okResult.err, null)
+  assert.equal(okResult.ok, true)
+
+  let badResult = null
+  pdfUploadFileFilter({}, { originalname: 'virus.exe', mimetype: 'application/x-msdownload' }, (err, ok) => { badResult = { err, ok } })
+  assert.equal(badResult.err?.code, 'INVALID_FILE_TYPE')
+  assert.equal(badResult.err?.field, 'pdf')
+})
+
+test('inspectPdfUpload reports non-PDF disguised as .pdf and oversized files', () => {
+  const fake = { originalname: 'fake.pdf', mimetype: 'application/pdf', size: 12, buffer: Buffer.from('not a pdf!!!') }
+  const fakeReport = inspectPdfUpload(fake)
+  assert.equal(fakeReport.status, 'Failed')
+  assert.equal(fakeReport.has_valid_signature, false)
+  assert.equal(fakeReport.errors[0].code, 'invalid_pdf')
+
+  const big = { originalname: 'huge.pdf', mimetype: 'application/pdf', size: 10 * 1024 * 1024 + 1, buffer: Buffer.alloc(0) }
+  const bigReport = inspectPdfUpload({ ...big, buffer: Buffer.from('%PDF-1.4\n') })
+  assert.equal(bigReport.status, 'Failed')
+  assert.ok(bigReport.errors.some((e) => e.code === 'too_large'))
 })
