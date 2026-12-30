@@ -53,6 +53,8 @@
 .saved-card-top time { color: var(--text-3); font-size: .78rem; }
 
 .saved-remove { margin-left: auto; color: var(--orange-ink); }
+/* An older rule in index.css moves this button off the card; keep it in the card header. */
+.saved-card-top .saved-remove { position: static; }
 
 .saved-card-image { display: block; flex: none; width: 100%; height: 160px; object-fit: cover; background: var(--raised); }
 
@@ -130,7 +132,21 @@
 
 .saved-search input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font-size: .9rem; }
 
-.saved-sort { flex: none; height: 42px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--surface); box-shadow: var(--b-card); color: var(--text-2); font: inherit; font-size: .84rem; }
+.saved-heading { display: flex; align-items: flex-start; gap: 14px; }
+.saved-heading > .page-head { flex: 1; min-width: 0; }
+.saved-heading-icon { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--raised); color: var(--text); }
+@media (max-width: 600px) { .saved-heading-icon { display: none; } }
+.saved-dropdown { position: relative; flex: none; }
+.saved-dropdown-trigger, .saved-dropdown-menu button { display: flex; align-items: center; gap: 9px; border: 0; font: inherit; font-size: .84rem; cursor: pointer; white-space: nowrap; }
+.saved-dropdown-trigger { width: 100%; min-width: 180px; height: 42px; padding: 0 13px; border-radius: 8px; background: var(--surface); box-shadow: var(--b-card); color: var(--text); }
+.saved-dropdown-trigger span, .saved-dropdown-menu span { flex: 1; text-align: left; }
+.saved-dropdown-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 100%; padding: 6px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 32px rgba(16, 24, 40, .18); }
+.saved-dropdown.align-right .saved-dropdown-menu { left: auto; right: 0; }
+.saved-dropdown-menu button { width: 100%; padding: 9px 10px; border-radius: 6px; background: transparent; color: var(--text-2); }
+.saved-dropdown-menu button:hover, .saved-dropdown-menu button[aria-selected="true"] { background: var(--raised); color: var(--text); }
+.saved-dropdown-check { visibility: hidden; }
+.saved-dropdown-trigger:disabled { opacity: .45; cursor: default; }
+.saved-dropdown-menu button[aria-selected="true"] .saved-dropdown-check { visibility: visible; }
 
 .saved-folder-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
 
@@ -155,8 +171,14 @@
 
   .saved-types button { flex: 1; }
 
-  .saved-search { flex: 1 1 0; }
+  .saved-search { order: -1; flex: 1 1 100%; }
+  .saved-dropdown { flex: 1 1 0; min-width: 0; }
+  .saved-dropdown-trigger { min-width: 0; padding: 0 9px; }
+  .saved-dropdown-trigger span { overflow: hidden; text-overflow: ellipsis; }
 
 
   .saved-page { padding-bottom: 88px; }
 }
+
+.saved-page mark { padding: 0 1px; border-radius: 3px; background: #ffe58a; color: #18181b; }
+.saved-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; color: var(--text-3); font-size: .84rem; }

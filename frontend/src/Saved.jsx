@@ -4,12 +4,14 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight, ArrowSquareOut, BookmarkSimple, Check, FilePdf, Folder,
   FolderSimpleDashed, MagnifyingGlass, PencilSimple, Plus, Trash, Warning, X,
+  CalendarBlank, ChatCircleText, ClockCounterClockwise, FileText, SortAscending, SortDescending, SquaresFour,
 } from '@phosphor-icons/react'
 import { api, apiBlob } from './api'
 import { Avatar, PageHeader } from './components/ui'
 import { Overlay, PdfReader } from './components/Overlay'
 import ConfirmDialog from './components/ConfirmDialog'
 import SavedToast from './components/SavedToast'
+import SavedDropdown from './components/SavedDropdown'
 import { timeAgo } from './format'
 import { useLoginGate } from './login-gate'
 import './Saved.css'
@@ -167,7 +169,22 @@ function MoveDialog({ item, folders, onClose, onMoved }) {
   )
 }
 
-function SavedCard({ item, onRemove, onMove, onOpenPdf }) {
+// Marks every place where the searched text appears.
+function Highlight({ text, query }) {
+  const value = String(text ?? '')
+  if (!query) return value
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // split() with a capture group puts the matches at the odd positions.
+  return value.split(new RegExp(`(${escaped})`, 'gi')).map((part, index) => (index % 2 ? <mark key={index}>{part}</mark> : part))
+}
+
+// Long text is cut off on the card, so start near the first match when it is far down.
+const excerpt = (text, query) => {
+  const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1
+  return at > 120 ? `…${text.slice(at - 60)}` : text
+}
+
+function SavedCard({ item, query, onRemove, onMove, onOpenPdf }) {
   const content = item.content
   const isPost = item.item_type === 'post'
   const authors = isPost ? [] : (content.authors ?? []).map((author) => typeof author === 'string' ? author : author.name).filter(Boolean)
@@ -176,7 +193,7 @@ function SavedCard({ item, onRemove, onMove, onOpenPdf }) {
       <div className="saved-card-top">
         <span className={`tag ${isPost ? 'tag-orange' : 'tag-blue'}`}>{isPost ? 'Post' : 'Paper'}</span>
         <time>{timeAgo(content.published_at ?? content.created_at)}</time>
-        <button className="icon-btn saved-remove" onClick={() => onRemove(item.id)} aria-label="Remove from saved" title="Remove from saved"><BookmarkSimple size={19} weight="fill" /></button>
+        <button className="icon-btn saved-remove" onClick={() => onRemove(item)} aria-label="Remove from saved" title="Remove from saved"><BookmarkSimple size={19} weight="fill" /></button>
       </div>
       {isPost && content.image_id && <img className="saved-card-image" src={`/api/images/${content.image_id}`} alt="" loading="lazy" />}
       <div className="saved-card-body">
@@ -184,16 +201,16 @@ function SavedCard({ item, onRemove, onMove, onOpenPdf }) {
           <>
             <Link className="saved-author" to={`/users/${content.user_id}`}>
               <Avatar name={content.author_name} src={content.author_avatar_url} size="sm" />
-              <strong>{content.author_name}</strong>
+              <strong><Highlight text={content.author_name} query={query} /></strong>
             </Link>
-            {content.body ? <p>{content.body}</p> : !content.image_id && <p className="muted-sm">Image post</p>}
+            {content.body ? <p><Highlight text={excerpt(content.body, query)} query={query} /></p> : !content.image_id && <p className="muted-sm">Image post</p>}
           </>
         ) : (
           <>
-            <h3><Link to={`/articles/${content.id}`}>{content.title}</Link></h3>
-            {authors.length > 0 && <p className="saved-card-authors">{authors.join(', ')}</p>}
-            {content.abstract && <p>{content.abstract}</p>}
-            {content.tags?.length > 0 && <div className="saved-card-tags">{content.tags.slice(0, 3).map((tag) => <span className="chip" key={tag}>#{tag}</span>)}</div>}
+            <h3><Link to={`/articles/${content.id}`}><Highlight text={content.title} query={query} /></Link></h3>
+            {authors.length > 0 && <p className="saved-card-authors"><Highlight text={authors.join(', ')} query={query} /></p>}
+            {content.abstract && <p><Highlight text={excerpt(content.abstract, query)} query={query} /></p>}
+            {content.tags?.length > 0 && <div className="saved-card-tags">{content.tags.slice(0, 3).map((tag) => <span className="chip" key={tag}>#<Highlight text={tag} query={query} /></span>)}</div>}
           </>
         )}
       </div>
@@ -210,13 +227,49 @@ function SavedCard({ item, onRemove, onMove, onOpenPdf }) {
   )
 }
 
+const TYPE_OPTIONS = [
+  { value: 'all', label: 'All Items', icon: SquaresFour },
+  { value: 'post', label: 'Saved Posts', icon: ChatCircleText },
+  { value: 'paper', label: 'Research Papers', icon: FileText },
+]
+
+const SORT_OPTIONS = [
+  { value: 'saved', label: 'Recently saved', icon: ClockCounterClockwise },
+  { value: 'savedOldest', label: 'Oldest saved', icon: ClockCounterClockwise },
+  { value: 'newest', label: 'Recently published', icon: CalendarBlank },
+  { value: 'oldest', label: 'Oldest published', icon: CalendarBlank },
+  { value: 'az', label: 'Title: A–Z', icon: SortAscending },
+  { value: 'za', label: 'Title: Z–A', icon: SortDescending },
+]
+
+const published = (item) => new Date(item.content.published_at ?? item.content.created_at)
+// Posts have no title, so they sort by their text.
+const titleOf = (item) => (item.content.title || item.content.body || '').trim()
+
+const SORTERS = {
+  saved: (a, b) => new Date(b.saved_at) - new Date(a.saved_at),
+  savedOldest: (a, b) => new Date(a.saved_at) - new Date(b.saved_at),
+  newest: (a, b) => published(b) - published(a),
+  oldest: (a, b) => published(a) - published(b),
+  az: (a, b) => titleOf(a).localeCompare(titleOf(b)),
+  za: (a, b) => titleOf(b).localeCompare(titleOf(a)),
+}
+
 export function Saved() {
   const [params, setParams] = useSearchParams()
   const [folders, setFolders] = useState([])
   const [items, setItems] = useState([])
   const [query, setQuery] = useState('')
   const [type, setType] = useState(() => (['post', 'paper'].includes(params.get('type')) ? params.get('type') : 'all'))
-  const [sort, setSort] = useState('saved')
+  const [sort, setSort] = useState(() => {
+    try {
+      const stored = localStorage.getItem('snarp-saved-sort')
+      return SORT_OPTIONS.some((option) => option.value === stored) ? stored : 'saved'
+    } catch { return 'saved' }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('snarp-saved-sort', sort) } catch { /* Sorting still works without storage. */ }
+  }, [sort])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [loadFailed, setLoadFailed] = useState(false)
@@ -225,6 +278,7 @@ export function Saved() {
   const [dialog, setDialog] = useState(null)
   const [moving, setMoving] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [removing, setRemoving] = useState(null)
   const [pdf, setPdf] = useState(null)
   useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf.url) }, [pdf])
   const selectedId = params.get('folder')
@@ -240,17 +294,20 @@ export function Saved() {
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
   useEffect(() => { load() }, [selectedId])
 
+  // The main view holds only items with no folder. A search looks through every folder.
+  const inView = useMemo(() => (selectedId || query.trim() ? items : items.filter((item) => item.folder_is_default)), [items, query, selectedId])
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return [...items].filter((item) => {
+    return [...inView].filter((item) => {
       if (type !== 'all' && item.item_type !== type) return false
       if (!q) return true
       const content = item.content
       return [content.title, content.body, content.abstract, content.author_name, content.domain, ...(content.tags ?? [])].filter(Boolean).join(' ').toLowerCase().includes(q)
-    }).sort((a, b) => sort === 'saved' ? new Date(b.saved_at) - new Date(a.saved_at) : sort === 'newest' ? new Date(b.content.created_at) - new Date(a.content.created_at) : new Date(a.content.created_at) - new Date(b.content.created_at))
-  }, [items, query, type, sort])
+    }).sort(SORTERS[sort])
+  }, [inView, query, type, sort])
 
-  const remove = async (id) => { const previous = items; setItems((current) => current.filter((item) => item.id !== id)); try { await api(`/saved/items/${id}`, { method: 'DELETE' }); notify('Removed from saved'); setFolders((current) => current.map((folder) => folder.id === selectedFolder?.id ? { ...folder, item_count: Math.max(0, folder.item_count - 1) } : folder)) } catch (err) { setItems(previous); setError(err.message) } }
+  const remove = async (id) => { const previous = items; const folderId = items.find((item) => item.id === id)?.folder_id; setItems((current) => current.filter((item) => item.id !== id)); try { await api(`/saved/items/${id}`, { method: 'DELETE' }); notify('Removed from saved'); setFolders((current) => current.map((folder) => folder.id === folderId ? { ...folder, item_count: Math.max(0, folder.item_count - 1) } : folder)) } catch (err) { setItems(previous); setError(err.message) } }
   const move = (item) => setMoving(item)
   const deleteFolder = async () => { await api(`/saved/folders/${selectedFolder.id}`, { method: 'DELETE' }); setConfirmDelete(false); setParams({}); notify('Folder deleted') }
   const openPdf = async (paper) => {
@@ -260,29 +317,35 @@ export function Saved() {
 
   const ownFolders = folders.filter((folder) => !folder.is_default)
   const counts = { all: items.length, post: items.filter((item) => item.item_type === 'post').length, paper: items.filter((item) => item.item_type === 'paper').length }
+  // Nothing to list here only because the matching items are inside folders.
+  const inFolders = !selectedId && !query.trim() && !visible.length && counts[type] > 0
   const filtering = query || type !== 'all'
 
   return <div className="page saved-page">
-    <PageHeader title="Collections" sub="Posts and papers you saved to come back to.">
-      <button className="btn btn-primary" onClick={() => setDialog({ type: 'create' })}><Plus size={18} /> New folder</button>
-    </PageHeader>
+    <div className="saved-heading">
+      <span className="saved-heading-icon" aria-hidden="true"><Folder size={28} weight="duotone" /></span>
+      <PageHeader title="Collections" sub="Posts and papers you saved to come back to.">
+        <button className="btn btn-primary" onClick={() => setDialog({ type: 'create' })}><Plus size={18} /> New folder</button>
+      </PageHeader>
+    </div>
     {error && <p className="alert" role="alert">{error}</p>}
 
     <div className="saved-toolbar">
-      <nav className="papers-tabs saved-types" aria-label="Saved type">
-        {[['all', 'All'], ['post', 'Posts'], ['paper', 'Papers']].map(([key, label]) => (
-          <button key={key} type="button" className={type === key ? 'active' : ''} aria-pressed={type === key} onClick={() => setType(key)}>
-            {label}<b>{counts[key]}</b>
-          </button>
-        ))}
-      </nav>
+      <SavedDropdown label="Show" value={type} onChange={setType} options={TYPE_OPTIONS.map((option) => ({ ...option, count: counts[option.value] }))} />
       <label className="saved-search"><MagnifyingGlass size={18} /><input type="search" aria-label="Search saved items" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search saved" /></label>
-      <select className="saved-sort" value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort saved items">
-        <option value="saved">Recently saved</option>
-        <option value="newest">Newest content</option>
-        <option value="oldest">Oldest content</option>
-      </select>
+      <SavedDropdown label="Sort by" value={sort} onChange={setSort} options={SORT_OPTIONS} align="right" disabled={!visible.length} />
     </div>
+
+    {filtering && !loading && !loadFailed && (
+      <div className="saved-filter-row">
+        <span role="status">{inFolders ? '' : `${visible.length} ${visible.length === 1 ? 'result' : 'results'}`}</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setQuery(''); setType('all') }}><X size={14} /> Clear filters</button>
+      </div>
+    )}
+
+    {selectedFolder && (
+      <button type="button" className="btn btn-ghost btn-sm saved-back" onClick={() => setParams({})}>← Back to Collections</button>
+    )}
 
     {ownFolders.length > 0 && (
       <div className="saved-folder-bar" role="group" aria-label="Folders">
@@ -315,21 +378,30 @@ export function Saved() {
           </div>
         )
         : visible.length
-        ? <div className="saved-grid">{visible.map((item) => <SavedCard key={item.id} item={item} onRemove={remove} onMove={move} onOpenPdf={openPdf} />)}</div>
+        ? <div className="saved-grid">{visible.map((item) => <SavedCard key={item.id} item={item} query={query.trim()} onRemove={setRemoving} onMove={move} onOpenPdf={openPdf} />)}</div>
         : (
           <div className="panel saved-empty">
             <div className="saved-empty-icon"><BookmarkSimple size={30} weight="duotone" /></div>
-            <h2>{filtering ? 'Nothing matches yet' : selectedFolder ? `${selectedFolder.name} is empty` : 'You haven’t saved anything yet'}</h2>
-            <p>{filtering ? 'Try another search or filter.' : selectedFolder ? 'Use Move on a saved card, or the menu next to Save, to add things here.' : 'Press Save on any post or paper and it will wait for you here.'}</p>
-            {!selectedFolder && !filtering && <Link className="btn btn-primary" to="/">Browse the feed <ArrowRight size={17} /></Link>}
+            <h2>{inFolders ? 'Your saved items are in folders' : filtering ? 'Nothing matches yet' : selectedFolder ? `${selectedFolder.name} is empty` : 'You haven’t saved anything yet'}</h2>
+            <p>{inFolders ? 'Click a folder above to see them.' : filtering ? 'Try another search or filter.' : selectedFolder ? 'Use Move on a saved card, or the menu next to Save, to add things here.' : 'Press Save on any post or paper and it will wait for you here.'}</p>
+            {!selectedFolder && !filtering && !inFolders && <Link className="btn btn-primary" to="/">Browse the feed <ArrowRight size={17} /></Link>}
           </div>
         )}
     {dialog && <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} onSaved={() => { notify(dialog.type === 'create' ? 'Folder created' : 'Folder renamed'); return load() }} />}
     {moving && <MoveDialog item={moving} folders={folders} onClose={() => setMoving(null)} onMoved={() => { notify('Moved'); return load() }} />}
+    {removing && (
+      <ConfirmDialog
+        title={`Remove this ${removing.item_type === 'post' ? 'post' : 'paper'}?`}
+        message="It leaves your saved list. The original is not deleted."
+        confirmText="Remove"
+        onCancel={() => setRemoving(null)}
+        onConfirm={async () => { await remove(removing.id); setRemoving(null) }}
+      />
+    )}
     {confirmDelete && selectedFolder && (
       <ConfirmDialog
         title={`Delete ${selectedFolder.name}?`}
-        message="The folder is removed. Everything in it stays in All saved."
+        message="The folder is removed. The items in it stay saved and show on the main Collections page."
         confirmText="Delete folder"
         onCancel={() => setConfirmDelete(false)}
         onConfirm={deleteFolder}

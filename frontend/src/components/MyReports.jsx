@@ -27,7 +27,11 @@ export default function MyReports() {
   const { items, total, error } = state
   return (
     <section className="panel settings-section my-reports" aria-label="My reports">
-      <p className="muted-sm">Posts and reels you reported, and what moderators decided. The people you reported are never told it was you.</p>
+      <div className="settings-section-head">
+        <h2>Your reports</h2>
+        <p>Posts and reels you reported, and what moderators decided. The people you reported are never told it was you.</p>
+      </div>
+      <div className="settings-fields">
       {error && <p className="alert" role="alert">{error}</p>}
       {items === null ? <p className="muted-sm">Loading your reports…</p> : items.length === 0 ? (
         <p className="my-reports-empty"><Flag size={22} /> You have not reported anything.</p>
@@ -59,6 +63,7 @@ export default function MyReports() {
       {items && items.length < total && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPage((value) => value + 1)}>Show more</button>
       )}
+      </div>
     </section>
   )
 }
