@@ -8,6 +8,7 @@ import { api, apiBlob, isAdminArea } from '../api'
 import { REPORT_REASON_LABEL, REPORT_STATUS_LABEL } from '../reportReasons'
 import { Avatar, PageHeader } from '../components/ui'
 import PdfAttachment from '../components/PdfAttachment'
+import ModerationFlags from '../components/ModerationFlags'
 import { ExpandableText } from '../components/RichText'
 import { ROLE_LABEL as SITE_ROLE_LABEL, timeAgo } from '../format'
 import PasswordMeter from '../components/PasswordMeter'
@@ -46,9 +47,13 @@ const ACTION_LABEL = {
   'moderator.suspended': 'Suspended moderator', 'moderator.reactivated': 'Reactivated moderator', 'account.role_change': 'Switched account type',
   'account.delete': 'Deleted account', 'account.password_reset': 'Reset password', 'report.review_started': 'Started report review', 'report.verified': 'Verified report', 'report.rejected': 'Rejected report', 'report.content_removed': 'Removed reported content', 'report.warning_issued': 'Issued warning', 'user.auto_suspended': 'Suspended automatically', 'reel.remove': 'Removed reel', 'report.reviewed': 'Resolved report', 'report.dismissed': 'Dismissed report', 'paper_report.reviewed': 'Resolved paper report', 'paper_report.dismissed': 'Dismissed paper report',
   'post.remove': 'Removed post', 'comment.remove': 'Removed comment', 'admin.login': 'Signed in to the desk',
+  'moderation_flag.approved': 'Approved flagged item', 'moderation_flag.rejected': 'Rejected flagged content',
+  'moderation_flag.escalated': 'Escalated flag to Super Admin', 'moderation_flag.dismissed': 'Dismissed flag',
+  'moderation_flag.warned': 'Warned flagged author', 'moderation_flag.removed': 'Removed flagged content',
+  'moderation_flag.scan': 'Ran automated content scan',
   'admin.2fa_enabled': 'Turned on two-step sign-in', 'admin.2fa_disabled': 'Turned off two-step sign-in', 'admin.2fa_backup_codes': 'Made new backup codes', 'admin.2fa_reset': 'Reset two-step sign-in',
 }
-const AUDIT_FILTERS = [['', 'All'], ['paper.', 'Papers'], ['user.', 'Users'], ['moderator.', 'Moderators'], ['account.', 'Accounts'], ['report.', 'Reports'], ['post.', 'Posts']]
+const AUDIT_FILTERS = [['', 'All actions'], ['paper.', 'Papers'], ['user.', 'Users'], ['moderator.', 'Moderators'], ['account.', 'Accounts'], ['report.', 'Reports'], ['moderation_flag.', 'Flagged content'], ['post.', 'Posts']]
 
 function useApi(path) {
   const [nonce, setNonce] = useState(0)
@@ -669,9 +674,10 @@ export function AccessDenied({ title, text }) {
 
 export function ModeratorDashboard() {
   const [params, setParams] = useSearchParams()
-  const tab = ['queue', 'mine', 'reviewed', 'activity', 'reports'].includes(params.get('tab')) ? params.get('tab') : 'queue'
+  const tab = ['queue', 'mine', 'reviewed', 'activity', 'flagged', 'reports'].includes(params.get('tab')) ? params.get('tab') : 'queue'
   const paperId = /^\d+$/.test(params.get('paper') ?? '') ? params.get('paper') : null
   const [notify, toasts] = useToasts()
+  const [ask, dialog] = useConfirm()
   const summary = useApi(`/moderation/summary${query({ v: paperId ? 'detail' : tab })}`)
   const activity = useApi(tab === 'activity' ? '/moderation/activity' : null)
   const go = (next) => setParams(query({ tab: next }).slice(1))
@@ -680,16 +686,19 @@ export function ModeratorDashboard() {
   const views = { queue: 'queue', mine: 'mine', reviewed: 'reviewed_by_me' }
   return (
     <Shell
-      title="Moderator dashboard" kicker="Reading room" sub="Read each submission, check its claims, and decide whether it is ready for the public shelf." toasts={toasts}
+      title="Moderator dashboard" kicker="Reading room" sub="Read each submission, check its claims, and decide whether it is ready for the public shelf." toasts={<>{toasts}{dialog}</>}
       nav={<ConsoleNav label="Moderator sections" active={paperId ? 'queue' : tab} onSelect={go} items={[
         { id: 'queue', label: 'Review queue', short: 'Queue', icon: ClipboardText, badge: s?.pending },
         { id: 'mine', label: 'My reviews', short: 'Mine', icon: Play, badge: s?.mine },
         { id: 'reviewed', label: 'Reviewed by me', short: 'Reviewed', icon: CheckCircle },
         { id: 'activity', label: 'My activity', short: 'Activity', icon: ClockCounterClockwise },
+        { id: 'flagged', label: 'Flagged content', icon: ShieldWarning, badge: s?.auto_flags },
         { id: 'reports', label: 'Reports', icon: Flag, badge: s?.post_reports },
       ]} />}
     >
-      {paperId ? <PaperReview key={paperId} id={paperId} admin={false} onBack={() => go(tab)} onOpenPaper={open} notify={notify} /> : tab === 'reports' ? (
+      {paperId ? <PaperReview key={paperId} id={paperId} admin={false} onBack={() => go(tab)} onOpenPaper={open} notify={notify} /> : tab === 'flagged' ? (
+        <ModerationFlags notify={notify} ask={ask} onChange={summary.reload} />
+      ) : tab === 'reports' ? (
         <ContentReports notify={notify} onChange={summary.reload} />
       ) : (
         <>
@@ -1595,16 +1604,16 @@ function PaperReports({ notify, onOpenPaper }) {
   )
 }
 
-function ReportsSection({ notify, onOpenPaper }) {
-  const [kind, setKind] = useState('papers')
+function ReportsSection({ notify, ask, onOpenPaper }) {
+  const [kind, setKind] = useState('flagged')
   return (
     <>
       <div className="papers-tabs console-report-kind" role="tablist" aria-label="Report type">
-        {[['papers', 'Papers'], ['posts', 'Posts and reels']].map(([id, label]) => (
+        {[['flagged', 'Flagged content'], ['papers', 'Papers'], ['posts', 'Posts and reels']].map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={kind === id} className={kind === id ? 'active' : ''} onClick={() => setKind(id)}>{label}</button>
         ))}
       </div>
-      {kind === 'papers' ? <PaperReports notify={notify} onOpenPaper={onOpenPaper} /> : <ContentReports notify={notify} />}
+      {kind === 'flagged' ? <ModerationFlags notify={notify} ask={ask} /> : kind === 'papers' ? <PaperReports notify={notify} onOpenPaper={onOpenPaper} /> : <ContentReports notify={notify} />}
     </>
   )
 }
@@ -1640,9 +1649,10 @@ export function AdminDashboard({ settings = null }) {
       {tab === 'moderators' && <ModeratorsSection notify={notify} ask={ask} onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'papers' && (paperId
         ? <PaperReview key={paperId} id={paperId} admin onBack={() => go('papers', { status: view === 'all' ? '' : view })} onOpenPaper={(next) => go('papers', { paper: next })} notify={notify} />
-        : <PaperList admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
+        : <PaperList key={view} admin view={view} filters={STATUS_FILTERS} onView={(next) => go('papers', { status: next === 'all' ? '' : next })} onOpen={(id) => go('papers', { status: view === 'all' ? '' : view, paper: id })} />)}
       {tab === 'audit' && <AuditLog onOpenUser={(id) => go('users', { user: id })} onOpenPaper={(id) => go('papers', { paper: id })} />}
-      {tab === 'reports' && <ReportsSection notify={notify} onOpenPaper={(next) => go('papers', { paper: next })} />}
+      {tab === 'reports' && <ReportsSection notify={notify} ask={ask} onOpenPaper={(next) => go('papers', { paper: next })} />}
+      {tab === 'suspended' && <SuspendedAccounts notify={notify} ask={ask} />}
       {tab === 'security' && <SecuritySection onOpenUser={(id) => go('users', { user: id })} />}
       {tab === 'settings' && settings}
     </Shell>

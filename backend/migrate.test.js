@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { runMigrations } from './migrate.js'
@@ -74,6 +74,13 @@ test('rolls back a failed migration and releases the lock', async () => {
     assert.equal(mock.wasReleased(), true)
     assert.equal(mock.applied.size, 0)
   })
+})
+
+test('automated moderation migration is safe to rerun', async () => {
+  const sql = await readFile(new URL('./migrations/044_automated_moderation.sql', import.meta.url), 'utf8')
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS moderation_flags/)
+  assert.match(sql, /CREATE INDEX IF NOT EXISTS moderation_flags_queue_idx/)
+  assert.match(sql, /ALTER TABLE moderation_flags/)
 })
 
 test('rejects migration files with duplicate numeric versions', async () => {

@@ -8,7 +8,8 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 
-import { api, hasSession, markSignedIn, markSignedOut, isAdminArea } from './api'
+
+import { api, hasSession, markSignedIn, markDeskSignedIn, markSignedOut, isAdminArea } from './api'
 import { clearTheme, saveUiColors } from './theme'
 import Auth from './Auth'
 import { LoginGateProvider } from './components/LoginPrompt'
@@ -102,6 +103,11 @@ function SiteApp() {
 
   const onAuth = useCallback(({ user }) => {
     markSignedIn()
+    if (user?.role === 'admin') {
+      markDeskSignedIn()
+      window.location.replace('/admin')
+      return
+    }
     setUser(user)
   }, [])
 
