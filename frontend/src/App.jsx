@@ -9,7 +9,7 @@ import {
 } from 'react-router-dom'
 
 import { api, hasSession, markSignedIn, markSignedOut, isAdminArea } from './api'
-import { clearTheme } from './theme'
+import { clearTheme, saveUiColors } from './theme'
 import Auth from './Auth'
 import { LoginGateProvider } from './components/LoginPrompt'
 import VerifyEmail from './VerifyEmail'
@@ -112,11 +112,13 @@ function SiteApp() {
     } catch {
     }
 
+    saveUiColors({})
     markSignedOut()
     setUser(null)
   }
 
   const accountDeleted = () => {
+    saveUiColors({})
     markSignedOut()
     setUser(null)
   }
@@ -158,7 +160,7 @@ function SiteApp() {
           <Route path="/analytics" element={<Suspense fallback={null}><Analytics /></Suspense>} />
           <Route path="/articles/:id" element={<PaperDetail user={user} onLogout={logout} />} />
           <Route path="/search" element={<Search user={user} onLogout={logout} />} />
-          <Route path="/users/:id" element={<UserProfile user={user} onLogout={logout} />} />
+          <Route path="/users/:id" element={<UserProfile user={user} onLogout={logout} onUserUpdate={setUser} />} />
 
           {user && (
             <>

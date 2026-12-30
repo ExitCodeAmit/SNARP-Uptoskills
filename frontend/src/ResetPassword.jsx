@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Eye, EyeSlash, Key, WarningCircle } from '@phosphor-icons/react'
+import { ArrowLeft, Eye, EyeSlash, Key, WarningCircle } from '@phosphor-icons/react'
 import { api } from './api'
 import { AuthShell } from './Auth'
 import PasswordMeter from './components/PasswordMeter'
@@ -38,7 +38,7 @@ export default function ResetPassword() {
           <span className="auth-big-icon warn"><WarningCircle size={30} weight="duotone" /></span>
           <header className="auth-head">
             <h1>{state.code === 'expired' ? 'Link expired' : state.code === 'used' ? 'Link already used' : 'Link not valid'}</h1>
-            <p>{state.error || 'This reset link is incomplete.'} Ask for a new link from the login page.</p>
+            <p>{state.error || 'This reset link is incomplete.'}</p>
           </header>
           <Link to="/login?forgot=1" className="btn btn-primary btn-block auth-submit">Send a new link</Link>
         </section>
@@ -46,8 +46,7 @@ export default function ResetPassword() {
         <form className="auth-form" onSubmit={submit} noValidate>
           <span className="auth-big-icon"><Key size={28} weight="duotone" /></span>
           <header className="auth-head auth-card-center">
-            <h1>Choose a new password</h1>
-            <p>You will be signed out on every device, then you can log in with the new password.</p>
+            <h1>Set new password</h1>
           </header>
           {state.error && <p className="alert" role="alert">{state.error}</p>}
           <div className="field">
@@ -63,7 +62,7 @@ export default function ResetPassword() {
             <input id="confirm-password" type={show ? 'text' : 'password'} autoComplete="new-password" value={confirm} onChange={(e) => { setConfirm(e.target.value); setState((c) => ({ ...c, error: '' })) }} />
           </div>
           <button className="btn btn-primary btn-block auth-submit" disabled={state.saving}>{state.saving ? 'Saving…' : 'Set new password'}</button>
-          <p className="auth-fineprint">Remembered it? <Link to="/login">Log in</Link></p>
+          <Link to="/login" className="forgot-back forgot-back-center"><ArrowLeft size={15} /> Log in</Link>
         </form>
       )}
     </AuthShell>

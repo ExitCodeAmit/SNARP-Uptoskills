@@ -15,7 +15,9 @@ import {
 import { initials } from './format'
 import { apa, bibtex } from './cite'
 import { EXAMPLE_PAPER } from './content'
-import logo from './assets/logo.png'
+import Logo from './components/Logo'
+
+const MOTES = [[6, 22, 4, 0, 'warm'], [14, 68, 3, 3.2, 'green'], [23, 38, 2, 6.1, 'warm'], [31, 82, 3, 1.4, 'ochre'], [42, 18, 2, 4.8, 'green'], [48, 58, 4, 2.3, 'warm'], [57, 30, 2, 7.4, 'ochre'], [63, 76, 3, 0.9, 'green'], [71, 14, 3, 5.6, 'warm'], [78, 48, 2, 3.9, 'green'], [86, 70, 4, 6.8, 'ochre'], [93, 26, 2, 2.1, 'warm'], [37, 52, 2, 8.3, 'green'], [88, 88, 3, 4.4, 'warm']]
 import './Landing.css'
 
 gsap.registerPlugin(ScrollTrigger, ScrollSmoother, SplitText, DrawSVGPlugin, Flip)
@@ -23,10 +25,10 @@ gsap.registerPlugin(ScrollTrigger, ScrollSmoother, SplitText, DrawSVGPlugin, Fli
 const Icon = ({ icon, size = 22 }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.8} />
 
 const ROTATOR = [
-  { text: 'readers.', bg: '#c2481a', fg: '#ffffff' },
-  { text: 'peers.', bg: '#0f7666', fg: '#ffffff' },
-  { text: 'reviewers.', bg: '#355fb5', fg: '#ffffff' },
-  { text: 'citations.', bg: '#fabb17', fg: '#17212f' },
+  { text: 'readers.', bg: '#1f4e5f', fg: '#ffffff' },
+  { text: 'peers.', bg: '#a8742e', fg: '#ffffff' },
+  { text: 'reviewers.', bg: '#17191c', fg: '#ffffff' },
+  { text: 'citations.', bg: '#5d6f78', fg: '#ffffff' },
 ]
 
 const MARQUEE = ['Post updates', 'Publish papers', 'Get reviewed', 'Join communities', 'Cite instantly', 'Message peers']
@@ -514,7 +516,7 @@ export default function Landing() {
   return (
     <div className="landing" ref={root}>
       <header className="l-nav">
-        <Link to="/" className="l-nav-logo"><img src={logo} alt="UptoSkills" /></Link>
+        <Link to="/" className="l-nav-logo"><Logo /></Link>
         <nav className="l-links" aria-label="Sections">
           <a href="#features" onClick={(e) => go(e, 'features')}>Features</a>
           <a href="#how" onClick={(e) => go(e, 'how')}>How it works</a>
@@ -529,6 +531,11 @@ export default function Landing() {
       <div ref={wrapper} className="smooth-wrapper">
         <div ref={content} className="smooth-content">
           <section className="hero">
+            <div className="hero-atmos" aria-hidden="true">
+              <i className="fog fog-a" />
+              <i className="fog fog-b" />
+              {MOTES.map(([x, y, size, delay, tone], index) => <i key={index} className={`mote mote-${tone}`} style={{ left: `${x}%`, top: `${y}%`, width: size, height: size, animationDelay: `${delay}s` }} />)}
+            </div>
             <div className="l-wrap hero-inner">
               <h1 className="hero-title">
                 <span className="hl">Where research finds its</span>
@@ -642,7 +649,7 @@ export default function Landing() {
           <footer className="l-footer">
             <div className="l-wrap l-footer-grid">
               <div className="l-footer-brand">
-                <img src={logo} alt="UptoSkills" />
+                <Logo />
                 <p>Social Networking and Academic Research Platform, built at UptoSkills.</p>
               </div>
               <nav className="l-footer-col" aria-label="Platform">

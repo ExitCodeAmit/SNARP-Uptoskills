@@ -11,8 +11,8 @@ import { api } from './api'
 import { SuggestBox } from './components/Discover'
 import Assistant from './components/Assistant'
 import NotificationPanel from './components/NotificationPanel'
-import { useApplyTheme } from './theme'
-import logo from './assets/logo.png'
+import { saveUiColors, useApplyTheme } from './theme'
+import Logo from './components/Logo'
 
 // Main navigation
 const MAIN_NAV = [
@@ -169,7 +169,7 @@ export default function Layout({ user, onLogout }) {
   const navigate = useNavigate()
   const { pathname, search: locationSearch } = useLocation()
   const next = encodeURIComponent(`${pathname}${locationSearch}`)
-  useApplyTheme()
+  useApplyTheme({ ui: Boolean(user) })
   const close = () => setOpen(false)
 
   const reviewNav = user && ['author', 'admin', 'moderator'].includes(user.role)
@@ -208,7 +208,11 @@ export default function Layout({ user, onLogout }) {
   useEffect(() => {
     if (!user) return undefined
     let active = true
-    api('/auth/me').then((fresh) => { if (active) setMe(fresh) }).catch(() => {})
+    api('/auth/me').then((fresh) => {
+      if (!active) return
+      setMe(fresh)
+      if (fresh.ui_colors) saveUiColors(fresh.ui_colors)
+    }).catch(() => {})
     return () => { active = false }
   }, [pathname, user, meTick])
 
@@ -229,11 +233,7 @@ export default function Layout({ user, onLogout }) {
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <div className="sidebar-top">
           <Link to="/" onClick={close}>
-            <img
-              src={logo}
-              alt="UptoSkills"
-              className="sidebar-logo"
-            />
+            <Logo className="sidebar-logo" />
           </Link>
 
           <button

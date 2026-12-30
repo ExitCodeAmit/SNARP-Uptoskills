@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { X, SignIn, UserPlus } from '@phosphor-icons/react'
 import { Overlay } from './Overlay'
 import { LoginGateContext } from '../login-gate'
-import logo from '../assets/logo.png'
+import Logo from './Logo'
 import './LoginPrompt.css'
 
 const MESSAGES = {
@@ -32,7 +32,7 @@ export function LoginPrompt({ action, onClose }) {
   return (
     <Overlay className="login-prompt" labelledBy="login-prompt-title" onClose={onClose}>
       <button type="button" className="icon-btn login-prompt-close" onClick={onClose} aria-label="Close and keep browsing"><X size={18} /></button>
-      <img className="login-prompt-logo" src={logo} alt="" />
+      <Logo className="login-prompt-logo" />
       <h2 id="login-prompt-title">{TITLES[action] ?? 'Join SNARP to take part'}</h2>
       <p className="login-prompt-text">{MESSAGES[action] ?? 'Log in or create a free account to continue.'}</p>
       <div className="login-prompt-actions">
