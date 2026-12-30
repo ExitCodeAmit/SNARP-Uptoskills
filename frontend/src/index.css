@@ -5475,6 +5475,7 @@ body:has(.acct-savebar.is-visible) .guide-fab { opacity: 0; pointer-events: none
   .acct-savebar { bottom: 10px; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
   .acct-savebar > div { display: grid; grid-template-columns: 1fr 1fr; }
   .acct-savebar-text { justify-content: center; }
+}
 
 /* PDF Validation Report */
 .scan-summary {
@@ -5483,8 +5484,8 @@ body:has(.acct-savebar.is-visible) .guide-fab { opacity: 0; pointer-events: none
   border: 1px solid #dce2e8;
   border-radius: 10px;
   background: #f8fafc;
+  color: #1f2937;
 }
-
 .scan-summary h3 {
   margin-bottom: 14px;
   font-size: 18px;
