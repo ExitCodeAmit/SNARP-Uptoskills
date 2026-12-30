@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
   Rss, FilmReel, Books, FileText, Graph, Trophy, FolderOpen, Handshake, ChatsCircle, GearSix, UsersThree,
-  SealCheck, ShieldCheck, SignOut, SignIn, List, X, MagnifyingGlass, Plus, Info,
+  SealCheck, ShieldCheck, SignOut, SignIn, List, X, MagnifyingGlass, Plus, Info, ChartBar,
 } from '@phosphor-icons/react'
 
 import { Avatar } from './components/ui'
@@ -21,6 +21,7 @@ const MAIN_NAV = [
   { to: '/articles', label: 'Papers', icon: Books, also: ['/my-submissions'] },
   { to: '/docs', label: 'Docs', icon: FileText },
   { to: '/citation-network', label: 'Citation network', icon: Graph },
+  { to: '/analytics', label: 'Academic Research Analytics', icon: ChartBar },
   { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },
   { to: '/collections', label: 'Collections', icon: FolderOpen },
   { to: '/researchers', label: 'Researcher matching', icon: Handshake },
@@ -33,6 +34,7 @@ const SETTINGS_NAV = { to: '/settings', label: 'Settings', icon: GearSix }
 const GUEST_NAV = [
   { to: '/', label: 'Feed', icon: Rss, end: true },
   { to: '/articles', label: 'Papers', icon: Books },
+  { to: '/analytics', label: 'Academic Research Analytics', icon: ChartBar },
   { to: '/welcome', label: 'About SNARP', icon: Info },
 ]
 

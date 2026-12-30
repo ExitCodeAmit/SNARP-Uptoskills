@@ -2,6 +2,7 @@ import { appendFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validateCitationInput } from './citations.js'
+import { loadResearchAnalytics, parseAnalyticsFilters } from './analytics.js'
 import { extractReferenceMatches } from './reference-extractor.js'
 import { randomBytes, randomUUID } from 'node:crypto'
 import express from 'express'
@@ -150,6 +151,8 @@ if (trustProxyConfig) {
   app.set('trust proxy', Number.isSafeInteger(hopCount) && hopCount >= 0
     ? hopCount
     : trustProxyConfig.split(',').map((proxy) => proxy.trim()).filter(Boolean))
+} else if (!IS_PRODUCTION) {
+  app.set('trust proxy', 'loopback')
 }
 app.disable('x-powered-by')
 const IMAGEKIT = imagekitConfig()
@@ -2557,6 +2560,21 @@ app.get('/api/papers/search', optionalAuth, async (req, res) => {
   ])
   const total = counts[0].total
   res.json({ items, page: query.page, limit: query.limit, total, hasMore: query.page * query.limit < total })
+})
+
+app.get('/api/analytics', optionalAuth, async (req, res, next) => {
+  let filters
+  try {
+    filters = parseAnalyticsFilters(req.query)
+  } catch (err) {
+    return res.status(400).json({ error: err.message })
+  }
+
+  try {
+    res.json(await loadResearchAnalytics(pool, filters))
+  } catch (err) {
+    next(err)
+  }
 })
 
 app.get('/api/papers/categories', optionalAuth, async (_req, res) => {

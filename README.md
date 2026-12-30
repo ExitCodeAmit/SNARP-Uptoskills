@@ -47,6 +47,7 @@ This README describes the project **as it stands today**: what works end to end,
 | Paper discussion | ✅ Working | Like, comment on, share and save approved papers from the feed and the paper page; submitters and moderators can remove paper comments |
 | Saved papers | ✅ Working | Personal reading list at `/saved` |
 | Citation tools (APA / BibTeX) | ✅ Working | Runs in the browser, needs no backend |
+| Academic Research Analytics | ✅ Working | Filter published-paper trends, popular and emerging topics, author output and SNARP citation counts by year, topic or author |
 | Communities | Implemented MVP | Create communities, join/leave, member discussions, owner editing and post moderation persist in PostgreSQL |
 | Events | Implemented MVP | Upcoming events, author/moderator/admin publishing, event details, registration and capacity enforcement persist in PostgreSQL |
 | Messages | Implemented MVP | Private one-to-one conversations persist; active threads refresh periodically |
@@ -66,7 +67,7 @@ This README describes the project **as it stands today**: what works end to end,
 | Search | ✅ Working | Researchers, posts, communities, upcoming events and approved papers from PostgreSQL |
 | Production build | ✅ Ready | One container serves the API and the built frontend; Docker, health check, CI smoke test against PostgreSQL |
 
-The app ships with no sample or demo data: a fresh database starts empty and everything a signed-in user sees comes from PostgreSQL. [`frontend/src/content.js`](frontend/src/content.js) only holds fixed copy: the help-centre FAQ and the illustrative paper in the landing page's citation animation.
+The app starts with no sample or demo data; a fresh database is empty. [`frontend/src/content.js`](frontend/src/content.js) only holds fixed copy: the help-centre FAQ and the illustrative paper in the landing page's citation animation. For local development, an optional repeatable seeder adds ten clearly marked synthetic papers for analytics and recommendation testing.
 
 Paper submission, review, approval/rejection, feed publication, search and PDF retrieval use PostgreSQL. Pending and rejected papers are excluded from public feed and search results.
 
@@ -735,6 +736,7 @@ Profile photos are stored in the `images` table. Their UUID image URLs are ungue
 | `PATCH` | `/moderation/papers/:id/request-revision` | Moderator/Admin | JSON `{ "note": "..." }` (10 to 5,000 characters) | pending → revision_requested, history, audit record, author notified |
 | `GET` | `/papers/search?q=...&author=...&domain=...&tag=...&sort=newest&page=1&limit=20` | Yes | All filters are optional; `sort` is `newest`, `oldest`, `title_asc`, or `title_desc`; `limit` is capped at 50 | `{ items, page, limit, total, hasMore }`; approved papers only |
 | `GET` | `/papers/categories` | Yes | | Distinct categories used by approved papers |
+| `GET` | `/analytics?year=2025&topic=...&author=...` | No | Filters are optional; `author` is a key from the response's `filters.authors` | Publication trends, popular and emerging topics, author output and SNARP citation counts, plus filter options |
 | `GET` | `/papers/trending-tags` | Yes | | Up to 8 most used keywords on papers approved in the last 180 days, with paper counts |
 | `GET` | `/papers/recommendations?limit=6` | Yes | `limit` 1 to 12 | `{ personalised, hasInterests, basedOn, items, topics }`; each item has `reasons`; papers you wrote, saved or liked are left out |
 | `GET` | `/papers/interest-matches` | Yes | | Published papers matching the viewer's saved research interests, each with a `score` and `matched_interests` signals (shown on Search) |
