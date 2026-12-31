@@ -1250,6 +1250,7 @@
   gap: 0;
   max-height: calc(100vh - 100px);
   padding: 22px 22px 20px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   border-radius: 8px;
