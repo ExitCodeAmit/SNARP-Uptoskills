@@ -7543,6 +7543,7 @@ button.story-views:focus-visible {
 
 .potd-past {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -7554,10 +7555,13 @@ button.story-views:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   font-size: 0.8rem;
 }
 
 .potd-past a {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   color: var(--text);
   text-overflow: ellipsis;
