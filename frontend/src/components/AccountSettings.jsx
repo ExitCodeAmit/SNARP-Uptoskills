@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Desktop, DeviceMobile, Moon, SignOut, Sun, TextAa } from '@phosphor-icons/react'
+import { Desktop, DeviceMobile, Feather, Moon, SignOut, Sun, TextAa } from '@phosphor-icons/react'
 import { api } from '../api'
 import { timeAgo } from '../format'
 import { passwordProblem } from '../password'
@@ -8,6 +8,7 @@ import ColorField from './ColorField'
 import PasswordMeter from './PasswordMeter'
 
 const THEME_OPTIONS = [
+  { value: 'ivory', label: 'Ivory', icon: Feather },
   { value: 'system', label: 'System', icon: Desktop },
   { value: 'light', label: 'Light', icon: Sun },
   { value: 'dark', label: 'Dark', icon: Moon },
