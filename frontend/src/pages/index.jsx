@@ -2874,113 +2874,83 @@ export function Search({ user, onLogout }) {
   const [params] = useSearchParams()
   const query = params.get('q') ?? ''
   const q = query.toLowerCase()
-  const [papers, setPapers] = useState([])
-  const [users, setUsers] = useState([])
-  const [posts, setPosts] = useState([])
-  const [communities, setCommunities] = useState([])
-  const [events, setEvents] = useState([])
-  const [paperError, setPaperError] = useState('')
-  const [userError, setUserError] = useState('')
-  const [postError, setPostError] = useState('')
-  const [communityError, setCommunityError] = useState('')
-  const [eventError, setEventError] = useState('')
-  const [recommendations, setRecommendations] = useState([])
-  const [recommendationLoading, setRecommendationLoading] = useState(true)
-  const [recommendationError, setRecommendationError] = useState(null)
+  const [found, setFound] = useState({ key: null })
+  const [recommendations, setRecommendations] = useState({ loading: true, items: [] })
   const [recommendationRequest, setRecommendationRequest] = useState(0)
 
   useEffect(() => {
     if (!user) return undefined
     let active = true
     api('/papers/interest-matches')
-      .then((result) => { if (active) setRecommendations(result) })
-      .catch((err) => {
-        if (!active) return
-        setRecommendationError({
-          message: err.status === 401
-            ? 'Your session may have expired. Sign out and sign in again to view personalized recommendations.'
-            : err.message || 'Recommendations could not be loaded.',
-          status: err.status,
-        })
-      })
-      .finally(() => { if (active) setRecommendationLoading(false) })
+      .then((items) => { if (active) setRecommendations({ loading: false, items }) })
+      .catch(() => { if (active) setRecommendations({ loading: false, items: [] }) })
     return () => { active = false }
   }, [recommendationRequest, user])
 
   const refreshRecommendations = () => {
-    if (!user) return
-    setRecommendationLoading(true)
-    setRecommendationError(null)
+    setRecommendations((current) => ({ ...current, loading: true }))
     setRecommendationRequest((request) => request + 1)
   }
 
   useEffect(() => {
-    if (!query.trim()) return
+    if (!query.trim()) return undefined
     let active = true
-    api(`/papers/search?q=${encodeURIComponent(query)}`).then((result) => { if (active) setPapers(result.items) }).catch((err) => { if (active) setPaperError(err.message) })
-    api(`/users/search?q=${encodeURIComponent(query)}`).then((result) => { if (active) setUsers(result) }).catch((err) => { if (active) setUserError(err.message) })
-    api(`/posts/search?q=${encodeURIComponent(query)}`).then((result) => { if (active) setPosts(result) }).catch((err) => { if (active) setPostError(err.message) })
-    if (user) {
-      api(`/communities?q=${encodeURIComponent(query)}`).then((result) => { if (active) setCommunities(result.items) }).catch((err) => { if (active) setCommunityError(err.message) })
-      api(`/events?q=${encodeURIComponent(query)}`).then((result) => { if (active) setEvents(result.items) }).catch((err) => { if (active) setEventError(err.message) })
-    }
+    const term = encodeURIComponent(query)
+    Promise.allSettled([
+      api(`/papers/search?q=${term}`).then((result) => result.items),
+      api(`/users/search?q=${term}`),
+      api(`/posts/search?q=${term}`),
+      user ? api(`/communities?q=${term}`).then((result) => result.items) : [],
+      user ? api(`/events?q=${term}`).then((result) => result.items) : [],
+    ]).then((results) => {
+      if (!active) return
+      const [papers, people, posts, communities, events] = results.map((result) => (result.status === 'fulfilled' ? result.value : []))
+      const errors = [...new Set(results.filter((result) => result.status === 'rejected').map((result) => result.reason?.message || 'Search failed'))]
+      setFound({ key: query, papers, users: people, posts, communities, events, errors })
+    })
     return () => { active = false }
   }, [query, user])
+  const searching = Boolean(query.trim()) && found.key !== query
+  const { papers = [], users = [], posts = [], communities = [], events = [], errors = [] } = found.key === query ? found : {}
+  const setList = (name, update) => setFound((current) => ({ ...current, [name]: update(current[name] ?? []) }))
   const shownPapers = q ? papers : []
   const total = communities.length + shownPapers.length + events.length + users.length + posts.length
   const updateCommunityMembership = async (community) => {
     try {
       const result = await api(`/communities/${community.id}/membership`, { method: 'PUT', body: { joined: !community.joined } })
-      setCommunities((current) => current.map((item) => item.id === community.id ? { ...item, joined: result.joined, member_count: item.member_count + (result.joined ? 1 : -1) } : item))
-    } catch (err) { setCommunityError(err.message) }
+      setList('communities', (list) => list.map((item) => item.id === community.id ? { ...item, joined: result.joined, member_count: item.member_count + (result.joined ? 1 : -1) } : item))
+    } catch (err) { setList('errors', () => [err.message]) }
   }
   const updateEventRegistration = async (event) => {
     try {
       await api(`/events/${event.id}/registration`, { method: 'PUT', body: { registered: !event.registered } })
-      setEvents((current) => current.map((item) => item.id === event.id ? { ...item, registered: !event.registered, registration_count: item.registration_count + (event.registered ? -1 : 1) } : item))
-    } catch (err) { setEventError(err.message) }
+      setList('events', (list) => list.map((item) => item.id === event.id ? { ...item, registered: !event.registered, registration_count: item.registration_count + (event.registered ? -1 : 1) } : item))
+    } catch (err) { setList('errors', () => [err.message]) }
   }
   return (
     <div className="page">
-      <PageHeader title={`Results for "${shortText(params.get('q'))}"`} sub={`${total} result${total === 1 ? '' : 's'}`} />
-      {user && (
-        <section className="recommendations" aria-labelledby="recommendations-title">
-          <div className="recommendation-heading">
-            <div>
-              <h2 className="section-title" id="recommendations-title">Recommended For You</h2>
-              <p className="recommendation-description">Discover research papers selected based on your interests.</p>
-            </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={refreshRecommendations} disabled={recommendationLoading}>
-              {recommendationLoading ? 'Refreshing…' : 'Refresh Recommendations'}
-            </button>
-          </div>
-          {recommendationError && <p className="alert" role="alert">
-            {recommendationError.message}
-            {recommendationError.status ? ` (HTTP ${recommendationError.status})` : ''}
-          </p>}
-          {recommendationLoading
-            ? <p className="muted-sm" role="status">Loading recommendations…</p>
-            : recommendationError
-              ? null
-              : recommendations.length
-                ? <div className="stack">{recommendations.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div>
-                : <div className="panel empty"><h3>No recommendations yet</h3><p>No approved papers match your saved interests yet. Add or update interests in Settings, or check back as more papers are approved.</p></div>}
-        </section>
-      )}
-      {paperError && <p className="alert" role="alert">{paperError}</p>}
-      {userError && <p className="alert" role="alert">{userError}</p>}
-      {postError && <p className="alert" role="alert">{postError}</p>}
-      {communityError && <p className="alert" role="alert">{communityError}</p>}
-      {eventError && <p className="alert" role="alert">{eventError}</p>}
-      {total === 0 && !paperError && <div className="panel empty"><h3>Nothing found</h3><p>Try a different word, like a topic or an author.</p></div>}
+      <PageHeader title={`Results for "${shortText(params.get('q'))}"`} sub={searching ? 'Searching…' : `${total} result${total === 1 ? '' : 's'}`} />
+      {errors.map((message) => <p key={message} className="alert" role="alert">{message}</p>)}
+      {!searching && total === 0 && errors.length === 0 && <div className="panel empty"><h3>Nothing found</h3><p>Try a different word, like a topic or an author.</p></div>}
       {users.length > 0 && <><h2 className="section-title">Researchers</h2><div className="card-grid">{users.map((person) => <Link key={person.id} to={`/users/${person.id}`} className="panel researcher-card"><Avatar name={person.name} src={person.avatar_url} /><span><strong>{person.name}</strong><small>{person.institution || person.department || ROLE_LABEL[person.role]}</small></span></Link>)}</div></>}
       {posts.length > 0 && <><h2 className="section-title">Posts</h2><ul className="post-stack">{posts.map((post) => <PostCard key={post.id} post={post} viewerId={user?.id ?? null} viewerRole={user?.role ?? null} onLogout={onLogout}
-        onUpdate={(updated) => setPosts((current) => current.map((item) => String(item.id) === String(updated.id) ? { ...item, ...updated } : item))}
-        onRemove={(postId) => setPosts((current) => current.filter((item) => String(item.id) !== String(postId)))} />)}</ul></>}
+        onUpdate={(updated) => setList('posts', (list) => list.map((item) => String(item.id) === String(updated.id) ? { ...item, ...updated } : item))}
+        onRemove={(postId) => setList('posts', (list) => list.filter((item) => String(item.id) !== String(postId)))} />)}</ul></>}
       <QueryTopics query={query} />
       {shownPapers.length > 0 && <><h2 className="section-title">Research papers</h2><div className="stack">{shownPapers.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div></>}
       {communities.length > 0 && <><h2 className="section-title">Communities</h2><div className="card-grid">{communities.map((community) => <CommunityCard key={community.id} community={community} onMembership={updateCommunityMembership} />)}</div></>}
       {events.length > 0 && <><h2 className="section-title">Events</h2><div className="stack">{events.map((event) => <EventCard key={event.id} event={event} onRegister={updateEventRegistration} />)}</div></>}
+      {user && !searching && recommendations.items.length > 0 && (
+        <section className="recommendations" aria-labelledby="recommendations-title">
+          <div className="recommendation-heading">
+            <h2 className="section-title" id="recommendations-title">Recommended for you</h2>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={refreshRecommendations} disabled={recommendations.loading}>
+              {recommendations.loading ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </div>
+          <div className="stack">{recommendations.items.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div>
+        </section>
+      )}
       <p className="muted-sm search-foot"><Link to="/">Back to feed</Link></p>
     </div>
   )
