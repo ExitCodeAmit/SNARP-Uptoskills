@@ -42,6 +42,7 @@ import { useLoginGate } from '../login-gate'
 import ReelShareCard from '../components/ReelShareCard'
 import CloseFriendsModal from '../components/stories/CloseFriendsModal'
 import { Linkify } from '../components/RichText'
+import { useDebounced } from '../useDebounced'
 
 function parseDate(value) {
   if (!value) return null
@@ -180,14 +181,15 @@ export function Communities() {
   const [hiddenIds, setHiddenIds] = useState(readHiddenCommunities)
   const [showHidden, setShowHidden] = useState(false)
   const [flash, setFlash] = useState('')
-  const requestKey = `${query}:${communityPage}:${refresh}`
+  const search = useDebounced(query.trim())
+  const requestKey = `${search}:${communityPage}:${refresh}`
   useEffect(() => {
     let active = true
-    api(`/communities?q=${encodeURIComponent(query)}&page=${communityPage}`)
+    api(`/communities?q=${encodeURIComponent(search)}&page=${communityPage}`)
       .then((response) => { if (active) setResult({ key: requestKey, items: response.items, error: '', hasMore: response.hasMore }) })
       .catch((err) => { if (active) setResult({ key: requestKey, items: [], error: err.message, hasMore: false }) })
     return () => { active = false }
-  }, [query, communityPage, requestKey])
+  }, [search, communityPage, requestKey])
   const communities = result.key === requestKey ? result.items : []
   const loading = result.key !== requestKey
   const error = actionError || (result.key === requestKey ? result.error : '')
@@ -611,7 +613,7 @@ export function PaperDetail({ user, onLogout }) {
   </div>
 }
 
-function EventCard({ event, onRegister }) {
+function EventCard({ event, onRegister, busy }) {
   const startsAt = new Date(event.starts_at)
   const full = event.capacity !== null && event.registration_count >= event.capacity
   return (
@@ -627,7 +629,7 @@ function EventCard({ event, onRegister }) {
           <Clock size={14} /> {startsAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} <MapPin size={14} /> {event.location} <Users size={14} /> {event.registration_count} registered{event.capacity ? ` / ${event.capacity}` : ''}
         </p>
       </div>
-      <button className={`btn ${event.registered ? 'btn-ghost' : 'btn-primary'}`} onClick={() => onRegister(event)} disabled={full && !event.registered}>
+      <button className={`btn ${event.registered ? 'btn-ghost' : 'btn-primary'}`} onClick={() => onRegister(event)} disabled={busy || (full && !event.registered)}>
         {event.registered ? 'Cancel registration' : full ? 'Full' : 'Register'}
       </button>
     </article>
@@ -647,22 +649,26 @@ export function Events({ user }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [creating, setCreating] = useState(false)
-  const key = `${query}:${page}:${refresh}`
+  const [busyId, setBusyId] = useState(null)
+  const search = useDebounced(query.trim())
+  const key = `${search}:${page}:${refresh}`
   useEffect(() => {
     let active = true
-    api(`/events?q=${encodeURIComponent(query)}&page=${page}`)
+    api(`/events?q=${encodeURIComponent(search)}&page=${page}`)
       .then((data) => { if (active) setResult({ key, ...data, error: '' }) })
       .catch((err) => { if (active) setResult({ key, items: [], total: 0, hasMore: false, error: err.message }) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [key, query, page])
+  }, [key, search, page])
   const items = result.key === key ? result.items : []
   const isLoading = result.key !== key || loading
   const canCreate = ['author', 'moderator', 'admin'].includes(user?.role)
   const register = async (event) => {
-    setError('')
+    if (busyId) return
+    setError(''); setBusyId(event.id)
     try { await api(`/events/${event.id}/registration`, { method: 'PUT', body: { registered: !event.registered } }); setRefresh((value) => value + 1) }
     catch (err) { setError(err.message) }
+    finally { setBusyId(null) }
   }
   const create = async (submitEvent) => {
     submitEvent.preventDefault(); setSaving(true); setError('')
@@ -675,7 +681,7 @@ export function Events({ user }) {
   const data = result.key === key ? result : null
   return (
     <div className="page">
-      <PageHeader title="Communities" sub="Workshops, talks and meetups from the research community.">
+      <PageHeader title="Events" sub="Workshops, talks and meetups from the research community.">
         {canCreate && !creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New event</button>}
       </PageHeader>
       <CommunityTabs />
@@ -690,7 +696,7 @@ export function Events({ user }) {
       {result.key === key && result.error && <p className="alert" role="alert">{result.error}</p>}
       {isLoading && <p className="muted-sm">Loading events…</p>}
       {items.length > 0 && <div className="stack stack-list">
-        {items.map((event) => <EventCard key={event.id} event={event} onRegister={register} />)}
+        {items.map((event) => <EventCard key={event.id} event={event} onRegister={register} busy={busyId === event.id} />)}
       </div>}
       {!isLoading && data?.total === 0 && <div className="panel empty"><h3>{query ? 'No events match your search' : 'No upcoming events'}</h3></div>}
       {!isLoading && data?.total > data?.limit && <div className="paper-pagination"><span className="muted-sm">{data.total} upcoming event{data.total === 1 ? '' : 's'} · Page {page} of {Math.ceil(data.total / data.limit)}</span><div><button className="btn btn-ghost" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Previous</button><button className="btn btn-ghost" onClick={() => setPage((value) => value + 1)} disabled={!data.hasMore}>Next</button></div></div>}
@@ -741,7 +747,7 @@ export function EventDetail({ user }) {
   const canManage = event.can_manage && ['author', 'moderator', 'admin'].includes(user?.role)
   const full = event.capacity !== null && event.registration_count >= event.capacity
   return <div className="page"><PageHeader title={event.title} sub={`${event.kind} · ${event.status}`} />{error && <p className="alert" role="alert">{error}</p>}
-    <article className="panel event-detail"><p>{event.description}</p><dl><dt>Starts</dt><dd>{new Date(event.starts_at).toLocaleString()}</dd><dt>Ends</dt><dd>{new Date(event.ends_at).toLocaleString()}</dd><dt>Location</dt><dd>{event.location}</dd><dt>Organizer</dt><dd>{event.creator_name}</dd><dt>Registrations</dt><dd>{event.registration_count}{event.capacity ? ` / ${event.capacity}` : ''}</dd></dl>
+    <article className="panel event-detail"><p>{event.description}</p><dl><dt>Starts</dt><dd>{new Date(event.starts_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</dd><dt>Ends</dt><dd>{new Date(event.ends_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</dd><dt>Location</dt><dd><Linkify text={event.location} /></dd><dt>Organizer</dt><dd>{event.creator_name}</dd><dt>Registrations</dt><dd>{event.registration_count}{event.capacity ? ` / ${event.capacity}` : ''}</dd></dl>
       {event.status === 'cancelled' && <p className="alert">This event has been cancelled.</p>}
       <div className="article-actions">{event.status === 'published' && new Date(event.starts_at) > new Date() && <button className={`btn ${event.registered ? 'btn-ghost' : 'btn-primary'}`} onClick={toggleRegistration} disabled={saving || (full && !event.registered)}>{event.registered ? 'Cancel registration' : full ? 'Event full' : 'Register'}</button>}{canManage && event.status === 'published' && <><button className="btn btn-ghost" onClick={() => setEditing(!editing)}>{editing ? 'Stop editing' : 'Edit event'}</button><button className="btn btn-ghost btn-danger" onClick={cancel}>Cancel event</button></>}</div>
       {editing && canManage && <form className="community-edit" onSubmit={update}><label>Title<input maxLength={200} required value={event.title} onChange={(e) => setEvent({ ...event, title: e.target.value })} /></label><label>Description<textarea maxLength={3000} required value={event.description} onChange={(e) => setEvent({ ...event, description: e.target.value })} /></label><label>Event type<input maxLength={80} required value={event.kind} onChange={(e) => setEvent({ ...event, kind: e.target.value })} /></label><label>Location<input maxLength={200} required value={event.location} onChange={(e) => setEvent({ ...event, location: e.target.value })} /></label><label>Starts<input type="datetime-local" required value={new Date(new Date(event.starts_at).getTime() - new Date(event.starts_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setEvent({ ...event, starts_at: localDateTimeToIso(e.target.value) })} /></label><label>Ends<input type="datetime-local" required value={new Date(new Date(event.ends_at).getTime() - new Date(event.ends_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setEvent({ ...event, ends_at: localDateTimeToIso(e.target.value) })} /></label><label>Capacity<input type="number" min="1" max="100000" value={event.capacity ?? ''} onChange={(e) => setEvent({ ...event, capacity: e.target.value || null })} /></label><button className="btn btn-primary" disabled={saving}>Save event</button></form>}

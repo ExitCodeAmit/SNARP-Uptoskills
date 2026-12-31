@@ -2156,6 +2156,56 @@ button {
   color: var(--text);
 }
 
+.event-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+}
+
+.event-detail > p {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.event-detail dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 20px;
+  margin: 0;
+  padding: 14px 0;
+  border-block: 1px solid var(--border);
+}
+
+.event-detail dt {
+  color: var(--text-3);
+  font-size: 0.85rem;
+}
+
+.event-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .event {
+    flex-wrap: wrap;
+  }
+
+  .event > .btn {
+    margin-left: 58px;
+  }
+
+  .event-detail dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .event-detail dd + dt {
+    margin-top: 10px;
+  }
+}
+
 .inbox {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);

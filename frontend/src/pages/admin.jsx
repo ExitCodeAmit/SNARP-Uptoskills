@@ -5,6 +5,7 @@ import {
   FilePdf, ImageSquare, LinkSimple, MagnifyingGlass, NotePencil, Play, Prohibit, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Trash, UserMinus, UserPlus, Users, Warning, XCircle,
 } from '@phosphor-icons/react'
 import { api, apiBlob, isAdminArea } from '../api'
+import { useDebounced } from '../useDebounced'
 import { REPORT_REASON_LABEL, REPORT_STATUS_LABEL } from '../reportReasons'
 import { Avatar, PageHeader } from '../components/ui'
 import PdfAttachment from '../components/PdfAttachment'
@@ -68,15 +69,6 @@ function useApi(path) {
     loading: !same || state.nonce !== nonce,
     reload: useCallback(() => setNonce((n) => n + 1), []),
   }
-}
-
-function useDebounced(value, delay = 300) {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(timer)
-  }, [value, delay])
-  return debounced
 }
 
 function useToasts() {
