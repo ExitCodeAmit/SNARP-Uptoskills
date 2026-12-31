@@ -2184,6 +2184,24 @@ app.put('/api/me/customization', auth, async (req, res) => {
   res.json(rows[0])
 })
 
+app.get('/api/users/:id/posts', optionalAuth, async (req, res) => {
+  if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
+  const before = isPgId(req.query.before) ? req.query.before : null
+  const limit = 20
+  const { rows } = await pool.query(
+    `SELECT p.id, p.user_id, p.body, p.image_id, p.created_at, p.updated_at,
+      (SELECT count(*)::int FROM likes l WHERE l.post_id = p.id) AS like_count, (SELECT count(*)::int FROM post_views pv WHERE pv.post_id = p.id) AS view_count,
+      EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = $2) AS liked_by_me,
+      (SELECT count(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count
+     FROM posts p JOIN users u ON u.id = p.user_id
+     WHERE p.user_id = $1 AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL)
+       AND ($3::bigint IS NULL OR (p.created_at, p.id) < (SELECT b.created_at, b.id FROM posts b WHERE b.id = $3 AND b.user_id = $1))
+     ORDER BY p.created_at DESC, p.id DESC LIMIT $4`,
+    [req.params.id, req.userId ?? null, before, limit + 1]
+  )
+  res.json({ items: rows.slice(0, limit), hasMore: rows.length > limit })
+})
+
 app.get('/api/users/:id', optionalAuth, async (req, res) => {
   if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
   const { rows } = await pool.query(

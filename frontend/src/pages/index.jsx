@@ -2334,6 +2334,7 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   const [tabState, setTabState] = useState({ profileId: null, tab: null })
   const [copied, setCopied] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [morePosts, setMorePosts] = useState({ busy: false, error: '' })
   const photoInput = useRef(null)
   useEffect(() => {
     let active = true
@@ -2365,6 +2366,22 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
     profile: { ...current.profile, post_count: current.profile.post_count - 1, posts: current.profile.posts.filter((post) => String(post.id) !== String(postId)) },
   }))
   const patchProfile = (change) => setResult((current) => ({ ...current, profile: { ...current.profile, ...change } }))
+  const hasMorePosts = !profile.posts_done && profile.posts.length < (profile.post_count ?? 0)
+  const loadMorePosts = async () => {
+    const oldest = [...profile.posts].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || Number(a.id) - Number(b.id))[0]
+    if (!oldest || morePosts.busy) return
+    setMorePosts({ busy: true, error: '' })
+    try {
+      const page = await api(`/users/${profile.id}/posts?before=${oldest.id}`)
+      setResult((current) => {
+        if (String(current.profile?.id) !== String(profile.id)) return current
+        const seen = new Set(current.profile.posts.map((post) => String(post.id)))
+        const fresh = page.items.filter((post) => !seen.has(String(post.id)))
+        return { ...current, profile: { ...current.profile, posts: [...current.profile.posts, ...fresh], posts_done: !page.hasMore } }
+      })
+      setMorePosts({ busy: false, error: '' })
+    } catch (err) { setMorePosts({ busy: false, error: err.message }) }
+  }
   const toggleFollow = async () => {
     if (!user) return askToLogin?.('follow')
     setFollowing({ busy: true })
@@ -2537,7 +2554,9 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
                   <StoryViewer me={user} groups={groups} start={0} onClose={onClose} onSeen={() => {}} onDeleted={onDeleted} onAudience={() => {}} />
                 )} />
             )}
+            {morePosts.error && <p className="alert" role="alert">{morePosts.error}</p>}
             <ProfileFeed isMe={isMe} tab={tab} onTab={setActiveTab} postCount={profile.post_count ?? 0} paperCount={profile.paper_count ?? 0}
+              hasMorePosts={hasMorePosts} morePostsBusy={morePosts.busy} onMorePosts={loadMorePosts}
               posts={posts} papers={profile.papers ?? []}
               renderPost={(post) => <PostCard key={post.id} post={post} viewerId={user?.id ?? null} viewerRole={user?.role ?? null} onUpdate={updatePost} onRemove={removePost} onLogout={onLogout} />}
               emptyPosts={<div className="pv-empty">
