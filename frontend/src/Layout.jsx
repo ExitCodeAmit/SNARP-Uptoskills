@@ -13,6 +13,8 @@ import Assistant from './components/Assistant'
 import NotificationPanel from './components/NotificationPanel'
 import { saveUiColors, useApplyTheme } from './theme'
 import Logo from './components/Logo'
+import ErrorBoundary from './components/ErrorBoundary'
+import { fetchMe, forgetMe } from './me'
 
 // Main navigation
 const MAIN_NAV = [
@@ -163,7 +165,10 @@ export default function Layout({ user, onLogout }) {
   const [unread, setUnread] = useState({ notifications: 0, messages: 0 })
   const [me, setMe] = useState(user)
   const [meTick, setMeTick] = useState(0)
-  const refreshMe = useCallback(() => setMeTick((value) => value + 1), [])
+  const refreshMe = useCallback(() => {
+    forgetMe()
+    setMeTick((value) => value + 1)
+  }, [])
   const navigate = useNavigate()
   const { pathname, search: locationSearch } = useLocation()
   const next = encodeURIComponent(`${pathname}${locationSearch}`)
@@ -206,7 +211,7 @@ export default function Layout({ user, onLogout }) {
   useEffect(() => {
     if (!user) return undefined
     let active = true
-    api('/auth/me').then((fresh) => {
+    fetchMe().then((fresh) => {
       if (!active) return
       setMe(fresh)
       if (fresh.ui_colors) saveUiColors(fresh.ui_colors)
@@ -333,7 +338,7 @@ export default function Layout({ user, onLogout }) {
 
         {/* Page content */}
         <div className="content">
-          <Outlet />
+          <ErrorBoundary resetKey={pathname}><Outlet /></ErrorBoundary>
         </div>
       </div>
 

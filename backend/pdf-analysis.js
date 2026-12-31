@@ -65,7 +65,7 @@ function groupLines(items, page, pageHeight) {
 }
 
 const ABSTRACT_HEAD = /^\s*(?:a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary)\b\s*[.:\u2014\u2013-]?\s*/i
-const KEYWORDS_HEAD = /^\s*(?:key\s?words?|index\s+terms|subjects?)\s*[.:\u2014\u2013-]+\s*|^\s*(?:key\s?words?|index\s+terms)\s+/i
+const KEYWORDS_HEAD = /^\s*(?:key\s?words?|index\s+terms|subjects?)\s*[.:\u2014\u2013-]+\s*|^\s*(?:key\s?words?|index\s+terms)\s+|^\s*(?:key\s?words?|index\s+terms)\s*$/i
 const SECTION_HEAD = /^\s*(?:(?:\d+|[ivx]+)\.?\s+)?(?:introduction|background|related\s+work|methods?|materials\s+and\s+methods|key\s?words?|index\s+terms|ccs\s+concepts|acm\s+reference)\b/i
 const AFFILIATION_WORDS = /\b(?:university|universit[àéä]|institute|institution|department|dept\.?|school|college|laborator(?:y|ies)|lab|cent(?:re|er)|faculty|hospital|academy|inc\.?|ltd\.?|corporation|research|campus|road|street|india|usa|china|germany|france|japan|uk)\b/i
 const NOISE = /^(?:arxiv:|preprint|accepted|published|received|copyright|©|doi:|https?:\/\/|www\.|page \d+|vol\.|proceedings)/i

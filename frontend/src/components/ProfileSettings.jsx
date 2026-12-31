@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowSquareOut, CalendarBlank, Camera, CheckCircle, EnvelopeSimple, LinkSimple, LockSimple, Plus, SealCheck, Trash, WarningCircle } from '@phosphor-icons/react'
 import { api } from '../api'
+import { forgetMe } from '../me'
 import { Avatar } from './ui'
 import TagInput from './TagInput'
 import { askConfirm } from './confirm'
@@ -136,6 +137,7 @@ export function ProfileForm({ user, onUserUpdate, onDirtyChange }) {
     if (!form.name.trim()) return setState({ saving: false, error: 'Your name cannot be empty.', field: 'name', saved: false })
     setState({ saving: true, error: '', field: '', saved: false })
     try {
+      forgetMe()
       const updated = await api('/auth/me', {
         method: 'PUT',
         body: { ...form, links: form.links.filter((link) => link.label.trim() || link.url.trim()) },

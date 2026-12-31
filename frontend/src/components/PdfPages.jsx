@@ -13,9 +13,8 @@ export default function PdfPages({ url, title }) {
   const viewportRef = useRef(null)
   const stackRef = useRef(null)
   const pdfRef = useRef(null)
-  const renderTokenRef = useRef(0)
 
-  const [state, setState] = useState({ loading: true, pages: 0, rendered: 0, error: '' })
+  const [state, setState] = useState({ loading: true, pages: 0, error: '' })
   const [currentPage, setCurrentPage] = useState(1)
   const [zoom, setZoom] = useState(1)
   const [fitWidth, setFitWidth] = useState(true)
@@ -51,11 +50,11 @@ export default function PdfPages({ url, title }) {
         if (cancelled) return
         pdfRef.current = pdf
         setCurrentPage(1)
-        setState({ loading: false, pages: pdf.numPages, rendered: 0, error: '' })
+        setState({ loading: false, pages: pdf.numPages, error: '' })
       })
       .catch((err) => {
         if (!cancelled) {
-          setState({ loading: false, pages: 0, rendered: 0, error: err?.message || 'Could not open this PDF.' })
+          setState({ loading: false, pages: 0, error: err?.message || 'Could not open this PDF.' })
         }
       })
 
@@ -69,45 +68,38 @@ export default function PdfPages({ url, title }) {
   useEffect(() => {
     const pdf = pdfRef.current
     const stack = stackRef.current
-    if (!pdf || !stack || !containerWidth) return
+    const root = viewportRef.current
+    if (!pdf || !stack || !root || !containerWidth) return
 
-    const token = ++renderTokenRef.current
-    stack.replaceChildren()
     const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    const rendered = new Map()
     const slots = []
+    let cancelled = false
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        let best = null
-        for (const entry of entries) {
-          if (entry.isIntersecting && (!best || entry.intersectionRatio > best.intersectionRatio)) {
-            best = entry
-          }
-        }
-        if (best) {
-          const num = Number(best.target.dataset.page)
-          if (num) setCurrentPage(num)
-        }
-      },
-      { root: viewportRef.current, threshold: [0.2, 0.5, 0.8] },
-    )
+    const sizeFor = (base) => {
+      const fitScale = containerWidth / base.width
+      const cssScale = fitWidth ? fitScale * zoom : zoom
+      return {
+        cssScale,
+        cssWidth: Math.floor(base.width * cssScale),
+        cssHeight: Math.floor(base.height * cssScale),
+      }
+    }
 
-    const renderAll = async () => {
-      for (let number = 1; number <= pdf.numPages; number += 1) {
-        if (renderTokenRef.current !== token) return
+    const draw = async (slot) => {
+      const number = Number(slot.dataset.page)
+      if (rendered.has(number)) return
+      const token = {}
+      rendered.set(number, token)
+      try {
         const page = await pdf.getPage(number)
-        if (renderTokenRef.current !== token) return
+        if (cancelled || rendered.get(number) !== token) return
         const base = page.getViewport({ scale: 1 })
-        const fitScale = containerWidth / base.width
-        const cssScale = fitWidth ? fitScale * zoom : zoom
-        const cssWidth = Math.floor(base.width * cssScale)
-        const cssHeight = Math.floor(base.height * cssScale)
+        const { cssScale, cssWidth, cssHeight } = sizeFor(base)
+        slot.style.width = `${cssWidth}px`
+        slot.style.aspectRatio = `${base.width} / ${base.height}`
+
         const viewport = page.getViewport({ scale: cssScale * ratio })
-
-        const slot = document.createElement('div')
-        slot.className = 'pdf-page-slot'
-        slot.dataset.page = String(number)
-
         const canvas = document.createElement('canvas')
         canvas.width = Math.floor(viewport.width)
         canvas.height = Math.floor(viewport.height)
@@ -117,27 +109,71 @@ export default function PdfPages({ url, title }) {
         canvas.setAttribute('aria-label', `Page ${number} of ${pdf.numPages}`)
         canvas.setAttribute('role', 'img')
 
-        slot.append(canvas)
-        stack.append(slot)
-        slots.push(slot)
-        observer.observe(slot)
-
-        await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise
-        if (renderTokenRef.current === token) {
-          setState((prev) => ({ ...prev, rendered: number }))
-        }
+        token.task = page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport })
+        await token.task.promise
+        if (cancelled || rendered.get(number) !== token) return
+        slot.replaceChildren(canvas)
+      } catch {
+        if (rendered.get(number) === token) rendered.delete(number)
       }
     }
 
-    renderAll().catch((err) => {
-      if (renderTokenRef.current === token) {
+    const release = (slot) => {
+      const number = Number(slot.dataset.page)
+      rendered.get(number)?.task?.cancel()
+      rendered.delete(number)
+      slot.replaceChildren()
+    }
+
+    const near = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) draw(entry.target)
+          else release(entry.target)
+        }
+      },
+      { root, rootMargin: '150% 0px' },
+    )
+
+    const reading = new IntersectionObserver(
+      (entries) => {
+        const shown = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+        if (shown) setCurrentPage(Number(shown.target.dataset.page))
+      },
+      { root, threshold: 0.4 },
+    )
+
+    stack.replaceChildren()
+    pdf.getPage(1).then((firstPage) => {
+      if (cancelled) return
+      const first = firstPage.getViewport({ scale: 1 })
+      const { cssWidth } = sizeFor(first)
+      for (let number = 1; number <= pdf.numPages; number += 1) {
+        const slot = document.createElement('div')
+        slot.className = 'pdf-page-slot pdf-page'
+        slot.dataset.page = String(number)
+        slot.style.width = `${cssWidth}px`
+        slot.style.aspectRatio = `${first.width} / ${first.height}`
+        slot.setAttribute('role', 'img')
+        slot.setAttribute('aria-label', `Page ${number} of ${pdf.numPages}`)
+        stack.append(slot)
+        slots.push(slot)
+        near.observe(slot)
+        reading.observe(slot)
+      }
+    }).catch((err) => {
+      if (!cancelled) {
         setState((prev) => ({ ...prev, error: err?.message || 'Could not render this PDF.' }))
       }
     })
 
     return () => {
-      renderTokenRef.current += 1
-      observer.disconnect()
+      cancelled = true
+      near.disconnect()
+      reading.disconnect()
+      rendered.forEach((token) => token.task?.cancel())
       stack.replaceChildren()
     }
   }, [state.pages, containerWidth, zoom, fitWidth])

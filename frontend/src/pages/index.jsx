@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
@@ -19,6 +19,7 @@ import { ROLE_LABEL, hueFor, messagePreview, sharedReelId, shortText, timeAgo } 
 import { apa, bibtex } from '../cite'
 import { FAQ } from '../content'
 import { api, apiBlob } from '../api'
+import { usePageTitle } from '../pageTitle'
 import { askConfirm } from '../components/confirm'
 import { recordView } from '../views'
 import useChat from '../useChat'
@@ -43,6 +44,7 @@ import { useLoginGate } from '../login-gate'
 import ReelShareCard from '../components/ReelShareCard'
 import CloseFriendsModal from '../components/stories/CloseFriendsModal'
 import { Linkify } from '../components/RichText'
+import { useDebounced } from '../useDebounced'
 
 function parseDate(value) {
   if (!value) return null
@@ -181,14 +183,15 @@ export function Communities() {
   const [hiddenIds, setHiddenIds] = useState(readHiddenCommunities)
   const [showHidden, setShowHidden] = useState(false)
   const [flash, setFlash] = useState('')
-  const requestKey = `${query}:${communityPage}:${refresh}`
+  const search = useDebounced(query.trim())
+  const requestKey = `${search}:${communityPage}:${refresh}`
   useEffect(() => {
     let active = true
-    api(`/communities?q=${encodeURIComponent(query)}&page=${communityPage}`)
+    api(`/communities?q=${encodeURIComponent(search)}&page=${communityPage}`)
       .then((response) => { if (active) setResult({ key: requestKey, items: response.items, error: '', hasMore: response.hasMore }) })
       .catch((err) => { if (active) setResult({ key: requestKey, items: [], error: err.message, hasMore: false }) })
     return () => { active = false }
-  }, [query, communityPage, requestKey])
+  }, [search, communityPage, requestKey])
   const communities = result.key === requestKey ? result.items : []
   const loading = result.key !== requestKey
   const error = actionError || (result.key === requestKey ? result.error : '')
@@ -860,6 +863,7 @@ export function PaperDetail({ user, onLogout }) {
   }, [id])
 
   const paper = result.id === id ? result.paper : null
+  usePageTitle(paper?.title)
   if (result.id === id && result.error) {
     return (
       <div className="page pd-page">
@@ -871,7 +875,6 @@ export function PaperDetail({ user, onLogout }) {
     )
   }
   if (!paper) return <PaperDetailSkeleton />
-
   const mine = Boolean(user) && (String(paper.user_id) === String(user.id) || (paper.authors ?? []).some((author) => author?.user_id != null && String(author.user_id) === String(user.id)))
   const publishedRaw = paper.publication_date ?? paper.published_at ?? paper.reviewed_at ?? paper.created_at
   const publishedLabel = formatDate(publishedRaw, { day: 'numeric', month: 'long', year: 'numeric' })
@@ -1085,7 +1088,7 @@ export function PaperDetail({ user, onLogout }) {
   )
 }
 
-function EventCard({ event, onRegister }) {
+function EventCard({ event, onRegister, busy }) {
   const startsAt = new Date(event.starts_at)
   const full = event.capacity !== null && event.registration_count >= event.capacity
   return (
@@ -1101,7 +1104,7 @@ function EventCard({ event, onRegister }) {
           <Clock size={14} /> {startsAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} <MapPin size={14} /> {event.location} <Users size={14} /> {event.registration_count} registered{event.capacity ? ` / ${event.capacity}` : ''}
         </p>
       </div>
-      <button className={`btn ${event.registered ? 'btn-ghost' : 'btn-primary'}`} onClick={() => onRegister(event)} disabled={full && !event.registered}>
+      <button className={`btn ${event.registered ? 'btn-ghost' : 'btn-primary'}`} onClick={() => onRegister(event)} disabled={busy || (full && !event.registered)}>
         {event.registered ? 'Cancel registration' : full ? 'Full' : 'Register'}
       </button>
     </article>
@@ -1121,22 +1124,26 @@ export function Events({ user }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [creating, setCreating] = useState(false)
-  const key = `${query}:${page}:${refresh}`
+  const [busyId, setBusyId] = useState(null)
+  const search = useDebounced(query.trim())
+  const key = `${search}:${page}:${refresh}`
   useEffect(() => {
     let active = true
-    api(`/events?q=${encodeURIComponent(query)}&page=${page}`)
+    api(`/events?q=${encodeURIComponent(search)}&page=${page}`)
       .then((data) => { if (active) setResult({ key, ...data, error: '' }) })
       .catch((err) => { if (active) setResult({ key, items: [], total: 0, hasMore: false, error: err.message }) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [key, query, page])
+  }, [key, search, page])
   const items = result.key === key ? result.items : []
   const isLoading = result.key !== key || loading
   const canCreate = ['author', 'moderator', 'admin'].includes(user?.role)
   const register = async (event) => {
-    setError('')
+    if (busyId) return
+    setError(''); setBusyId(event.id)
     try { await api(`/events/${event.id}/registration`, { method: 'PUT', body: { registered: !event.registered } }); setRefresh((value) => value + 1) }
     catch (err) { setError(err.message) }
+    finally { setBusyId(null) }
   }
   const create = async (submitEvent) => {
     submitEvent.preventDefault(); setSaving(true); setError('')
@@ -1149,7 +1156,7 @@ export function Events({ user }) {
   const data = result.key === key ? result : null
   return (
     <div className="page">
-      <PageHeader title="Communities" sub="Workshops, talks and meetups from the research community.">
+      <PageHeader title="Events" sub="Workshops, talks and meetups from the research community.">
         {canCreate && !creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New event</button>}
       </PageHeader>
       <CommunityTabs />
@@ -1164,7 +1171,7 @@ export function Events({ user }) {
       {result.key === key && result.error && <p className="alert" role="alert">{result.error}</p>}
       {isLoading && <p className="muted-sm">Loading events…</p>}
       {items.length > 0 && <div className="stack stack-list">
-        {items.map((event) => <EventCard key={event.id} event={event} onRegister={register} />)}
+        {items.map((event) => <EventCard key={event.id} event={event} onRegister={register} busy={busyId === event.id} />)}
       </div>}
       {!isLoading && data?.total === 0 && <div className="panel empty"><h3>{query ? 'No events match your search' : 'No upcoming events'}</h3></div>}
       {!isLoading && data?.total > data?.limit && <div className="paper-pagination"><span className="muted-sm">{data.total} upcoming event{data.total === 1 ? '' : 's'} · Page {page} of {Math.ceil(data.total / data.limit)}</span><div><button className="btn btn-ghost" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Previous</button><button className="btn btn-ghost" onClick={() => setPage((value) => value + 1)} disabled={!data.hasMore}>Next</button></div></div>}
@@ -1215,7 +1222,7 @@ export function EventDetail({ user }) {
   const canManage = event.can_manage && ['author', 'moderator', 'admin'].includes(user?.role)
   const full = event.capacity !== null && event.registration_count >= event.capacity
   return <div className="page"><PageHeader title={event.title} sub={`${event.kind} · ${event.status}`} />{error && <p className="alert" role="alert">{error}</p>}
-    <article className="panel event-detail"><p>{event.description}</p><dl><dt>Starts</dt><dd>{new Date(event.starts_at).toLocaleString()}</dd><dt>Ends</dt><dd>{new Date(event.ends_at).toLocaleString()}</dd><dt>Location</dt><dd>{event.location}</dd><dt>Organizer</dt><dd>{event.creator_name}</dd><dt>Registrations</dt><dd>{event.registration_count}{event.capacity ? ` / ${event.capacity}` : ''}</dd></dl>
+    <article className="panel event-detail"><p>{event.description}</p><dl><dt>Starts</dt><dd>{new Date(event.starts_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</dd><dt>Ends</dt><dd>{new Date(event.ends_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</dd><dt>Location</dt><dd><Linkify text={event.location} /></dd><dt>Organizer</dt><dd>{event.creator_name}</dd><dt>Registrations</dt><dd>{event.registration_count}{event.capacity ? ` / ${event.capacity}` : ''}</dd></dl>
       {event.status === 'cancelled' && <p className="alert">This event has been cancelled.</p>}
       <div className="article-actions">{event.status === 'published' && new Date(event.starts_at) > new Date() && <button className={`btn ${event.registered ? 'btn-ghost' : 'btn-primary'}`} onClick={toggleRegistration} disabled={saving || (full && !event.registered)}>{event.registered ? 'Cancel registration' : full ? 'Event full' : 'Register'}</button>}{canManage && event.status === 'published' && <><button className="btn btn-ghost" onClick={() => setEditing(!editing)}>{editing ? 'Stop editing' : 'Edit event'}</button><button className="btn btn-ghost btn-danger" onClick={cancel}>Cancel event</button></>}</div>
       {editing && canManage && <form className="community-edit" onSubmit={update}><label>Title<input maxLength={200} required value={event.title} onChange={(e) => setEvent({ ...event, title: e.target.value })} /></label><label>Description<textarea maxLength={3000} required value={event.description} onChange={(e) => setEvent({ ...event, description: e.target.value })} /></label><label>Event type<input maxLength={80} required value={event.kind} onChange={(e) => setEvent({ ...event, kind: e.target.value })} /></label><label>Location<input maxLength={200} required value={event.location} onChange={(e) => setEvent({ ...event, location: e.target.value })} /></label><label>Starts<input type="datetime-local" required value={new Date(new Date(event.starts_at).getTime() - new Date(event.starts_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setEvent({ ...event, starts_at: localDateTimeToIso(e.target.value) })} /></label><label>Ends<input type="datetime-local" required value={new Date(new Date(event.ends_at).getTime() - new Date(event.ends_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setEvent({ ...event, ends_at: localDateTimeToIso(e.target.value) })} /></label><label>Capacity<input type="number" min="1" max="100000" value={event.capacity ?? ''} onChange={(e) => setEvent({ ...event, capacity: e.target.value || null })} /></label><button className="btn btn-primary" disabled={saving}>Save event</button></form>}
@@ -1234,7 +1241,12 @@ export function Messages({ user }) {
   const aiOpen = searchParams.get('chat') === 'ai'
   const inThread = Boolean(activeId) || aiOpen
   const { sessions: aiSessions } = useChat()
-  const [messages, setMessages] = useState([])
+  const [thread, setThread] = useState({ id: '', latest: [], older: [], olderPage: 1, hasMore: false })
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const stickRef = useRef(true)
+  const restoreRef = useRef(null)
+  const threadReady = thread.id === activeId
+  const messages = threadReady ? [...new Map([...thread.older, ...thread.latest].map((message) => [message.id, message])).values()] : []
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
   const [users, setUsers] = useState([])
@@ -1244,9 +1256,21 @@ export function Messages({ user }) {
   const [unreadRefresh, setUnreadRefresh] = useState(0)
   const threadRef = useRef(null)
   const active = convos.find((c) => String(c.id) === String(activeId))
-  useEffect(() => {
-    if (threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight
+  useEffect(() => { stickRef.current = true }, [activeId])
+  useLayoutEffect(() => {
+    const box = threadRef.current
+    if (!box) return
+    if (restoreRef.current != null) {
+      box.scrollTop = box.scrollHeight - restoreRef.current
+      restoreRef.current = null
+    } else if (stickRef.current) {
+      box.scrollTop = box.scrollHeight
+    }
   }, [messages.length, activeId])
+  const trackScroll = (event) => {
+    const box = event.currentTarget
+    stickRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80
+  }
   const matchingUsers = query.trim() ? users.filter((person) => String(person.id) !== String(user.id)) : []
   const refreshConversations = async () => {
     const result = await api('/messages/conversations')
@@ -1258,8 +1282,10 @@ export function Messages({ user }) {
       .catch((err) => { if (mounted) setError(err.message) })
       .finally(() => { if (mounted) setLoading(false) })
     loadConversations()
-    const interval = setInterval(loadConversations, 15000)
-    return () => { mounted = false; clearInterval(interval) }
+    const interval = setInterval(() => { if (!document.hidden) loadConversations() }, 15000)
+    const onVisible = () => { if (!document.hidden) loadConversations() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { mounted = false; clearInterval(interval); document.removeEventListener('visibilitychange', onVisible) }
   }, [unreadRefresh])
   useEffect(() => {
     if (!query.trim()) return undefined
@@ -1276,7 +1302,9 @@ export function Messages({ user }) {
     const fetchMessages = () => api(`/messages/conversations/${activeId}/messages`)
       .then((result) => {
         if (!activeRequest) return
-        setMessages(result.items)
+        setThread((current) => (current.id === activeId
+          ? { ...current, latest: result.items, hasMore: current.older.length ? current.hasMore : result.hasMore }
+          : { id: activeId, latest: result.items, older: [], olderPage: 1, hasMore: result.hasMore }))
         const latest = result.items.at(-1)?.id ?? null
         if (latest !== latestMessageId) {
           latestMessageId = latest
@@ -1286,9 +1314,25 @@ export function Messages({ user }) {
       })
       .catch((err) => { if (activeRequest) setError(err.message) })
     fetchMessages()
-    const interval = setInterval(fetchMessages, 5000)
-    return () => { activeRequest = false; clearInterval(interval) }
+    const interval = setInterval(() => { if (!document.hidden) fetchMessages() }, 5000)
+    const onVisible = () => { if (!document.hidden) fetchMessages() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { activeRequest = false; clearInterval(interval); document.removeEventListener('visibilitychange', onVisible) }
   }, [activeId])
+  const loadOlder = async () => {
+    const box = threadRef.current
+    const page = thread.olderPage + 1
+    setLoadingOlder(true)
+    try {
+      const result = await api(`/messages/conversations/${activeId}/messages?page=${page}`)
+      restoreRef.current = box ? box.scrollHeight - box.scrollTop : null
+      setThread((current) => (current.id === activeId ? { ...current, older: [...result.items, ...current.older], olderPage: page, hasMore: result.hasMore } : current))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
   const go = (next) => {
     setError('')
     setSearchParams(next, inThread ? { replace: true, state: location.state } : { state: { fromList: true } })
@@ -1311,7 +1355,8 @@ export function Messages({ user }) {
     setSending(true); setError('')
     try {
       const message = await api(`/messages/conversations/${activeId}/messages`, { method: 'POST', body: { body: draft } })
-      setMessages((current) => [...current, message]); setDraft(''); await refreshConversations()
+      stickRef.current = true
+      setThread((current) => (current.id === activeId ? { ...current, latest: [...current.latest, message] } : current)); setDraft(''); await refreshConversations()
     } catch (err) { setError(err.message) }
     finally { setSending(false) }
   }
@@ -1352,7 +1397,11 @@ export function Messages({ user }) {
               <Avatar name={active.name} src={active.avatar_url} size="sm" /><strong>{active.name}</strong>
             </Link>
           </header>
-          <div className="thread-body" ref={threadRef}>
+          <div className="thread-body" ref={threadRef} onScroll={trackScroll} aria-busy={!threadReady}>
+            {threadReady && thread.hasMore && (
+              <button type="button" className="btn btn-ghost btn-sm thread-more" onClick={loadOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Load earlier messages'}</button>
+            )}
+            {!threadReady && <p className="muted-sm thread-loading">Loading messages…</p>}
             {messages.map((message) => {
               const reelId = sharedReelId(message.body)
               return (
@@ -2566,7 +2615,28 @@ function NotificationsSection() {
   const muted = prefs?.muted_notification_groups ?? []
   const allOn = muted.length === 0
   const toggle = (key, on) => save({ muted_notification_groups: on ? muted.filter((item) => item !== key) : [...muted, key] })
+  const issue = prefs?.email_issue
   return (
+    <>
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Emails</h2>
+        <p>Verification, password and moderation emails always come through.</p>
+      </div>
+      <div className="settings-fields">
+        {issue && (
+          <p className="alert" role="alert">
+            {issue === 'spam' ? 'You marked a SNARP email as spam, so optional emails are paused.' : 'Emails to your address are bouncing. Check the address or your inbox settings.'}
+          </p>
+        )}
+        {prefs && (
+          <label className="switch-row">
+            <span><strong>Sign-in alerts</strong><small>New devices and failed sign-ins</small></span>
+            <input type="checkbox" role="switch" className="switch" checked={prefs.email_sign_in_alerts !== false} onChange={(e) => save({ email_sign_in_alerts: e.target.checked })} />
+          </label>
+        )}
+      </div>
+    </section>
     <section className="panel settings-section">
       <div className="settings-section-head">
         <h2>What you hear about</h2>
@@ -2591,6 +2661,7 @@ function NotificationsSection() {
         </>}
       </div>
     </section>
+    </>
   )
 }
 
@@ -2654,7 +2725,7 @@ function PrivacySection() {
       <section className="panel settings-section">
         <div className="settings-section-head">
           <h2>Your data</h2>
-          <p>A JSON copy of everything you've added.</p>
+          <p>A JSON copy of everything you've added. <Link to="/privacy">Privacy Policy</Link></p>
         </div>
         <div className="settings-fields">
           {exportError && <p className="alert" role="alert">{exportError}</p>}
@@ -2945,6 +3016,7 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   }, [id, pinnedPost])
 
   const profile = result.id === id ? result.profile : null
+  usePageTitle(profile?.name)
   const isMe = Boolean(user) && Boolean(profile) && String(profile.id) === String(user.id)
   useEffect(() => {
     if (!profile || !location.hash) return undefined

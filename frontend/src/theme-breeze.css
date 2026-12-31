@@ -1250,6 +1250,7 @@
   gap: 0;
   max-height: calc(100vh - 100px);
   padding: 22px 22px 20px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   border-radius: 8px;
@@ -2888,9 +2889,44 @@ html.overlay-open {
 .pdf-page {
   display: block;
   width: 100%;
-  height: auto;
   background: #ffffff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pdf-page-count {
+  position: sticky;
+  bottom: 4px;
+  z-index: 1;
+  width: fit-content;
+  margin: 8px auto 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(23, 25, 28, 0.82);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.reel-broken {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 .pdf-pages-note {
@@ -7543,6 +7579,7 @@ button.story-views:focus-visible {
 
 .potd-past {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -7554,10 +7591,13 @@ button.story-views:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   font-size: 0.8rem;
 }
 
 .potd-past a {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   color: var(--text);
   text-overflow: ellipsis;
@@ -7938,4 +7978,8 @@ button.story-views:focus-visible {
 
 :root[data-theme='dark'][data-ui-heading] {
   --u-heading-shown: color-mix(in srgb, var(--u-heading) 38%, #ffffff);
+}
+
+.story-overlay:focus {
+  outline: none;
 }

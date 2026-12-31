@@ -44,17 +44,22 @@ export function preferencesProblem(body) {
     if (typeof body.hide_from_leaderboard !== 'boolean') return { field: 'hide_from_leaderboard', error: 'Choose whether to show you on the leaderboard' }
     update.hide_from_leaderboard = body.hide_from_leaderboard
   }
+  if ('email_sign_in_alerts' in body) {
+    if (typeof body.email_sign_in_alerts !== 'boolean') return { field: 'email_sign_in_alerts', error: 'Choose whether to get sign-in alert emails' }
+    update.email_sign_in_alerts = body.email_sign_in_alerts
+  }
   if (!Object.keys(update).length) return { field: 'body', error: 'Nothing to update' }
   return { update }
 }
 
-const PREFERENCE_COLUMNS = 'muted_notification_groups, allow_messages_from, hide_from_leaderboard'
+const PREFERENCE_COLUMNS = 'muted_notification_groups, allow_messages_from, hide_from_leaderboard, email_sign_in_alerts'
+const EMAIL_ISSUE = '(SELECT s.reason FROM email_suppressions s WHERE s.email = lower(users.email)) AS email_issue'
 
 export function createSettingsRouter({ pool, auth, writeLimiter }) {
   const router = express.Router()
 
   router.get('/preferences', auth, async (req, res) => {
-    const { rows } = await pool.query(`SELECT ${PREFERENCE_COLUMNS} FROM users WHERE id = $1`, [req.userId])
+    const { rows } = await pool.query(`SELECT ${PREFERENCE_COLUMNS}, ${EMAIL_ISSUE} FROM users WHERE id = $1`, [req.userId])
     if (!rows[0]) return res.status(401).json({ error: 'Please log in again' })
     res.json(rows[0])
   })
@@ -64,7 +69,7 @@ export function createSettingsRouter({ pool, auth, writeLimiter }) {
     if (result.error) return res.status(400).json({ error: result.error, field: result.field })
     const entries = Object.entries(result.update)
     const { rows } = await pool.query(
-      `UPDATE users SET ${entries.map(([column], index) => `${column} = $${index + 2}`).join(', ')} WHERE id = $1 RETURNING ${PREFERENCE_COLUMNS}`,
+      `UPDATE users SET ${entries.map(([column], index) => `${column} = $${index + 2}`).join(', ')} WHERE id = $1 RETURNING ${PREFERENCE_COLUMNS}, ${EMAIL_ISSUE}`,
       [req.userId, ...entries.map(([, value]) => value)])
     res.json(rows[0])
   })

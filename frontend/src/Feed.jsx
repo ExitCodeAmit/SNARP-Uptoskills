@@ -4,6 +4,7 @@ import {
   Image as ImageIcon, X, UserPlus, Article, Star, ArrowUp, ArrowSquareOut, LinkSimple, PencilSimpleLine, Flag,
 } from '@phosphor-icons/react'
 import { api } from './api'
+import { fetchMe } from './me'
 import { Avatar } from './components/ui'
 import PostCard, { PostActions } from './components/PostCard'
 import { ExpandableText } from './components/RichText'
@@ -285,7 +286,7 @@ export default function Feed({ user, onLogout }) {
   useEffect(() => {
     if (!user?.id) return undefined
     const load = (path, apply) => api(path).then(apply).catch((err) => err.status === 401 && handleError(err))
-    load('/auth/me', setMeState)
+    fetchMe().then(setMeState).catch((err) => err.status === 401 && handleError(err))
     load('/users/suggestions', setSuggestions)
     load(`/users/${user.id}/followers`, setFollowers)
   }, [handleError, user?.id])

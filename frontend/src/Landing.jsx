@@ -666,7 +666,13 @@ export default function Landing() {
                 <span><Icon icon={Location01Icon} size={18} /> Palam, New Delhi, India</span>
               </div>
             </div>
-            <div className="l-wrap l-copy">© {new Date().getFullYear()} UptoSkills. All rights reserved.</div>
+            <div className="l-wrap l-copy">
+              <span>© {new Date().getFullYear()} UptoSkills. All rights reserved.</span>
+              <nav className="l-legal" aria-label="Legal">
+                <Link to="/privacy">Privacy</Link>
+                <Link to="/terms">Terms</Link>
+              </nav>
+            </div>
             <div className="l-wordmark" aria-hidden="true">SNARP</div>
           </footer>
         </div>
