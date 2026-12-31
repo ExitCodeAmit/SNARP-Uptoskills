@@ -63,7 +63,7 @@ export function passwordResetEmail({ name, link }) {
   return { subject: 'Reset your SNARP password', text, html }
 }
 
-function securityEmail({ heading, intro, rows, action, link, footer, kicker = 'SNARP security' }) {
+function securityEmail({ heading, intro, rows, action, link, footer, kicker = 'SNARP security', unsubscribe = null }) {
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#fafafa;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="100%" style="max-width:480px;background:#fff;border:1px solid #e4e4e7;border-radius:8px" cellpadding="0" cellspacing="0"><tr><td style="padding:28px">
@@ -73,12 +73,13 @@ function securityEmail({ heading, intro, rows, action, link, footer, kicker = 'S
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px;font-size:14px">${rows.map(([label, value]) => `<tr><td style="padding:3px 16px 3px 0;color:#71717a">${escapeHtml(label)}</td><td style="padding:3px 0">${escapeHtml(value)}</td></tr>`).join('')}</table>
 <p style="margin:0 0 20px"><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;background:#18181b;color:#fff;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(action)}</a></p>
 <p style="margin:16px 0 0;font-size:13px;color:#71717a">${escapeHtml(footer)}</p>
+${unsubscribe ? `<p style="margin:16px 0 0;padding-top:12px;border-top:1px solid #e4e4e7;font-size:12px;color:#a1a1aa">Don't want these emails? <a href="${escapeHtml(unsubscribe)}" style="color:#71717a">Unsubscribe</a></p>` : ''}
 </td></tr></table></td></tr></table></body></html>`
-  const text = [heading, '', intro, '', ...rows.map(([label, value]) => `${label}: ${value}`), '', `${action}: ${link}`, '', footer].join('\n')
+  const text = [heading, '', intro, '', ...rows.map(([label, value]) => `${label}: ${value}`), '', `${action}: ${link}`, '', footer, ...(unsubscribe ? ['', `Unsubscribe: ${unsubscribe}`] : [])].join('\n')
   return { html, text }
 }
 
-export function newSignInEmail({ name, device, ip, when, link, desk = false }) {
+export function newSignInEmail({ name, device, ip, when, link, desk = false, unsubscribe = null }) {
   const first = String(name).trim().split(/\s+/)[0] || 'there'
   const body = securityEmail({
     heading: desk ? 'New sign-in to the admin desk' : 'New sign-in to your account',
@@ -87,6 +88,7 @@ export function newSignInEmail({ name, device, ip, when, link, desk = false }) {
     action: 'Review your devices',
     link,
     footer: 'If this was you, you can ignore this email. If not, sign that device out and change your password straight away.',
+    unsubscribe,
   })
   return { subject: desk ? 'New sign-in to the SNARP admin desk' : 'New sign-in to your SNARP account', ...body }
 }
@@ -104,7 +106,7 @@ export function twoStepOffEmail({ name, when, link }) {
   return { subject: 'Two-step sign-in was turned off on your SNARP desk', ...body }
 }
 
-export function failedSignInEmail({ name, count, link, twoStep = false }) {
+export function failedSignInEmail({ name, count, link, twoStep = false, unsubscribe = null }) {
   const first = String(name).trim().split(/\s+/)[0] || 'there'
   const body = securityEmail({
     heading: twoStep ? 'Wrong two-step codes on your account' : 'Failed sign-in attempts',
@@ -117,6 +119,7 @@ export function failedSignInEmail({ name, count, link, twoStep = false }) {
     footer: twoStep
       ? 'Your password may be known to someone else. Change it now.'
       : 'If this was not you, consider changing your password. Repeated attempts are blocked automatically for 15 minutes.',
+    unsubscribe,
   })
   return { subject: twoStep ? 'Someone has your SNARP password' : 'Failed sign-in attempts on your SNARP account', ...body }
 }
@@ -206,11 +209,11 @@ function createBrevoTransport({ env, fetchImpl }) {
   const headers = { 'api-key': apiKey, accept: 'application/json', 'content-type': 'application/json' }
   return {
     ready: true,
-    async send({ to, subject, text, html }) {
+    async send({ to, subject, text, html, headers: extra }) {
       const res = await fetchImpl(BREVO_SEND_URL, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ sender, to: [{ email: to }], subject, textContent: text, htmlContent: html }),
+        body: JSON.stringify({ sender, to: [{ email: to }], subject, textContent: text, htmlContent: html, ...(extra ? { headers: extra } : {}) }),
         signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
       })
       if (!res.ok) throw brevoError(res.status, await res.json().catch(() => null))
@@ -244,8 +247,8 @@ function createSmtpTransport({ env }) {
   if (!transport) return { ready: false, problem: 'Set SMTP_URL or SMTP_HOST to send email over SMTP.' }
   return {
     ready: true,
-    async send({ to, subject, text, html }) {
-      const info = await transport.sendMail({ from, to, subject, text, html })
+    async send({ to, subject, text, html, headers }) {
+      const info = await transport.sendMail({ from, to, subject, text, html, ...(headers ? { headers } : {}) })
       return { id: info?.messageId ?? null }
     },
     verify: () => transport.verify(),
@@ -255,7 +258,7 @@ function createSmtpTransport({ env }) {
 // Sends email through Brevo's HTTPS API (works where SMTP ports are blocked) or SMTP (local
 // development with Gmail). Each attempt times out after 10 seconds; temporary failures are
 // retried twice. Without a provider the message is written to the log instead.
-export function createMailer({ env = process.env, log, fetchImpl = globalThis.fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export function createMailer({ env = process.env, log, fetchImpl = globalThis.fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), guard = null }) {
   const provider = mailProvider(env)
   const transport = provider === 'brevo' ? createBrevoTransport({ env, fetchImpl })
     : provider === 'smtp' ? createSmtpTransport({ env })
@@ -265,14 +268,19 @@ export function createMailer({ env = process.env, log, fetchImpl = globalThis.fe
     provider,
     configured: transport.ready,
     problem: transport.ready ? null : transport.problem,
-    async send({ to, subject, text, html }) {
+    async send({ to, subject, text, html, category = null, headers = null }) {
+      const blocked = guard ? await guard({ to, category }) : null
+      if (blocked) {
+        log('info', 'mail_skipped', { reason: blocked, category, subject })
+        return { delivered: false, skipped: blocked }
+      }
       if (!transport.ready) {
         log('warn', 'mail_not_sent_smtp_unconfigured', { provider, to, subject, text })
         return { delivered: false }
       }
       for (let attempt = 1; ; attempt += 1) {
         try {
-          const { id } = await transport.send({ to, subject, text, html })
+          const { id } = await transport.send({ to, subject, text, html, headers })
           if (attempt > 1) log('info', 'mail_sent_after_retry', { provider, attempt, subject })
           return { delivered: true, id }
         } catch (err) {

@@ -65,6 +65,7 @@ export const LEGAL_DOCS = {
           'Download your data: Settings > Privacy.',
           'Correct your data: edit your profile at any time.',
           'Delete your account and data: Settings.',
+          'Stop optional emails: the unsubscribe link in the email, or Settings > Notifications.',
           `Anything else, including complaints: ${LEGAL_CONTACT}.`,
         ],
       },

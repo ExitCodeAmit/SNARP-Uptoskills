@@ -46,6 +46,7 @@ import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChat
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
 import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
 import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, postRemovedEmail, accountSuspendedEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
+import { OPTIONAL_CATEGORIES, SOFT_BOUNCE_DAYS, SOFT_BOUNCE_LIMIT, blocksMessage, checkUnsubscribe, parseProviderEvents, secretMatches, unsubscribeLinks } from './emailPolicy.js'
 import { buildRobots, buildSitemap, excerpt, headTags, injectTags, metaRoute } from './seo.js'
 import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate, saveFingerprint, signatureSimilarity } from './dedup.js'
 
@@ -70,7 +71,38 @@ const log = (level, event, fields = {}) => console.log(JSON.stringify({
 const REQUIRE_EMAIL_VERIFICATION = process.env.REQUIRE_EMAIL_VERIFICATION !== 'false'
 const APP_URL = (process.env.APP_URL || '').trim().replace(/\/$/, '')
 const TRUSTED_HOSTS = (() => { try { return APP_URL ? [new URL(APP_URL).host] : [] } catch { return [] } })()
-const mailer = createMailer({ log })
+const BREVO_WEBHOOK_SECRET = (process.env.BREVO_WEBHOOK_SECRET || '').trim()
+const mailer = createMailer({ log, guard: (message) => mailGuard(message) })
+
+async function mailGuard({ to, category }) {
+  const email = normalizeEmail(to)
+  const column = category ? OPTIONAL_CATEGORIES[category] : null
+  try {
+    const { rows } = await pool.query(
+      `SELECT (SELECT reason FROM email_suppressions WHERE email = $1) AS reason,
+        ${column ? `(SELECT ${column} FROM users WHERE lower(email) = $1 LIMIT 1)` : 'true'} AS wanted`,
+      [email],
+    )
+    const { reason, wanted } = rows[0] ?? {}
+    if (blocksMessage(reason, category)) return `suppressed_${reason}`
+    if (wanted === false) return 'unsubscribed'
+    return null
+  } catch (err) {
+    log('error', 'mail_guard_failed', { message: err.message })
+    return null
+  }
+}
+
+function optionalMail(userId, category, req) {
+  const links = unsubscribeLinks(appBase(req), JWT_SECRET, userId, category)
+  return {
+    category,
+    unsubscribe: links.page,
+    headers: { 'List-Unsubscribe': `<${links.oneClick}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+  }
+}
+
+const clearSuppression = (email, db = pool) => db.query("DELETE FROM email_suppressions WHERE email = $1 AND reason <> 'spam'", [normalizeEmail(email)])
 const configuredMaxPdfBytes = Number(process.env.PAPER_MAX_PDF_BYTES || '')
 const MAX_PDF_BYTES = Number.isSafeInteger(configuredMaxPdfBytes) && configuredMaxPdfBytes > 0
   ? Math.min(configuredMaxPdfBytes, DEFAULT_MAX_PDF_BYTES)
@@ -334,9 +366,12 @@ async function watchSignIn(user, req, desk) {
   if (!isNewSignIn(current, rows.map((row) => ({ device: row.device, network: networkOf(row.ip) })))) return
   await recordLogin(user.id, 'new_sign_in', req)
   const when = new Date().toUTCString()
+  const optional = desk ? {} : optionalMail(user.id, 'sign_in_alerts', req)
   const { delivered } = await mailer.send({
     to: user.email,
-    ...newSignInEmail({ name: user.name, device: current.device, ip: normalizeIp(req.ip) || 'Unknown', when, link: `${appBase(req)}/settings?tab=security`, desk }),
+    category: optional.category,
+    headers: optional.headers,
+    ...newSignInEmail({ name: user.name, device: current.device, ip: normalizeIp(req.ip) || 'Unknown', when, link: `${appBase(req)}/settings?tab=security`, desk, unsubscribe: optional.unsubscribe }),
   })
   if (delivered) log('info', 'new_sign_in_alert_sent', { userId: user.id })
 }
@@ -357,7 +392,13 @@ async function failedAttempt(user, kind, req) {
     [user.id],
   )
   if (!claimed.rowCount) return
-  await mailer.send({ to: user.email, ...failedSignInEmail({ name: user.name, count: rows[0].n, link: `${appBase(req)}/settings?tab=security`, twoStep }) })
+  const optional = optionalMail(user.id, 'sign_in_alerts', req)
+  await mailer.send({
+    to: user.email,
+    category: optional.category,
+    headers: optional.headers,
+    ...failedSignInEmail({ name: user.name, count: rows[0].n, link: `${appBase(req)}/settings?tab=security`, twoStep, unsubscribe: optional.unsubscribe }),
+  })
   log('info', 'failed_sign_in_alert_sent', { userId: user.id, kind })
 }
 
@@ -804,6 +845,7 @@ app.post('/api/auth/verify-email', verifyLimiter, async (req, res) => {
     [rows[0].user_id]
   )
   await pool.query('DELETE FROM email_verifications WHERE user_id = $1 AND used_at IS NULL', [rows[0].user_id])
+  await clearSuppression(users[0].email)
   sendSession(req, res, await issue(users[0], true, req))
 })
 
@@ -860,6 +902,7 @@ app.post('/api/auth/reset-password', verifyLimiter, async (req, res) => {
       [reset.user_id, await bcrypt.hash(password, 10)]
     )
     await client.query('UPDATE password_resets SET used_at = now() WHERE token_hash = $1', [hashToken(token)])
+    await client.query("DELETE FROM email_suppressions WHERE email = (SELECT lower(email) FROM users WHERE id = $1) AND reason <> 'spam'", [reset.user_id])
     await client.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [reset.user_id])
     await client.query('UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [reset.user_id])
     await client.query(
@@ -6098,6 +6141,57 @@ app.delete('/api/citations/:id', auth, async (req, res, next) => {
 // Story extras from PR #21: close friends, reactions, replies, polls, questions, quizzes, reshares and highlights.
 const storyExtrasLimit = (req, res, next) => (req.method === 'GET' ? next() : auth(req, res, () => writeLimiter(req, res, next)))
 app.use('/api/stories', storyExtrasLimit, createStoryRouter({ pool, auth, isPgId }))
+
+app.post('/api/webhooks/brevo', async (req, res) => {
+  if (!BREVO_WEBHOOK_SECRET) return res.status(404).json({ error: 'Not found' })
+  if (!secretMatches(BREVO_WEBHOOK_SECRET, req.query.token ?? req.get('x-webhook-token'))) return res.status(401).json({ error: 'Unauthorized' })
+  const events = parseProviderEvents(req.body)
+  for (const { event, email, detail } of events) {
+    await pool.query('INSERT INTO email_events (email, event, detail) VALUES ($1, $2, $3)', [email, event, detail])
+    if (['hard_bounce', 'invalid_email', 'blocked'].includes(event)) {
+      await pool.query(
+        `INSERT INTO email_suppressions (email, reason, detail) VALUES ($1, $2, $3)
+         ON CONFLICT (email) DO UPDATE SET reason = EXCLUDED.reason, detail = EXCLUDED.detail, updated_at = now()`,
+        [email, event, detail],
+      )
+    } else if (event === 'soft_bounce') {
+      const { rows } = await pool.query(
+        `SELECT count(*)::int AS n FROM email_events WHERE email = $1 AND event = 'soft_bounce' AND created_at > now() - make_interval(days => $2)`,
+        [email, SOFT_BOUNCE_DAYS],
+      )
+      if (rows[0].n >= SOFT_BOUNCE_LIMIT) {
+        await pool.query("INSERT INTO email_suppressions (email, reason, detail) VALUES ($1, 'soft_bounce', $2) ON CONFLICT (email) DO NOTHING", [email, detail])
+      }
+    } else if (event === 'spam') {
+      await pool.query("INSERT INTO email_suppressions (email, reason, detail) VALUES ($1, 'spam', $2) ON CONFLICT (email) DO NOTHING", [email, detail])
+    } else if (event === 'unsubscribed') {
+      await pool.query(`UPDATE users SET ${Object.values(OPTIONAL_CATEGORIES).map((column) => `${column} = false`).join(', ')} WHERE lower(email) = $1`, [email])
+    }
+  }
+  if (events.length) log('info', 'email_events_recorded', { count: events.length, kinds: [...new Set(events.map((e) => e.event))] })
+  res.json({ ok: true, recorded: events.length })
+})
+
+const unsubscribeParams = (req) => ({ ...req.query, ...(req.body && typeof req.body === 'object' ? req.body : {}) })
+
+app.get('/api/email/unsubscribe', async (req, res) => {
+  const target = checkUnsubscribe(JWT_SECRET, req.query)
+  if (!target) return res.status(400).json({ error: 'This unsubscribe link is not valid.', code: 'invalid' })
+  const { rows } = await pool.query(`SELECT ${target.column} AS subscribed FROM users WHERE id = $1`, [target.userId])
+  if (!rows[0]) return res.status(404).json({ error: 'This account no longer exists.', code: 'missing' })
+  res.json({ category: target.category, subscribed: rows[0].subscribed })
+})
+
+app.post('/api/email/unsubscribe', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+  const params = unsubscribeParams(req)
+  const target = checkUnsubscribe(JWT_SECRET, params)
+  if (!target) return res.status(400).json({ error: 'This unsubscribe link is not valid.', code: 'invalid' })
+  const subscribe = params.subscribe === true || params.subscribe === 'true'
+  const { rows } = await pool.query(`UPDATE users SET ${target.column} = $2 WHERE id = $1 RETURNING ${target.column} AS subscribed`, [target.userId, subscribe])
+  if (!rows[0]) return res.status(404).json({ error: 'This account no longer exists.', code: 'missing' })
+  log('info', subscribe ? 'email_resubscribed' : 'email_unsubscribed', { userId: target.userId, category: target.category })
+  res.json({ category: target.category, subscribed: rows[0].subscribed })
+})
 
 const siteBase = (req) => (APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '')
 

@@ -74,6 +74,7 @@ function RedirectToLogin() {
 
 const Landing = lazy(() => import('./Landing'))
 const Legal = lazy(() => import('./Legal'))
+const Unsubscribe = lazy(() => import('./Unsubscribe'))
 const Explore = lazy(() => import('./Explore'))
 const SharedPost = lazy(() => import('./SharedPost'))
 const AdminApp = lazy(() => import('./admin/AdminApp'))
@@ -159,6 +160,7 @@ function SiteApp() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/privacy" element={<Suspense fallback={null}><Legal doc="privacy" /></Suspense>} />
         <Route path="/terms" element={<Suspense fallback={null}><Legal doc="terms" /></Suspense>} />
+        <Route path="/unsubscribe" element={<Suspense fallback={null}><Unsubscribe /></Suspense>} />
         <Route
           path="/welcome"
           element={

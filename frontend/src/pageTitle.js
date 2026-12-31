@@ -12,6 +12,7 @@ const ROUTE_TITLES = [
   ['/explore', 'Explore'],
   ['/privacy', 'Privacy Policy'],
   ['/terms', 'Terms of Service'],
+  ['/unsubscribe', 'Email preferences'],
   ['/articles/', 'Paper'],
   ['/articles', 'Papers'],
   ['/search', 'Search'],

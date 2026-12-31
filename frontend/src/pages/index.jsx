@@ -1926,7 +1926,28 @@ function NotificationsSection() {
   const muted = prefs?.muted_notification_groups ?? []
   const allOn = muted.length === 0
   const toggle = (key, on) => save({ muted_notification_groups: on ? muted.filter((item) => item !== key) : [...muted, key] })
+  const issue = prefs?.email_issue
   return (
+    <>
+    <section className="panel settings-section">
+      <div className="settings-section-head">
+        <h2>Emails</h2>
+        <p>Verification, password and moderation emails always come through.</p>
+      </div>
+      <div className="settings-fields">
+        {issue && (
+          <p className="alert" role="alert">
+            {issue === 'spam' ? 'You marked a SNARP email as spam, so optional emails are paused.' : 'Emails to your address are bouncing. Check the address or your inbox settings.'}
+          </p>
+        )}
+        {prefs && (
+          <label className="switch-row">
+            <span><strong>Sign-in alerts</strong><small>New devices and failed sign-ins</small></span>
+            <input type="checkbox" role="switch" className="switch" checked={prefs.email_sign_in_alerts !== false} onChange={(e) => save({ email_sign_in_alerts: e.target.checked })} />
+          </label>
+        )}
+      </div>
+    </section>
     <section className="panel settings-section">
       <div className="settings-section-head">
         <h2>What you hear about</h2>
@@ -1951,6 +1972,7 @@ function NotificationsSection() {
         </>}
       </div>
     </section>
+    </>
   )
 }
 
