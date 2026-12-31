@@ -44,7 +44,7 @@ import { extractPdfText as extractProfilePdfText } from './pdfExtractor.js'
 import { generateWithGemini } from './gemini.js'
 import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChatTitle, parseChatQuestion } from './chatSession.js'
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
-import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
+import { chatProvider, completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
 import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, postRemovedEmail, accountSuspendedEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
 import { OPTIONAL_CATEGORIES, SOFT_BOUNCE_DAYS, SOFT_BOUNCE_LIMIT, blocksMessage, checkUnsubscribe, parseProviderEvents, secretMatches, unsubscribeLinks } from './emailPolicy.js'
 import { buildRobots, buildSitemap, excerpt, headTags, injectTags, metaRoute } from './seo.js'
@@ -1974,6 +1974,10 @@ const isUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a
 const ownSession = async (sessionId, userId) => (isUuid(sessionId)
   ? (await pool.query(`SELECT ${CHAT_SESSION_COLUMNS} FROM chat_sessions s LEFT JOIN papers p ON p.id = s.paper_id WHERE s.id = $1 AND s.user_id = $2`, [sessionId, userId])).rows[0]
   : null)
+
+app.get('/api/chat/status', auth, (_req, res) => {
+  res.json({ enabled: Boolean(chatProvider()) })
+})
 
 app.get('/api/chat/sessions', auth, async (req, res) => {
   const { rows } = await pool.query(

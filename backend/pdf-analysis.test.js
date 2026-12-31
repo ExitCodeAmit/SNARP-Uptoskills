@@ -122,3 +122,17 @@ test('reviewer notes collect page count, preprint ID, code availability and link
   assert.match(notes[3], /^Funding: This work was supported by the DST grant/)
   assert.equal(notes[4], 'Links mentioned: https://github.com/example/indic-distil.')
 })
+
+test('keywords listed on the line under a "Keywords" heading are used as tags', () => {
+  const lines = [
+    { page: 1, top: 0.1, size: 18, text: 'Graph Neural Networks for Protein Folding' },
+    { page: 1, top: 0.2, size: 12, text: 'Abstract' },
+    { page: 1, top: 0.22, size: 10, text: 'We present a graph neural network approach that predicts protein structures from sequences with high accuracy and strong generalisation.' },
+    { page: 1, top: 0.3, size: 12, text: 'Keywords' },
+    { page: 1, top: 0.32, size: 10, text: 'graph neural networks, protein folding, deep learning' },
+    { page: 1, top: 0.4, size: 12, text: 'Introduction' },
+  ]
+  const result = analyseExtracted({ lines, pages: 1 })
+  assert.deepEqual(result.tags, ['graph neural networks', 'protein folding', 'deep learning'])
+  assert.equal(result.sources.tags, 'text')
+})

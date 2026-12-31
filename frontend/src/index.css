@@ -5590,3 +5590,6 @@ body:has(.acct-savebar.is-visible) .guide-fab { opacity: 0; pointer-events: none
 .cookie-notice a { color: var(--ink); font-weight: 600; white-space: nowrap; }
 .cookie-notice .btn { flex: none; }
 @media (max-width: 760px) { .cookie-notice { right: 16px; max-width: none; bottom: calc(76px + env(safe-area-inset-bottom)); } }
+
+.thread-more { align-self: center; flex: none; }
+.thread-loading { margin: auto; }

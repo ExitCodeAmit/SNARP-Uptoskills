@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Users, MapPin, Clock, FilePdf, Copy, Check, PaperPlaneRight, UploadSimple,
@@ -760,7 +760,12 @@ export function Messages({ user }) {
   const aiOpen = searchParams.get('chat') === 'ai'
   const inThread = Boolean(activeId) || aiOpen
   const { sessions: aiSessions } = useChat()
-  const [messages, setMessages] = useState([])
+  const [thread, setThread] = useState({ id: '', latest: [], older: [], olderPage: 1, hasMore: false })
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const stickRef = useRef(true)
+  const restoreRef = useRef(null)
+  const threadReady = thread.id === activeId
+  const messages = threadReady ? [...new Map([...thread.older, ...thread.latest].map((message) => [message.id, message])).values()] : []
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
   const [users, setUsers] = useState([])
@@ -770,9 +775,21 @@ export function Messages({ user }) {
   const [unreadRefresh, setUnreadRefresh] = useState(0)
   const threadRef = useRef(null)
   const active = convos.find((c) => String(c.id) === String(activeId))
-  useEffect(() => {
-    if (threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight
+  useEffect(() => { stickRef.current = true }, [activeId])
+  useLayoutEffect(() => {
+    const box = threadRef.current
+    if (!box) return
+    if (restoreRef.current != null) {
+      box.scrollTop = box.scrollHeight - restoreRef.current
+      restoreRef.current = null
+    } else if (stickRef.current) {
+      box.scrollTop = box.scrollHeight
+    }
   }, [messages.length, activeId])
+  const trackScroll = (event) => {
+    const box = event.currentTarget
+    stickRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80
+  }
   const matchingUsers = query.trim() ? users.filter((person) => String(person.id) !== String(user.id)) : []
   const refreshConversations = async () => {
     const result = await api('/messages/conversations')
@@ -784,8 +801,10 @@ export function Messages({ user }) {
       .catch((err) => { if (mounted) setError(err.message) })
       .finally(() => { if (mounted) setLoading(false) })
     loadConversations()
-    const interval = setInterval(loadConversations, 15000)
-    return () => { mounted = false; clearInterval(interval) }
+    const interval = setInterval(() => { if (!document.hidden) loadConversations() }, 15000)
+    const onVisible = () => { if (!document.hidden) loadConversations() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { mounted = false; clearInterval(interval); document.removeEventListener('visibilitychange', onVisible) }
   }, [unreadRefresh])
   useEffect(() => {
     if (!query.trim()) return undefined
@@ -802,7 +821,9 @@ export function Messages({ user }) {
     const fetchMessages = () => api(`/messages/conversations/${activeId}/messages`)
       .then((result) => {
         if (!activeRequest) return
-        setMessages(result.items)
+        setThread((current) => (current.id === activeId
+          ? { ...current, latest: result.items, hasMore: current.older.length ? current.hasMore : result.hasMore }
+          : { id: activeId, latest: result.items, older: [], olderPage: 1, hasMore: result.hasMore }))
         const latest = result.items.at(-1)?.id ?? null
         if (latest !== latestMessageId) {
           latestMessageId = latest
@@ -812,9 +833,25 @@ export function Messages({ user }) {
       })
       .catch((err) => { if (activeRequest) setError(err.message) })
     fetchMessages()
-    const interval = setInterval(fetchMessages, 5000)
-    return () => { activeRequest = false; clearInterval(interval) }
+    const interval = setInterval(() => { if (!document.hidden) fetchMessages() }, 5000)
+    const onVisible = () => { if (!document.hidden) fetchMessages() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { activeRequest = false; clearInterval(interval); document.removeEventListener('visibilitychange', onVisible) }
   }, [activeId])
+  const loadOlder = async () => {
+    const box = threadRef.current
+    const page = thread.olderPage + 1
+    setLoadingOlder(true)
+    try {
+      const result = await api(`/messages/conversations/${activeId}/messages?page=${page}`)
+      restoreRef.current = box ? box.scrollHeight - box.scrollTop : null
+      setThread((current) => (current.id === activeId ? { ...current, older: [...result.items, ...current.older], olderPage: page, hasMore: result.hasMore } : current))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
   const go = (next) => {
     setError('')
     setSearchParams(next, inThread ? { replace: true, state: location.state } : { state: { fromList: true } })
@@ -837,7 +874,8 @@ export function Messages({ user }) {
     setSending(true); setError('')
     try {
       const message = await api(`/messages/conversations/${activeId}/messages`, { method: 'POST', body: { body: draft } })
-      setMessages((current) => [...current, message]); setDraft(''); await refreshConversations()
+      stickRef.current = true
+      setThread((current) => (current.id === activeId ? { ...current, latest: [...current.latest, message] } : current)); setDraft(''); await refreshConversations()
     } catch (err) { setError(err.message) }
     finally { setSending(false) }
   }
@@ -878,7 +916,11 @@ export function Messages({ user }) {
               <Avatar name={active.name} src={active.avatar_url} size="sm" /><strong>{active.name}</strong>
             </Link>
           </header>
-          <div className="thread-body" ref={threadRef}>
+          <div className="thread-body" ref={threadRef} onScroll={trackScroll} aria-busy={!threadReady}>
+            {threadReady && thread.hasMore && (
+              <button type="button" className="btn btn-ghost btn-sm thread-more" onClick={loadOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Load earlier messages'}</button>
+            )}
+            {!threadReady && <p className="muted-sm thread-loading">Loading messages…</p>}
             {messages.map((message) => {
               const reelId = sharedReelId(message.body)
               return (
