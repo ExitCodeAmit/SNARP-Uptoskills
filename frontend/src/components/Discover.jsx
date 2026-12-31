@@ -119,14 +119,45 @@ export function SuggestBox({ value, onChange, onSubmit, placeholder, id, classNa
   )
 }
 
+function formatShortDate(value) {
+  if (!value) return ''
+  const date = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T00:00:00`)
+    : new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  return date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
+}
+
 function RecommendedCard({ paper }) {
+  const pubDate = formatShortDate(paper.publication_date ?? paper.published_at ?? paper.reviewed_at ?? paper.created_at)
+  const tags = (paper.tags ?? []).slice(0, 2)
+  const reason = paper.reasons?.[0] ?? paper.reason
   return (
-    <article className="rec-card">
-      <div className="rec-card-top"><span className="tag">{paper.domain}</span></div>
-      <h3><Link to={`/articles/${paper.id}`}>{paper.title}</Link></h3>
-      {authorLine(paper) && <p className="rec-authors">{authorLine(paper)}</p>}
-      <p className="rec-abstract">{paper.abstract}</p>
-      <p className="rec-reason"><Sparkle size={13} weight="fill" /> {paper.reasons?.[0] ?? paper.reason}</p>
+    <article className="rec-card-v2">
+      <div className="rec-card-v2-top">
+        {paper.domain ? <span className="rec-card-v2-domain">{paper.domain}</span> : <span />}
+        {pubDate && <time dateTime={paper.publication_date ?? paper.published_at ?? paper.created_at}>{pubDate}</time>}
+      </div>
+      <h3 className="rec-card-v2-title">
+        <Link to={`/articles/${paper.id}`}>{paper.title}</Link>
+      </h3>
+      {authorLine(paper) && <p className="rec-card-v2-authors">{authorLine(paper)}</p>}
+      <p className="rec-card-v2-abstract">{paper.abstract}</p>
+      {tags.length > 0 && (
+        <div className="rec-card-v2-tags">
+          {tags.map((tag) => (
+            <Link key={tag} className="rec-card-v2-tag" to={`/articles?tag=${encodeURIComponent(tag)}`}>
+              #{tag}
+            </Link>
+          ))}
+        </div>
+      )}
+      {reason && (
+        <p className="rec-card-v2-reason">
+          <Sparkle size={12} weight="fill" aria-hidden="true" />
+          <span>{reason}</span>
+        </p>
+      )}
     </article>
   )
 }
@@ -197,21 +228,59 @@ export function Recommendations() {
   )
 }
 
+function RelatedSkeleton({ count = 4 }) {
+  return (
+    <div className="related-grid" aria-busy="true" aria-label="Loading related papers">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="rec-card-v2">
+          <div className="papers-skeleton-row">
+            <span className="papers-skeleton-block papers-skeleton-pill" />
+            <span className="papers-skeleton-block papers-skeleton-date" />
+          </div>
+          <span className="papers-skeleton-block papers-skeleton-title" />
+          <span className="papers-skeleton-block papers-skeleton-authors" />
+          <span className="papers-skeleton-block papers-skeleton-line" />
+          <span className="papers-skeleton-block papers-skeleton-line-short" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function RelatedPapers({ paperId }) {
-  const [result, setResult] = useState({ id: null, items: [] })
+  const [result, setResult] = useState({ id: null, items: [], error: false })
   useEffect(() => {
     let active = true
     api(`/papers/${encodeURIComponent(paperId)}/related`)
-      .then((items) => { if (active) setResult({ id: paperId, items }) })
-      .catch(() => { if (active) setResult({ id: paperId, items: [] }) })
+      .then((items) => { if (active) setResult({ id: paperId, items: Array.isArray(items) ? items : [], error: false }) })
+      .catch(() => { if (active) setResult({ id: paperId, items: [], error: true }) })
     return () => { active = false }
   }, [paperId])
-  const items = result.id === paperId ? result.items : []
-  if (!items.length) return null
+
+  const loading = result.id !== paperId
+  const items = loading ? [] : result.items
+
   return (
-    <section className="panel recs" aria-labelledby="related-title">
-      <header className="recs-head"><h2 id="related-title"><Article size={18} /> Related papers</h2></header>
-      <div className="rec-grid">{items.map((paper) => <RecommendedCard key={paper.id} paper={paper} />)}</div>
+    <section className="related-sec" aria-labelledby="related-title">
+      <header className="related-sec-head">
+        <h2 id="related-title"><Article size={19} aria-hidden="true" /> Related papers</h2>
+        {!loading && items.length > 0 && (
+          <span className="related-sec-sub">{items.length} recommendation{items.length === 1 ? '' : 's'}</span>
+        )}
+      </header>
+      {loading && <RelatedSkeleton count={4} />}
+      {!loading && items.length > 0 && (
+        <div className="related-grid">
+          {items.map((paper) => <RecommendedCard key={paper.id} paper={paper} />)}
+        </div>
+      )}
+      {!loading && items.length === 0 && (
+        <p className="related-empty">
+          {result.error
+            ? 'Related papers could not be loaded right now.'
+            : 'No closely related papers were found yet. Explore more in the papers directory.'}
+        </p>
+      )}
     </section>
   )
 }

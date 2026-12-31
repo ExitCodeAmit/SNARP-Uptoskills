@@ -7,7 +7,9 @@ import {
   UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
   Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
   Camera, Sparkle, Pulse, Article, Hash, SquaresFour, SortAscending, Flag, Checks, GearSix,
+  SlidersHorizontal, ArrowSquareOut, LinkSimple, ArrowsClockwise,
 } from '@phosphor-icons/react'
+import '../papers.css'
 import { Avatar, PageHeader } from '../components/ui'
 import PostCard, { PostActions } from '../components/PostCard'
 import { StoryViewer } from '../components/Stories'
@@ -386,112 +388,286 @@ function PapersTabs() {
 
 export function Articles({ user = null }) {
   const [urlParams] = useSearchParams()
-  return <ArticlesPage key={urlParams.toString()} urlParams={urlParams} user={user} />
+  const [filtersOpen, setFiltersOpen] = useState(() => Boolean(urlParams.get('author') || urlParams.get('tag') || urlParams.get('domain')))
+  return <ArticlesPage key={urlParams.toString()} user={user} filtersOpen={filtersOpen} setFiltersOpen={setFiltersOpen} />
 }
 
-function ArticlesPage({ urlParams, user }) {
+const DEFAULT_SORT = 'newest'
+
+function PaperGridSkeleton({ count = 6 }) {
+  return (
+    <div className="paper-grid-redesign" aria-busy="true" aria-label="Loading papers">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="papers-skeleton-card">
+          <div className="papers-skeleton-row">
+            <span className="papers-skeleton-block papers-skeleton-pill" />
+            <span className="papers-skeleton-block papers-skeleton-date" />
+          </div>
+          <span className="papers-skeleton-block papers-skeleton-title" />
+          <span className="papers-skeleton-block papers-skeleton-title-short" />
+          <span className="papers-skeleton-block papers-skeleton-authors" />
+          <span className="papers-skeleton-block papers-skeleton-line" />
+          <span className="papers-skeleton-block papers-skeleton-line" />
+          <span className="papers-skeleton-block papers-skeleton-line-short" />
+          <div className="papers-skeleton-foot">
+            <span className="papers-skeleton-block" style={{ width: '84px', height: '14px' }} />
+            <span className="papers-skeleton-block" style={{ width: '48px', height: '14px' }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function readFiltersFromParams(params) {
+  return {
+    q: params.get('q') ?? '',
+    author: params.get('author') ?? '',
+    domain: params.get('domain') ?? '',
+    tag: params.get('tag') ?? '',
+    sort: params.get('sort') || DEFAULT_SORT,
+  }
+}
+
+function ArticlesPage({ user, filtersOpen, setFiltersOpen }) {
+  const [urlParams, setUrlParams] = useSearchParams()
   const [categories, setCategories] = useState([])
-  const [filters, setFilters] = useState(() => ({ q: urlParams.get('q') ?? '', author: '', domain: urlParams.get('domain') ?? '', tag: urlParams.get('tag') ?? '', sort: 'newest' }))
-  const [applied, setApplied] = useState(filters)
-  const [page, setPage] = useState(1)
   const [categoryError, setCategoryError] = useState('')
+  const [draft, setDraft] = useState(() => readFiltersFromParams(urlParams))
+  const [reloadTick, setReloadTick] = useState(0)
   const [result, setResult] = useState({ url: '', data: null, error: '' })
+
+  const applied = readFiltersFromParams(urlParams)
+  const page = Math.max(1, Number.parseInt(urlParams.get('page') ?? '1', 10) || 1)
 
   useEffect(() => {
     api('/papers/categories').then(setCategories).catch((err) => setCategoryError(err.message))
   }, [])
 
-  const searchParams = new URLSearchParams({ page: String(page), limit: '12', sort: applied.sort })
-  for (const field of ['q', 'author', 'domain', 'tag']) if (applied[field].trim()) searchParams.set(field, applied[field].trim())
-  const requestUrl = `/papers/search?${searchParams}`
+  const apiParams = new URLSearchParams({ page: String(page), limit: '12', sort: applied.sort })
+  for (const field of ['q', 'author', 'domain', 'tag']) if (applied[field].trim()) apiParams.set(field, applied[field].trim())
+  const requestUrl = `/papers/search?${apiParams}`
 
   useEffect(() => {
     let active = true
     api(requestUrl)
-      .then((data) => { if (active) setResult({ url: requestUrl, data, error: '' }) })
-      .catch((err) => { if (active) setResult({ url: requestUrl, data: null, error: err.message }) })
+      .then((data) => { if (active) setResult({ url: `${requestUrl}#${reloadTick}`, data, error: '' }) })
+      .catch((err) => { if (active) setResult({ url: `${requestUrl}#${reloadTick}`, data: null, error: err.message }) })
     return () => { active = false }
-  }, [requestUrl])
+  }, [requestUrl, reloadTick])
 
-  const loading = result.url !== requestUrl
-  const filtered = ['q', 'author', 'domain', 'tag'].some((field) => applied[field].trim())
+  const commitParams = (nextFilters, nextPage = 1) => {
+    const next = new URLSearchParams()
+    for (const field of ['q', 'author', 'domain', 'tag']) {
+      const value = (nextFilters[field] ?? '').trim()
+      if (value) next.set(field, value)
+    }
+    if (nextFilters.sort && nextFilters.sort !== DEFAULT_SORT) next.set('sort', nextFilters.sort)
+    if (nextPage > 1) next.set('page', String(nextPage))
+    setUrlParams(next)
+  }
+
+  const loading = result.url !== `${requestUrl}#${reloadTick}`
   const data = loading ? null : result.data
   const error = loading ? '' : result.error
-  const update = (field, value) => setFilters((current) => ({ ...current, [field]: value }))
+
+  const activeChips = [
+    applied.q.trim() && { field: 'q', label: 'Search', value: applied.q.trim() },
+    applied.domain.trim() && { field: 'domain', label: 'Category', value: applied.domain.trim() },
+    applied.author.trim() && { field: 'author', label: 'Author', value: applied.author.trim() },
+    applied.tag.trim() && { field: 'tag', label: 'Tag', value: applied.tag.trim() },
+  ].filter(Boolean)
+  const filtered = activeChips.length > 0
+
+  const updateDraft = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
   const apply = (event) => {
-    event.preventDefault()
-    setPage(1)
-    setApplied(filters)
+    event?.preventDefault()
+    commitParams(draft, 1)
   }
-  const applyNow = (field, value) => {
-    const next = { ...filters, [field]: value }
-    setFilters(next)
-    setApplied(next)
-    setPage(1)
+  const applyFieldNow = (field, value) => {
+    const next = { ...applied, [field]: value }
+    setDraft((current) => ({ ...current, [field]: value }))
+    commitParams(next, 1)
   }
-  const navigate = useNavigate()
+  const removeFilter = (field) => {
+    const next = { ...applied, [field]: '' }
+    setDraft((current) => ({ ...current, [field]: '' }))
+    commitParams(next, 1)
+  }
   const clearFilters = () => {
-    const cleared = { q: '', author: '', domain: '', tag: '', sort: filters.sort }
-    setFilters(cleared)
-    setApplied(cleared)
-    setPage(1)
-    if (urlParams.toString()) navigate('/articles', { replace: true })
+    const cleared = { q: '', author: '', domain: '', tag: '', sort: applied.sort }
+    setDraft(cleared)
+    commitParams(cleared, 1)
   }
+  const goToPage = (nextPage) => {
+    commitParams(applied, Math.max(1, nextPage))
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1
+  const rangeStart = data && data.total > 0 ? (data.page - 1) * data.limit + 1 : 0
+  const rangeEnd = data && data.total > 0 ? Math.min(data.page * data.limit, data.total) : 0
 
   return (
     <div className="page papers-page">
-      <PageHeader title="Papers" sub="Browse published research, keep a reading list and follow your own submissions." />
+      <PageHeader
+        title="Papers"
+        sub="Explore peer-reviewed and published research across disciplines. Search by title, author, abstract, DOI, or keyword."
+      />
       {user && <PapersTabs />}
-      <form className="paper-search-form" onSubmit={apply} role="search">
-        <div className="paper-search-bar">
-          <div className="field paper-search-query">
+
+      <form className="papers-toolbar" onSubmit={apply} role="search" aria-label="Search and filter papers">
+        <div className="papers-search-row">
+          <div className="papers-search-input">
             <label htmlFor="paper-query" className="sr-only">Search papers</label>
-            <MagnifyingGlass size={17} className="paper-search-icon" aria-hidden="true" />
-            <SuggestBox id="paper-query" showPeople={false} value={filters.q} onChange={(value) => update('q', value)} onSubmit={() => { setPage(1); setApplied(filters) }} placeholder="Title, abstract, DOI or keyword" inputProps={{ maxLength: 200 }} />
+            <MagnifyingGlass size={18} className="papers-search-icon" aria-hidden="true" />
+            <SuggestBox
+              id="paper-query"
+              showPeople={false}
+              value={draft.q}
+              onChange={(value) => updateDraft('q', value)}
+              onSubmit={() => commitParams(draft, 1)}
+              placeholder="Search title, abstract, author, DOI, or keyword…"
+              inputProps={{ maxLength: 200 }}
+            />
           </div>
-          <div className="field paper-search-filter">
-            <label htmlFor="paper-author" className="sr-only">Author</label>
-            <UserCircle size={16} className="paper-search-icon" aria-hidden="true" />
-            <input id="paper-author" maxLength={120} value={filters.author} onChange={(event) => update('author', event.target.value)} placeholder="Author" />
+          <div className="papers-search-actions">
+            <button
+              type="button"
+              className="papers-filter-toggle"
+              aria-expanded={filtersOpen}
+              aria-controls="papers-filter-panel"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              <span>Filters</span>
+              {activeChips.filter((c) => c.field !== 'q').length > 0 && (
+                <span className="papers-filter-badge">{activeChips.filter((c) => c.field !== 'q').length}</span>
+              )}
+            </button>
+            <button className="btn btn-primary papers-search-submit" type="submit">
+              <MagnifyingGlass size={16} weight="bold" aria-hidden="true" />
+              <span>Search</span>
+            </button>
           </div>
-          <div className="field paper-search-filter">
-            <label htmlFor="paper-tag" className="sr-only">Tag</label>
-            <Hash size={16} className="paper-search-icon" aria-hidden="true" />
-            <input id="paper-tag" maxLength={40} value={filters.tag} onChange={(event) => update('tag', event.target.value)} placeholder="Tag" />
-          </div>
-          <div className="field paper-search-filter">
-            <label htmlFor="paper-domain" className="sr-only">Category</label>
-            <SquaresFour size={16} className="paper-search-icon" aria-hidden="true" />
-            <select id="paper-domain" value={filters.domain} onChange={(event) => applyNow('domain', event.target.value)}>
-              <option value="">All categories</option>
-              {categories.map((domain) => <option key={domain} value={domain}>{domain}</option>)}
-            </select>
-          </div>
-          <div className="field paper-search-filter">
-            <label htmlFor="paper-sort" className="sr-only">Sort</label>
-            <SortAscending size={16} className="paper-search-icon" aria-hidden="true" />
-            <select id="paper-sort" value={filters.sort} onChange={(event) => applyNow('sort', event.target.value)}>
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-              <option value="title_asc">Title A-Z</option>
-              <option value="title_desc">Title Z-A</option>
-            </select>
-          </div>
-          <button className="btn btn-primary paper-search-go" type="submit"><MagnifyingGlass size={16} weight="bold" /> <span>Search</span></button>
         </div>
+
+        {filtersOpen && (
+          <div id="papers-filter-panel" className="papers-filter-grid">
+            <div className="papers-filter-field">
+              <label htmlFor="paper-domain"><SquaresFour size={13} aria-hidden="true" /> Category</label>
+              <select id="paper-domain" value={draft.domain} onChange={(event) => applyFieldNow('domain', event.target.value)}>
+                <option value="">All categories</option>
+                {categories.map((domain) => <option key={domain} value={domain}>{domain}</option>)}
+              </select>
+            </div>
+            <div className="papers-filter-field">
+              <label htmlFor="paper-author"><UserCircle size={13} aria-hidden="true" /> Author</label>
+              <input
+                id="paper-author"
+                maxLength={120}
+                value={draft.author}
+                onChange={(event) => updateDraft('author', event.target.value)}
+                placeholder="Filter by author name"
+              />
+            </div>
+            <div className="papers-filter-field">
+              <label htmlFor="paper-tag"><Hash size={13} aria-hidden="true" /> Tag</label>
+              <input
+                id="paper-tag"
+                maxLength={40}
+                value={draft.tag}
+                onChange={(event) => updateDraft('tag', event.target.value)}
+                placeholder="e.g. machine-learning"
+              />
+            </div>
+            <div className="papers-filter-field">
+              <label htmlFor="paper-sort"><SortAscending size={13} aria-hidden="true" /> Sort by</label>
+              <select id="paper-sort" value={draft.sort} onChange={(event) => applyFieldNow('sort', event.target.value)}>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="title_asc">Title A–Z</option>
+                <option value="title_desc">Title Z–A</option>
+              </select>
+            </div>
+          </div>
+        )}
         {categoryError && <p className="field-error" role="status">Categories could not be loaded.</p>}
       </form>
+
+      {activeChips.length > 0 && (
+        <div className="papers-active-filters" role="region" aria-label="Active filters">
+          <span className="papers-active-label">Active:</span>
+          {activeChips.map((chip) => (
+            <span key={chip.field} className="papers-chip">
+              <span><strong>{chip.label}:</strong> {shortText(chip.value, 28)}</span>
+              <button type="button" onClick={() => removeFilter(chip.field)} aria-label={`Remove ${chip.label} filter`}>
+                <X size={12} weight="bold" />
+              </button>
+            </span>
+          ))}
+          <button type="button" className="papers-clear-all" onClick={clearFilters}>Clear all</button>
+        </div>
+      )}
+
       {user && !filtered && page === 1 && <Recommendations />}
-      {filtered && <p className="muted-sm filter-note">Showing {[applied.domain && `category "${shortText(applied.domain)}"`, applied.tag && `tag "${shortText(applied.tag)}"`, applied.q && `"${shortText(applied.q)}"`, applied.author && `author "${shortText(applied.author)}"`].filter(Boolean).join(', ')}. <button type="button" className="link-btn" onClick={clearFilters}>Clear filters</button></p>}
       {filtered && <QueryTopics query={applied.q || applied.tag || applied.domain} />}
-      {!filtered && page === 1 && <h2 className="section-title">All papers</h2>}
-      {error && <p className="alert" role="alert">{error}</p>}
-      {loading && <p className="muted-sm" aria-live="polite">Loading papers…</p>}
-      {(data?.items ?? []).length > 0 && <div className="paper-grid">
-        {data.items.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}
-      </div>}
-      {!loading && !error && data?.total === 0 && <div className="panel empty"><h3>No papers found</h3><p>Try a different search or clear the filters.</p></div>}
-      {!loading && data?.total > data?.limit && <div className="paper-pagination"><span className="muted-sm">{data.total} approved paper{data.total === 1 ? '' : 's'} · Page {data.page} of {Math.ceil(data.total / data.limit)}</span><div><button className="btn btn-ghost" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1}>Previous</button><button className="btn btn-ghost" onClick={() => setPage((current) => current + 1)} disabled={!data.hasMore}>Next</button></div></div>}
+
+      <div className="papers-list-head">
+        <h2>{filtered ? 'Search results' : 'All papers'}</h2>
+        {!loading && data && (
+          <span className="papers-list-count">
+            {data.total === 0 ? '0 papers' : `${rangeStart}–${rangeEnd} of ${data.total} paper${data.total === 1 ? '' : 's'}`}
+          </span>
+        )}
+      </div>
+
+      {error && (
+        <div className="alert papers-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReloadTick((tick) => tick + 1)}>
+            <ArrowsClockwise size={14} /> Retry
+          </button>
+        </div>
+      )}
+
+      {loading && <PaperGridSkeleton count={6} />}
+
+      {!loading && (data?.items ?? []).length > 0 && (
+        <div className="paper-grid-redesign">
+          {data.items.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}
+        </div>
+      )}
+
+      {!loading && !error && data?.total === 0 && (
+        <div className="papers-empty">
+          <span className="papers-empty-icon" aria-hidden="true"><Article size={22} /></span>
+          <h3>No papers found</h3>
+          <p>{filtered ? 'No published papers matched your current search and filters. Try broadening your query or clearing filters.' : 'No published papers are available yet.'}</p>
+          {filtered && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+              Clear all filters
+            </button>
+          )}
+        </div>
+      )}
+
+      {!loading && data?.total > data?.limit && (
+        <nav className="papers-pagination" aria-label="Papers pagination">
+          <span className="papers-pagination-info">
+            Showing {rangeStart}–{rangeEnd} of {data.total} approved paper{data.total === 1 ? '' : 's'}
+          </span>
+          <div className="papers-pagination-controls">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => goToPage(page - 1)} disabled={page <= 1}>
+              <ArrowLeft size={14} /> Previous
+            </button>
+            <span className="papers-pagination-page">Page {data.page} of {totalPages}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => goToPage(page + 1)} disabled={!data.hasMore}>
+              Next <ArrowRight size={14} />
+            </button>
+          </div>
+        </nav>
+      )}
     </div>
   )
 }
@@ -518,28 +694,57 @@ function PaperPdf({ paperId, label = 'View paper', title, filename }) {
 function PublishedPaperCard({ paper, onRemove }) {
   const authorNames = (paper.authors ?? []).map((author) => typeof author === 'string' ? author : author.name).filter(Boolean)
   const tags = paper.tags ?? []
-  return <article className="panel paper-card">
-    <div className="paper-card-meta">
-      {paper.domain && <span className="paper-card-domain">{paper.domain}</span>}
-      <time dateTime={paper.publication_date ?? paper.published_at ?? paper.created_at}>{(parseDate(paper.publication_date) ?? new Date(paper.published_at ?? paper.reviewed_at ?? paper.created_at)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</time>
-    </div>
-    <h3><Link to={`/articles/${paper.id}`}>{paper.title}</Link></h3>
-    {authorNames.length > 0 && <p className="paper-card-authors">{authorNames.join(', ')}</p>}
-    <p className="paper-card-abstract">{paper.abstract}</p>
-    {tags.length > 0 && <div className="paper-card-tags">{tags.slice(0, 3).map((tag) => <Link key={tag} to={`/articles?tag=${encodeURIComponent(tag)}`}>#{tag}</Link>)}{tags.length > 3 && <span>+{tags.length - 3}</span>}</div>}
-    {paper.matched_interests?.length > 0 && <p className="recommendation-relevance">
-      <strong>Match score: {paper.score}</strong>
-      {' · '}
-      {paper.matched_interests.map(({ interest, signals }) => (
-        <span key={interest}>{interest} ({signals.map(({ field, points }) => `${field} +${points}`).join(', ')})</span>
-      ))}
-    </p>}
-    <div className="paper-card-foot">
-      <Link className="btn btn-secondary btn-sm" to={`/articles/${paper.id}`}><FilePdf size={15} /> Read paper</Link>
-      {paper.doi && <a className="btn btn-ghost btn-sm" href={`https://doi.org/${encodeURIComponent(paper.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, ''))}`} target="_blank" rel="noreferrer">DOI</a>}
-      {onRemove && <button type="button" className="btn btn-ghost btn-sm paper-card-remove" onClick={() => onRemove(paper)} aria-label={`Remove ${paper.title} from saved`}><BookmarkSimple size={14} weight="fill" /> Remove</button>}
-    </div>
-  </article>
+  const pubDate = parseDate(paper.publication_date) ?? new Date(paper.published_at ?? paper.reviewed_at ?? paper.created_at)
+  const doiUrl = paper.doi ? `https://doi.org/${encodeURIComponent(paper.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, ''))}` : ''
+  return (
+    <article className="paper-card-v2">
+      <div className="paper-card-v2-meta">
+        {paper.domain ? <span className="paper-card-v2-domain">{paper.domain}</span> : <span />}
+        <time dateTime={paper.publication_date ?? paper.published_at ?? paper.created_at}>
+          {pubDate.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+        </time>
+      </div>
+      <h3 className="paper-card-v2-title">
+        <Link to={`/articles/${paper.id}`}>{paper.title}</Link>
+      </h3>
+      {authorNames.length > 0 && <p className="paper-card-v2-authors">{authorNames.join(', ')}</p>}
+      <p className="paper-card-v2-abstract">{paper.abstract}</p>
+      {tags.length > 0 && (
+        <div className="paper-card-v2-tags">
+          {tags.slice(0, 3).map((tag) => (
+            <Link key={tag} className="paper-card-v2-tag" to={`/articles?tag=${encodeURIComponent(tag)}`}>
+              #{tag}
+            </Link>
+          ))}
+          {tags.length > 3 && <span className="paper-card-v2-tag-more">+{tags.length - 3}</span>}
+        </div>
+      )}
+      {paper.matched_interests?.length > 0 && (
+        <p className="recommendation-relevance">
+          <strong>Match score: {paper.score}</strong>
+          {' · '}
+          {paper.matched_interests.map(({ interest, signals }) => (
+            <span key={interest}>{interest} ({signals.map(({ field, points }) => `${field} +${points}`).join(', ')})</span>
+          ))}
+        </p>
+      )}
+      <div className="paper-card-v2-foot">
+        <Link className="paper-card-v2-read" to={`/articles/${paper.id}`}>
+          <BookOpenText size={15} aria-hidden="true" /> Read paper
+        </Link>
+        {doiUrl && !onRemove && (
+          <a className="paper-card-v2-doi" href={doiUrl} target="_blank" rel="noreferrer" aria-label={`Open DOI for ${paper.title}`}>
+            DOI <ArrowSquareOut size={12} aria-hidden="true" />
+          </a>
+        )}
+        {onRemove && (
+          <button type="button" className="btn btn-ghost btn-sm paper-card-v2-remove" onClick={() => onRemove(paper)} aria-label={`Remove ${paper.title} from saved`}>
+            <BookmarkSimple size={14} weight="fill" /> Remove
+          </button>
+        )}
+      </div>
+    </article>
+  )
 }
 
 function AskAboutPaper({ paperId, isGuest }) {
@@ -565,9 +770,83 @@ function AskAboutPaper({ paperId, isGuest }) {
   )
 }
 
+function CitationCard({ paper }) {
+  const [format, setFormat] = useState('apa')
+  const [copied, setCopied] = useState(false)
+  const pubDate = parseDate(paper.publication_date ?? paper.published_at ?? paper.reviewed_at ?? paper.created_at)
+  const meta = {
+    authors: (paper.authors ?? []).map((a) => typeof a === 'string' ? a : a?.name).filter(Boolean),
+    year: pubDate ? String(pubDate.getFullYear()) : '',
+    title: paper.title,
+    journal: paper.domain ? `SNARP · ${paper.domain}` : 'SNARP',
+    doi: paper.doi ? paper.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '') : '',
+  }
+  const text = format === 'apa' ? apa(meta) : bibtex(meta)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch { /* ignore */ }
+  }
+
+  return (
+    <section className="pd-side-card" aria-label="Cite this paper">
+      <h3>Cite this paper</h3>
+      <div className="pd-cite-tabs" role="tablist" aria-label="Citation format">
+        <button type="button" role="tab" aria-selected={format === 'apa'} className={format === 'apa' ? 'active' : ''} onClick={() => setFormat('apa')}>APA</button>
+        <button type="button" role="tab" aria-selected={format === 'bibtex'} className={format === 'bibtex' ? 'active' : ''} onClick={() => setFormat('bibtex')}>BibTeX</button>
+      </div>
+      <pre className={`pd-cite-box ${format === 'bibtex' ? 'bibtex' : ''}`}>{text}</pre>
+      <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%', justifyContent: 'center' }} onClick={copy}>
+        {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
+        {copied ? 'Citation copied' : `Copy ${format === 'apa' ? 'APA' : 'BibTeX'}`}
+      </button>
+    </section>
+  )
+}
+
+function PaperDetailSkeleton() {
+  return (
+    <div className="page pd-page" aria-busy="true" aria-label="Loading paper">
+      <div className="pd-topbar">
+        <span className="papers-skeleton-block" style={{ width: '120px', height: '16px' }} />
+      </div>
+      <div className="pd-layout">
+        <div className="pd-main">
+          <div className="pd-skeleton-card">
+            <span className="papers-skeleton-block papers-skeleton-pill" />
+            <span className="papers-skeleton-block" style={{ height: '32px', width: '92%' }} />
+            <span className="papers-skeleton-block" style={{ height: '32px', width: '68%' }} />
+            <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+              <span className="papers-skeleton-block" style={{ width: '130px', height: '40px' }} />
+              <span className="papers-skeleton-block" style={{ width: '130px', height: '40px' }} />
+            </div>
+            <span className="papers-skeleton-block papers-skeleton-line" style={{ marginTop: '14px' }} />
+            <span className="papers-skeleton-block papers-skeleton-line" />
+            <span className="papers-skeleton-block papers-skeleton-line" />
+            <span className="papers-skeleton-block papers-skeleton-line-short" />
+          </div>
+        </div>
+        <div className="pd-aside">
+          <div className="pd-skeleton-card">
+            <span className="papers-skeleton-block" style={{ height: '14px', width: '60%' }} />
+            <span className="papers-skeleton-block" style={{ height: '34px', width: '100%' }} />
+            <span className="papers-skeleton-block" style={{ height: '34px', width: '100%' }} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function PaperDetail({ user, onLogout }) {
   const { id } = useParams()
   const [result, setResult] = useState({ id: null, paper: null, error: '' })
+  const [linkCopied, setLinkCopied] = useState(false)
+  const [doiCopied, setDoiCopied] = useState(false)
+
   useEffect(() => {
     let active = true
     api(`/papers/${encodeURIComponent(id)}`)
@@ -581,32 +860,229 @@ export function PaperDetail({ user, onLogout }) {
   }, [id])
 
   const paper = result.id === id ? result.paper : null
-  if (result.id === id && result.error) return <div className="page"><p className="alert" role="alert">{result.error}</p><Link to="/articles">Back to papers</Link></div>
-  if (!paper) return <div className="page"><div className="panel empty" aria-busy="true">Loading paper…</div></div>
-  const authors = (paper.authors ?? []).map((author) => typeof author === 'string' ? author : [author.name, author.affiliation].filter(Boolean).join(' · '))
+  if (result.id === id && result.error) {
+    return (
+      <div className="page pd-page">
+        <div className="pd-topbar">
+          <Link className="pd-back" to="/articles"><ArrowLeft size={15} /> Back to papers</Link>
+        </div>
+        <p className="alert" role="alert">{result.error}</p>
+      </div>
+    )
+  }
+  if (!paper) return <PaperDetailSkeleton />
+
   const mine = Boolean(user) && (String(paper.user_id) === String(user.id) || (paper.authors ?? []).some((author) => author?.user_id != null && String(author.user_id) === String(user.id)))
-  return <div className="page">
-    <PageHeader title={paper.title} sub={`${paper.domain} · Published ${formatDate(paper.publication_date ?? paper.published_at ?? paper.reviewed_at ?? paper.created_at)}`} />
-    <article className="panel paper-detail">
-      <h2>Authors</h2><p className="article-authors">{(paper.authors ?? []).map((author, i) => (
-        <span key={i}>{i > 0 && ', '}{author.user_id ? <Link to={`/users/${author.user_id}`}>{authors[i]}</Link> : authors[i]}</span>
-      ))}</p>
-      <p className="muted-sm">Submitted by {paper.submitter_name}</p>
-      {paper.reviewer_count > 0 && <p className="peer-reviewed"><SealCheck size={16} weight="fill" /> Peer reviewed by {paper.reviewer_count} reviewer{paper.reviewer_count === 1 ? '' : 's'}{paper.round > 1 ? ` over ${paper.round} rounds` : ''} <Stars value={paper.avg_rating} size={14} /></p>}
-      {paper.doi && <p><strong>DOI:</strong> <a href={`https://doi.org/${encodeURIComponent(paper.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, ''))}`} target="_blank" rel="noreferrer">{paper.doi}</a></p>}
-      <h2>Abstract</h2><p className="paper-detail-abstract">{paper.abstract}</p>
-      {paper.tags?.length > 0 && <><h2>Keywords</h2><div className="tag-row">{paper.tags.map((tag) => <span key={tag} className="tag">{tag}</span>)}</div></>}
-      <h2>Full paper</h2>
-      <PdfAttachment paperId={paper.id} filename={paper.pdf_filename} size={paper.pdf_size} title={paper.title} />
-      <div className="article-actions"><AskAboutPaper paperId={paper.id} isGuest={!user} /><Link className="btn btn-ghost btn-sm" to="/articles">Back to papers</Link>{user && !mine && <ReportPaper paperId={paper.id} />}</div>
-    </article>
-    <section className="panel paper-discussion" aria-label="Discussion">
-      <h2>Discussion</h2>
-      <PostActions post={paper} kind="paper" viewerId={user?.id ?? null} canModerate={Boolean(user && ['admin', 'moderator'].includes(user.role))} onLogout={onLogout}
-        onUpdate={(updated) => setResult((current) => ({ ...current, paper: { ...current.paper, ...updated } }))} />
-    </section>
-    <RelatedPapers paperId={paper.id} />
-  </div>
+  const publishedRaw = paper.publication_date ?? paper.published_at ?? paper.reviewed_at ?? paper.created_at
+  const publishedLabel = formatDate(publishedRaw, { day: 'numeric', month: 'long', year: 'numeric' })
+  const cleanDoi = paper.doi ? paper.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '') : ''
+  const doiUrl = cleanDoi ? `https://doi.org/${encodeURIComponent(cleanDoi)}` : ''
+
+  const copyLink = async () => {
+    const url = window.location.href
+    try {
+      await navigator.clipboard.writeText(url)
+      setLinkCopied(true)
+      setTimeout(() => setLinkCopied(false), 1800)
+    } catch { /* ignore */ }
+  }
+
+  const sharePaper = async () => {
+    const url = window.location.href
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: paper.title, text: paper.abstract?.slice(0, 140), url })
+        return
+      } catch (err) {
+        if (err.name === 'AbortError') return
+      }
+    }
+    copyLink()
+  }
+
+  const copyDoi = async () => {
+    try {
+      await navigator.clipboard.writeText(cleanDoi)
+      setDoiCopied(true)
+      setTimeout(() => setDoiCopied(false), 1800)
+    } catch { /* ignore */ }
+  }
+
+  return (
+    <div className="page pd-page">
+      <div className="pd-topbar">
+        <Link className="pd-back" to="/articles">
+          <ArrowLeft size={15} aria-hidden="true" /> Back to papers
+        </Link>
+        <div className="pd-topbar-actions">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={copyLink}>
+            {linkCopied ? <Check size={14} weight="bold" /> : <LinkSimple size={14} />}
+            {linkCopied ? 'Link copied' : 'Copy link'}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={sharePaper}>
+            <ShareNetwork size={14} /> Share
+          </button>
+        </div>
+      </div>
+
+      <div className="pd-layout">
+        <div className="pd-main">
+          <article className="pd-article">
+            <header>
+              <div className="pd-header-meta">
+                {paper.domain && (
+                  <Link className="pd-domain" to={`/articles?domain=${encodeURIComponent(paper.domain)}`}>
+                    {paper.domain}
+                  </Link>
+                )}
+                <time dateTime={publishedRaw}>Published {publishedLabel}</time>
+                {paper.reviewer_count > 0 && (
+                  <span className="pd-peer-pill">
+                    <SealCheck size={14} weight="fill" aria-hidden="true" />
+                    Peer reviewed · {paper.reviewer_count} reviewer{paper.reviewer_count === 1 ? '' : 's'}
+                  </span>
+                )}
+              </div>
+
+              <h1 className="pd-title">{paper.title}</h1>
+
+              {(paper.authors ?? []).length > 0 && (
+                <div className="pd-authors" aria-label="Authors">
+                  {(paper.authors ?? []).map((author, i) => {
+                    const name = typeof author === 'string' ? author : author.name
+                    const affiliation = typeof author === 'string' ? '' : author.affiliation
+                    const content = (
+                      <>
+                        <span className="pd-author-name">{name}</span>
+                        {affiliation && <span className="pd-author-aff">{affiliation}</span>}
+                      </>
+                    )
+                    return author?.user_id
+                      ? <Link key={i} to={`/users/${author.user_id}`} className="pd-author-chip">{content}</Link>
+                      : <span key={i} className="pd-author-chip">{content}</span>
+                  })}
+                </div>
+              )}
+
+              {paper.submitter_name && (
+                <p className="pd-submitter">Submitted by <strong>{paper.submitter_name}</strong></p>
+              )}
+            </header>
+
+            <section className="pd-section" aria-labelledby="pd-abstract-heading">
+              <h2 id="pd-abstract-heading" className="pd-section-title">Abstract</h2>
+              <p className="pd-abstract">{paper.abstract}</p>
+            </section>
+
+            {paper.tags?.length > 0 && (
+              <section className="pd-section" aria-labelledby="pd-keywords-heading">
+                <h2 id="pd-keywords-heading" className="pd-section-title">Keywords</h2>
+                <div className="pd-tags">
+                  {paper.tags.map((tag) => (
+                    <Link key={tag} className="pd-tag" to={`/articles?tag=${encodeURIComponent(tag)}`}>
+                      <Hash size={12} aria-hidden="true" />{tag}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section className="pd-section" aria-labelledby="pd-pdf-heading">
+              <h2 id="pd-pdf-heading" className="pd-section-title">Full paper</h2>
+              <PdfAttachment paperId={paper.id} filename={paper.pdf_filename} size={paper.pdf_size} title={paper.title} />
+            </section>
+          </article>
+
+          <section className="pd-discussion" aria-label="Discussion">
+            <div className="pd-discussion-head">
+              <h2>Discussion</h2>
+              <span className="pd-discussion-count">
+                {paper.comment_count ?? 0} comment{paper.comment_count === 1 ? '' : 's'}
+              </span>
+            </div>
+            <PostActions
+              post={paper}
+              kind="paper"
+              viewerId={user?.id ?? null}
+              canModerate={Boolean(user && ['admin', 'moderator'].includes(user.role))}
+              onLogout={onLogout}
+              onUpdate={(updated) => setResult((current) => ({ ...current, paper: { ...current.paper, ...updated } }))}
+            />
+          </section>
+        </div>
+
+        <aside className="pd-aside" aria-label="Paper details and actions">
+          <section className="pd-side-card">
+            <h3>Actions</h3>
+            <div className="pd-side-actions">
+              <AskAboutPaper paperId={paper.id} isGuest={!user} />
+              {user && !mine && <ReportPaper paperId={paper.id} />}
+            </div>
+          </section>
+
+          <section className="pd-side-card">
+            <h3>Details</h3>
+            <dl className="pd-meta-list">
+              {paper.domain && (
+                <div className="pd-meta-row">
+                  <dt>Research domain</dt>
+                  <dd>{paper.domain}</dd>
+                </div>
+              )}
+              <div className="pd-meta-row">
+                <dt>Published</dt>
+                <dd>{publishedLabel}</dd>
+              </div>
+              {paper.submitter_name && (
+                <div className="pd-meta-row">
+                  <dt>Submitted by</dt>
+                  <dd>{paper.submitter_name}</dd>
+                </div>
+              )}
+              {cleanDoi && (
+                <div className="pd-meta-row">
+                  <dt>DOI</dt>
+                  <dd className="pd-doi-row">
+                    <a href={doiUrl} target="_blank" rel="noreferrer" title={cleanDoi}>{cleanDoi}</a>
+                    <button type="button" className="pd-doi-copy" onClick={copyDoi} aria-label="Copy DOI" title="Copy DOI">
+                      {doiCopied ? <Check size={13} weight="bold" /> : <Copy size={13} />}
+                    </button>
+                  </dd>
+                </div>
+              )}
+              {paper.reviewer_count > 0 && (
+                <div className="pd-meta-row">
+                  <dt>Peer review</dt>
+                  <dd style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <Stars value={paper.avg_rating} size={14} />
+                    {paper.round > 1 && <span className="muted-sm">({paper.round} rounds)</span>}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <div className="pd-stats-row">
+              <div className="pd-stat">
+                <strong>{paper.view_count ?? 0}</strong>
+                <span>Views</span>
+              </div>
+              <div className="pd-stat">
+                <strong>{paper.like_count ?? 0}</strong>
+                <span>Likes</span>
+              </div>
+              <div className="pd-stat">
+                <strong>{paper.comment_count ?? 0}</strong>
+                <span>Comments</span>
+              </div>
+            </div>
+          </section>
+
+          <CitationCard paper={paper} />
+        </aside>
+      </div>
+
+      <RelatedPapers paperId={paper.id} />
+    </div>
+  )
 }
 
 function EventCard({ event, onRegister }) {
@@ -1752,6 +2228,8 @@ export function MySubmissions() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+
   const withdraw = async (paper) => {
     if (!(await askConfirm({ title: `Withdraw "${paper.title}"?`, message: 'It is removed from peer review together with its reviews and earlier versions. This cannot be undone.', confirmText: 'Withdraw' }))) return
     setError(''); setNotice('')
@@ -1761,22 +2239,186 @@ export function MySubmissions() {
       setNotice(`"${paper.title}" was withdrawn.`)
     } catch (err) { setError(err.message) }
   }
-  useEffect(() => { api('/papers/my-submissions').then(setPapers).catch((err) => setError(err.message)).finally(() => setLoading(false)) }, [])
-  return <div className="page papers-page"><PageHeader title="Papers" sub="Papers you submitted or co-authored: follow peer review, read feedback and resubmit revisions." />
-    <PapersTabs />
-    {error && <p className="alert" role="alert">{error}</p>}
-    {notice && <p className="notice" role="status">{notice}</p>}
-    {loading ? <p className="muted-sm">Loading your submissions…</p> : <div className="paper-grid paper-grid-wide">{papers.map((paper) => <article key={paper.id} className="panel article my-paper-card">
-      <div className="article-meta"><StatusTag status={paper.status} round={paper.round} />{paper.coauthored && <span className="tag coauthor-tag">Co-author · submitted by {paper.submitter_name}</span>}<time className="muted-sm">{paper.resubmitted_at ? `Round ${paper.round} sent ${new Date(paper.resubmitted_at).toLocaleDateString()}` : `Submitted ${new Date(paper.created_at).toLocaleDateString()}`}</time></div>
-      <h3>{paper.title}</h3><p>{paper.abstract.slice(0, 250)}{paper.abstract.length > 250 ? '…' : ''}</p>
-      {!paper.coauthored && paper.status === 'approved' && <p className="notice publish-notice"><strong>Ready to publish.</strong> A moderator approved this paper. Open it and press Publish for everyone.</p>}
-      {['pending', 'under_review'].includes(paper.status) && <p className="notice"><strong>{paper.status === 'pending' ? 'Waiting for a moderator.' : 'A moderator is verifying it.'}</strong> It stays private until it is approved and published.</p>}
-      {paper.status === 'coauthor_check' && <p className="notice"><strong>Waiting for co-authors.</strong> {paper.coauthored ? 'Open it to check the PDF and approve it or request changes.' : 'It goes to peer review and moderator verification when all co-authors approve the PDF.'}</p>}
-      {paper.status === 'revision_requested' && <p className="notice"><strong>Changes requested.</strong> {paper.revision_note}{paper.coauthored && ` ${paper.submitter_name} will revise and resubmit.`}</p>}
-      {paper.status === 'rejected' && paper.rejection_reason && <p className="alert"><strong>Feedback:</strong> {paper.rejection_reason}</p>}
-      <div className="article-actions"><Link className={`btn btn-sm ${(paper.status === 'revision_requested' && !paper.coauthored) || (paper.status === 'coauthor_check' && paper.coauthored) || (paper.status === 'approved' && !paper.coauthored) ? 'btn-primary' : 'btn-secondary'}`} to={`/my-submissions/${paper.id}`}>{paper.status === 'revision_requested' && !paper.coauthored ? 'Read feedback and revise' : paper.status === 'coauthor_check' && paper.coauthored ? 'Check the PDF' : !paper.coauthored && paper.status === 'approved' ? 'Open to publish' : 'Reviews and history'}</Link><PaperPdf paperId={paper.id} label="View submitted PDF" title={paper.title} filename={paper.pdf_filename ?? undefined} />{!paper.coauthored && paper.status !== 'published' && <button type="button" className="btn btn-ghost btn-danger btn-sm withdraw-btn" onClick={() => withdraw(paper)}><Trash size={15} /> Withdraw</button>}</div>
-    </article>)}{!papers.length && <div className="panel empty"><h3>No submissions yet</h3><p>Your papers will appear here after submission.</p></div>}</div>}
-  </div>
+
+  useEffect(() => {
+    api('/papers/my-submissions')
+      .then(setPapers)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const isActionNeeded = (p) =>
+    (p.status === 'revision_requested' && !p.coauthored) ||
+    (p.status === 'coauthor_check' && p.coauthored) ||
+    (p.status === 'approved' && !p.coauthored)
+
+  const counts = {
+    all: papers.length,
+    published: papers.filter((p) => p.status === 'published').length,
+    in_review: papers.filter((p) => ['pending', 'under_review', 'coauthor_check'].includes(p.status)).length,
+    action: papers.filter(isActionNeeded).length,
+    rejected: papers.filter((p) => p.status === 'rejected').length,
+  }
+
+  const filterOptions = [
+    { key: 'all', label: 'All' },
+    { key: 'published', label: 'Published' },
+    { key: 'in_review', label: 'In review' },
+    ...(counts.action > 0 ? [{ key: 'action', label: 'Action needed' }] : []),
+    ...(counts.rejected > 0 ? [{ key: 'rejected', label: 'Rejected' }] : []),
+  ]
+
+  const visible = papers.filter((p) => {
+    if (statusFilter === 'published') return p.status === 'published'
+    if (statusFilter === 'in_review') return ['pending', 'under_review', 'coauthor_check'].includes(p.status)
+    if (statusFilter === 'action') return isActionNeeded(p)
+    if (statusFilter === 'rejected') return p.status === 'rejected'
+    return true
+  })
+
+  return (
+    <div className="page papers-page">
+      <PageHeader
+        title="Papers"
+        sub="Papers you submitted or co-authored: follow peer review, read feedback and resubmit revisions."
+      />
+      <PapersTabs />
+
+      {!loading && papers.length > 0 && (
+        <div className="my-papers-bar">
+          <div className="my-papers-filters" role="group" aria-label="Filter submissions by status">
+            {filterOptions.map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                className={`my-papers-filter-btn ${statusFilter === opt.key ? 'active' : ''}`}
+                aria-pressed={statusFilter === opt.key}
+                onClick={() => setStatusFilter(opt.key)}
+              >
+                {opt.label}
+                <span className="my-papers-filter-count">{counts[opt.key]}</span>
+              </button>
+            ))}
+          </div>
+          <span className="papers-list-count">
+            {visible.length} paper{visible.length === 1 ? '' : 's'}
+          </span>
+        </div>
+      )}
+
+      {error && <p className="alert" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+
+      {loading ? (
+        <PaperGridSkeleton count={3} />
+      ) : visible.length > 0 ? (
+        <div className="my-papers-grid">
+          {visible.map((paper) => {
+            const actionNeeded = isActionNeeded(paper)
+            const dateValue = paper.resubmitted_at ?? paper.created_at
+            const dateLabel = formatDate(dateValue, { day: 'numeric', month: 'short', year: 'numeric' })
+            const primaryLabel =
+              paper.status === 'revision_requested' && !paper.coauthored ? 'Read feedback & revise'
+                : paper.status === 'coauthor_check' && paper.coauthored ? 'Check the PDF'
+                  : !paper.coauthored && paper.status === 'approved' ? 'Open to publish'
+                    : 'Reviews & history'
+
+            return (
+              <article key={paper.id} className="my-paper-v2">
+                <div className="my-paper-v2-head">
+                  <div className="my-paper-v2-badges">
+                    <StatusTag status={paper.status} round={paper.round} />
+                    {paper.coauthored && (
+                      <span className="tag coauthor-tag">Co-author · {paper.submitter_name}</span>
+                    )}
+                  </div>
+                  <time className="my-paper-v2-date" dateTime={dateValue}>
+                    {paper.resubmitted_at ? `R${paper.round} · ${dateLabel}` : dateLabel}
+                  </time>
+                </div>
+
+                <h3 className="my-paper-v2-title">
+                  {paper.status === 'published'
+                    ? <Link to={`/articles/${paper.id}`}>{paper.title}</Link>
+                    : paper.title}
+                </h3>
+
+                {paper.domain && (
+                  <div className="my-paper-v2-domain-row">
+                    <span className="paper-card-v2-domain">{paper.domain}</span>
+                    {paper.review_count > 0 && (
+                      <span>{paper.review_count} review{paper.review_count === 1 ? '' : 's'}</span>
+                    )}
+                  </div>
+                )}
+
+                <p className="my-paper-v2-abstract">{paper.abstract}</p>
+
+                {!paper.coauthored && paper.status === 'approved' && (
+                  <p className="my-paper-v2-callout is-action">
+                    <strong>Ready to publish.</strong> A moderator approved this paper. Open it and publish it for everyone.
+                  </p>
+                )}
+                {['pending', 'under_review'].includes(paper.status) && (
+                  <p className="my-paper-v2-callout is-waiting">
+                    <strong>{paper.status === 'pending' ? 'Waiting for a moderator.' : 'Under verification.'}</strong> It stays private until approved and published.
+                  </p>
+                )}
+                {paper.status === 'coauthor_check' && (
+                  <p className="my-paper-v2-callout is-waiting">
+                    <strong>Waiting for co-authors.</strong>{' '}
+                    {paper.coauthored
+                      ? 'Open it to review the PDF and approve or request changes.'
+                      : 'Moves to peer review once all co-authors approve.'}
+                  </p>
+                )}
+                {paper.status === 'revision_requested' && (
+                  <p className="my-paper-v2-callout is-action">
+                    <strong>Changes requested.</strong> {paper.revision_note}
+                    {paper.coauthored && ` ${paper.submitter_name} will revise and resubmit.`}
+                  </p>
+                )}
+                {paper.status === 'rejected' && paper.rejection_reason && (
+                  <p className="my-paper-v2-callout is-danger">
+                    <strong>Feedback:</strong> {paper.rejection_reason}
+                  </p>
+                )}
+
+                <div className="my-paper-v2-foot">
+                  <Link className={`btn btn-sm ${actionNeeded ? 'btn-primary' : 'btn-secondary'}`} to={`/my-submissions/${paper.id}`}>
+                    {primaryLabel}
+                  </Link>
+                  <PaperPdf paperId={paper.id} label="View PDF" title={paper.title} filename={paper.pdf_filename ?? undefined} />
+                  {!paper.coauthored && paper.status !== 'published' && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-danger btn-sm my-paper-v2-withdraw"
+                      onClick={() => withdraw(paper)}
+                      aria-label={`Withdraw ${paper.title}`}
+                      title="Withdraw submission"
+                    >
+                      <Trash size={14} /> Withdraw
+                    </button>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="papers-empty">
+          <span className="papers-empty-icon" aria-hidden="true"><Article size={22} /></span>
+          <h3>{papers.length ? 'No papers in this filter' : 'No submissions yet'}</h3>
+          <p>{papers.length ? 'Try switching to another status filter above.' : 'Your submitted and co-authored papers will appear here.'}</p>
+          {papers.length > 0 && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatusFilter('all')}>
+              Show all submissions
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 const SETTINGS_TABS = [
