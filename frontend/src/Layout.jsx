@@ -13,6 +13,7 @@ import Assistant from './components/Assistant'
 import NotificationPanel from './components/NotificationPanel'
 import { saveUiColors, useApplyTheme } from './theme'
 import Logo from './components/Logo'
+import ErrorBoundary from './components/ErrorBoundary'
 
 // Main navigation
 const MAIN_NAV = [
@@ -333,7 +334,7 @@ export default function Layout({ user, onLogout }) {
 
         {/* Page content */}
         <div className="content">
-          <Outlet />
+          <ErrorBoundary resetKey={pathname}><Outlet /></ErrorBoundary>
         </div>
       </div>
 

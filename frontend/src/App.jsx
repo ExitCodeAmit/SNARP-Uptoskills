@@ -44,6 +44,8 @@ import {
 import { ReviewQueue, ReviewWorkspace, SubmissionFeedback } from './pages/review'
 import { AccessDenied, ModeratorDashboard } from './pages/admin'
 import { ConfirmHost } from './components/ConfirmDialog'
+import NotFound from './components/NotFound'
+import OfflineBanner from './components/OfflineBanner'
 
 const DocsHome = lazy(() => import('./docs/DocsHome'))
 const DocsEditor = lazy(() => import('./docs/DocsEditor'))
@@ -52,6 +54,14 @@ const docsFallback = <div className="page"><div className="panel empty" aria-bus
 function GuestOnly({ user, children }) {
   const [params] = useSearchParams()
   return user ? <Navigate to={safeNext(params.get('next'))} replace /> : children
+}
+
+const MEMBER_PATHS = ['/reels', '/docs', '/communities', '/saved', '/events', '/messages', '/notifications', '/tools', '/submit', '/moderation', '/moderator', '/citation-network', '/leaderboard', '/collections', '/researchers', '/chat', '/my-submissions', '/reviews', '/settings', '/help']
+
+function UnknownRoute({ user }) {
+  const { pathname } = useLocation()
+  const memberOnly = MEMBER_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+  return !user && memberOnly ? <RedirectToLogin /> : <NotFound />
 }
 
 function RedirectToLogin() {
@@ -135,6 +145,7 @@ function SiteApp() {
   return (
     <ChatProvider user={user}>
     <BrowserRouter>
+      <OfflineBanner />
       <ConfirmHost />
       <Routes>
         <Route path="/login" element={guest('login')} />
@@ -204,6 +215,7 @@ function SiteApp() {
               <Route path="/help" element={<Help />} />
             </>
           )}
+          <Route path="*" element={<UnknownRoute user={user} />} />
         </Route>
 
         {!user && (
@@ -213,10 +225,6 @@ function SiteApp() {
           </>
         )}
 
-        <Route
-          path="*"
-          element={user ? <Navigate to="/" replace /> : <RedirectToLogin />}
-        />
       </Routes>
     </BrowserRouter>
     </ChatProvider>

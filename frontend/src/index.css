@@ -5551,3 +5551,20 @@ body:has(.acct-savebar.is-visible) .guide-fab { opacity: 0; pointer-events: none
   .acct-savebar > div { display: grid; grid-template-columns: 1fr 1fr; }
   .acct-savebar-text { justify-content: center; }
 }
+
+.status-page { display: grid; place-items: center; min-height: min(70vh, 640px); }
+.status-full { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: var(--bg); color: var(--text); font-family: 'Geist Variable', system-ui, sans-serif; }
+.status-card { display: grid; justify-items: center; gap: 10px; width: min(100%, 440px); padding: 36px 28px; text-align: center; }
+.status-card h1 { margin: 0; font-size: 1.45rem; line-height: 1.2; }
+.status-icon { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; background: var(--blue-soft); color: var(--ink); }
+.status-icon.is-error { background: color-mix(in srgb, var(--danger, #b42318) 12%, var(--surface)); color: var(--danger, #b42318); }
+.status-code { margin: 6px 0 0; color: var(--text-3); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; }
+.status-text { margin: 0; color: var(--text-2); }
+.status-path { max-width: 100%; padding: 4px 10px; overflow: hidden; border-radius: 6px; background: var(--raised); color: var(--text-2); font-size: 0.8rem; text-overflow: ellipsis; white-space: nowrap; }
+.status-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.status-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.offline-banner { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 1000; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: #17191c; color: #ffffff; font-size: 0.86rem; font-weight: 600; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); transform: translateX(-50%); animation: offline-in 0.25s ease both; }
+.offline-banner.is-online { background: #1e6b34; }
+@keyframes offline-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 760px) { .offline-banner { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+:root[data-motion='reduce'] .offline-banner { animation: none; }

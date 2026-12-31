@@ -5,6 +5,7 @@ import '@fontsource-variable/fraunces/opsz.css'
 import './index.css'
 import './theme-breeze.css'
 import App from './App.jsx'
+import ErrorBoundary from './components/ErrorBoundary'
 import { hasSession } from './api'
 import { applyStoredTheme } from './theme'
 
@@ -12,6 +13,8 @@ if (hasSession()) applyStoredTheme()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary variant="full">
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )
