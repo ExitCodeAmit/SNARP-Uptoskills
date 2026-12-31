@@ -1,9 +1,11 @@
 import { ArrowLeft, Compass } from '@phosphor-icons/react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { usePageTitle } from '../pageTitle'
 
 export default function NotFound() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  usePageTitle('Page not found')
   const canGoBack = typeof window !== 'undefined' && window.history.state?.idx > 0
   return (
     <div className="page status-page">

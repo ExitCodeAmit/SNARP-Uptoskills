@@ -46,6 +46,7 @@ import { AccessDenied, ModeratorDashboard } from './pages/admin'
 import { ConfirmHost } from './components/ConfirmDialog'
 import NotFound from './components/NotFound'
 import OfflineBanner from './components/OfflineBanner'
+import RouteTitle from './components/RouteTitle'
 
 const DocsHome = lazy(() => import('./docs/DocsHome'))
 const DocsEditor = lazy(() => import('./docs/DocsEditor'))
@@ -145,6 +146,7 @@ function SiteApp() {
   return (
     <ChatProvider user={user}>
     <BrowserRouter>
+      <RouteTitle />
       <OfflineBanner />
       <ConfirmHost />
       <Routes>

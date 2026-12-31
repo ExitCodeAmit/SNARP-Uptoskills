@@ -17,6 +17,7 @@ import { ROLE_LABEL, hueFor, messagePreview, sharedReelId, shortText, timeAgo } 
 import { apa, bibtex } from '../cite'
 import { FAQ } from '../content'
 import { api, apiBlob } from '../api'
+import { usePageTitle } from '../pageTitle'
 import { askConfirm } from '../components/confirm'
 import { recordView } from '../views'
 import useChat from '../useChat'
@@ -581,6 +582,7 @@ export function PaperDetail({ user, onLogout }) {
   }, [id])
 
   const paper = result.id === id ? result.paper : null
+  usePageTitle(paper?.title)
   if (result.id === id && result.error) return <div className="page"><p className="alert" role="alert">{result.error}</p><Link to="/articles">Back to papers</Link></div>
   if (!paper) return <div className="page"><div className="panel empty" aria-busy="true">Loading paper…</div></div>
   const authors = (paper.authors ?? []).map((author) => typeof author === 'string' ? author : [author.name, author.affiliation].filter(Boolean).join(' · '))
@@ -2303,6 +2305,7 @@ export function UserProfile({ user, onLogout, onUserUpdate }) {
   }, [id, pinnedPost])
 
   const profile = result.id === id ? result.profile : null
+  usePageTitle(profile?.name)
   const isMe = Boolean(user) && Boolean(profile) && String(profile.id) === String(user.id)
   useEffect(() => {
     if (!profile || !location.hash) return undefined

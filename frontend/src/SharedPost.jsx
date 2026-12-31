@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Compass } from '@phosphor-icons/react'
 import { api } from './api'
+import { usePageTitle } from './pageTitle'
 import PostCard from './components/PostCard'
 import PublicHeader from './components/PublicHeader'
 import { LoginGateProvider } from './components/LoginPrompt'
@@ -25,6 +26,7 @@ function PostView({ user, onLogout }) {
 
   const back = user ? '/' : '/explore'
   const loading = state.id !== id
+  usePageTitle(state.post?.author_name ? `Post by ${state.post.author_name}` : null)
 
   return (
     <div className="shared-post">

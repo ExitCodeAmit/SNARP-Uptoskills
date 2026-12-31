@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validateCitationInput } from './citations.js'
@@ -45,6 +46,7 @@ import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChat
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
 import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
 import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, postRemovedEmail, accountSuspendedEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
+import { buildRobots, buildSitemap, excerpt, headTags, injectTags, metaRoute } from './seo.js'
 import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate, saveFingerprint, signatureSimilarity } from './dedup.js'
 
 const FRONTEND_DIST = process.env.FRONTEND_DIST || fileURLToPath(new URL('../frontend/dist/', import.meta.url))
@@ -6097,6 +6099,52 @@ app.delete('/api/citations/:id', auth, async (req, res, next) => {
 const storyExtrasLimit = (req, res, next) => (req.method === 'GET' ? next() : auth(req, res, () => writeLimiter(req, res, next)))
 app.use('/api/stories', storyExtrasLimit, createStoryRouter({ pool, auth, isPgId }))
 
+const siteBase = (req) => (APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '')
+
+async function pageMeta(pathname, base) {
+  const meta = { url: `${base}${pathname}`, image: `${base}/og-image.png` }
+  const route = metaRoute(pathname)
+  if (!route || !isPgId(route.id)) return meta
+  if (route.kind === 'paper') {
+    const { rows } = await pool.query("SELECT title, abstract FROM papers WHERE id = $1 AND status = 'published'", [route.id])
+    if (rows[0]) Object.assign(meta, { title: rows[0].title, description: excerpt(rows[0].abstract), type: 'article' })
+  } else if (route.kind === 'user') {
+    const { rows } = await pool.query(
+      `SELECT u.name, u.profile_image_id, COALESCE(up.bio, '') AS bio, COALESCE(up.institution, '') AS institution
+       FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id WHERE u.id = $1 AND u.blocked_at IS NULL`,
+      [route.id],
+    )
+    const user = rows[0]
+    if (user) {
+      Object.assign(meta, { title: user.name, description: excerpt(user.bio || user.institution || `${user.name} on SNARP`), type: 'profile' })
+      if (user.profile_image_id) Object.assign(meta, { image: `${base}/api/images/${user.profile_image_id}`, smallImage: true })
+    }
+  } else if (route.kind === 'post') {
+    const { rows } = await pool.query(
+      'SELECT p.body, p.image_id, u.name FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = $1 AND u.blocked_at IS NULL',
+      [route.id],
+    )
+    const post = rows[0]
+    if (post) {
+      Object.assign(meta, { title: `Post by ${post.name}`, description: excerpt(post.body) || `A post by ${post.name} on SNARP`, type: 'article' })
+      if (post.image_id) meta.image = `${base}/api/images/${post.image_id}`
+    }
+  }
+  return meta
+}
+
+const metaTagsFor = (pathname, base) => pageMeta(pathname, base)
+  .catch((err) => {
+    log('error', 'page_meta_failed', { message: err.message })
+    return { url: `${base}${pathname}`, image: `${base}/og-image.png` }
+  })
+  .then(headTags)
+
+app.get('/api/meta', async (req, res) => {
+  const path = typeof req.query.path === 'string' && req.query.path.startsWith('/') ? req.query.path.slice(0, 300) : '/'
+  res.set('Cache-Control', 'public, max-age=300').json({ tags: await metaTagsFor(path, siteBase(req)) })
+})
+
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }))
 
 // Older local emails may still point at the API origin. Forward those links to Vite so
@@ -6114,12 +6162,39 @@ if (!IS_PRODUCTION && !SERVE_FRONTEND) {
   })
 }
 
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(buildRobots(siteBase(req)))
+})
+
+app.get('/sitemap.xml', async (req, res) => {
+  const [papers, people] = await Promise.all([
+    pool.query("SELECT id, updated_at FROM papers WHERE status = 'published' ORDER BY updated_at DESC LIMIT 20000"),
+    pool.query(
+      `SELECT u.id, GREATEST(u.created_at, max(p.created_at), max(pa.updated_at)) AS updated_at
+       FROM users u LEFT JOIN posts p ON p.user_id = u.id LEFT JOIN papers pa ON pa.user_id = u.id AND pa.status = 'published'
+       WHERE u.blocked_at IS NULL AND u.role <> 'admin' AND (p.id IS NOT NULL OR pa.id IS NOT NULL)
+       GROUP BY u.id ORDER BY u.id LIMIT 20000`,
+    ),
+  ])
+  const entries = [
+    { path: '/welcome', priority: 1 },
+    { path: '/explore', priority: 0.8 },
+    { path: '/articles', priority: 0.8 },
+    ...papers.rows.map((row) => ({ path: `/articles/${row.id}`, lastmod: row.updated_at, priority: 0.7 })),
+    ...people.rows.map((row) => ({ path: `/users/${row.id}`, lastmod: row.updated_at, priority: 0.5 })),
+  ]
+  res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(buildSitemap(siteBase(req), entries))
+})
+
 if (SERVE_FRONTEND) {
   app.use(express.static(FRONTEND_DIST, {
     index: false,
     setHeaders: (res, path) => res.set('Cache-Control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'),
   }))
-  app.get('/{*splat}', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile('index.html', { root: FRONTEND_DIST }))
+  app.get('/{*splat}', async (req, res) => {
+    const [html, tags] = await Promise.all([readFile(join(FRONTEND_DIST, 'index.html'), 'utf8'), metaTagsFor(req.path, siteBase(req))])
+    res.set('Cache-Control', 'no-cache').type('html').send(injectTags(html, tags))
+  })
 }
 
 // Express only treats 4-arg middleware as an error handler
