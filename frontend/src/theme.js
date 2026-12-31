@@ -3,13 +3,15 @@ import { useEffect, useSyncExternalStore } from 'react'
 const KEY = 'snarp-theme'
 const EVENT = 'snarp:theme-changed'
 const media = () => window.matchMedia('(prefers-color-scheme: dark)')
+const THEMES = ['ivory', 'light', 'dark', 'system']
+const DEFAULT_THEME = 'ivory'
 
 function readPreference() {
   try {
     const value = localStorage.getItem(KEY)
-    return ['light', 'dark'].includes(value) ? value : 'system'
+    return THEMES.includes(value) ? value : DEFAULT_THEME
   } catch {
-    return 'system'
+    return DEFAULT_THEME
   }
 }
 
@@ -32,8 +34,13 @@ function subscribe(onChange) {
 
 const snapshot = () => {
   const preference = readPreference()
-  const resolved = preference === 'system' ? (media().matches ? 'dark' : 'light') : preference
+  const resolved = preference === 'system' ? (media().matches ? 'dark' : 'light') : preference === 'ivory' ? 'light' : preference
   return `${preference}:${resolved}`
+}
+
+function applyPalette(preference) {
+  if (preference === 'ivory') document.documentElement.dataset.palette = 'ivory'
+  else delete document.documentElement.dataset.palette
 }
 
 export function useTheme() {
@@ -169,19 +176,22 @@ export function useUiColors() {
 }
 
 export function applyStoredTheme() {
-  document.documentElement.dataset.theme = snapshot().split(':')[1]
+  const [preference, resolved] = snapshot().split(':')
+  document.documentElement.dataset.theme = resolved
+  applyPalette(preference)
   applyDisplay(readDisplay())
   applyUiColors(readUiColors())
 }
 
 export function clearTheme() {
   delete document.documentElement.dataset.theme
+  applyPalette('')
   applyDisplay('default:full')
   applyUiColors({})
 }
 
 export function useApplyTheme({ ui = false } = {}) {
-  const { resolved } = useTheme()
+  const { preference, resolved } = useTheme()
   const display = useSyncExternalStore(subscribeDisplay, readDisplay)
   const uiRaw = useSyncExternalStore(subscribeUi, readUiColorsRaw)
   useEffect(() => {
@@ -190,7 +200,8 @@ export function useApplyTheme({ ui = false } = {}) {
   }, [uiRaw, ui])
   useEffect(() => {
     document.documentElement.dataset.theme = resolved
-  }, [resolved])
+    applyPalette(preference)
+  }, [resolved, preference])
   useEffect(() => {
     applyDisplay(display)
   }, [display])

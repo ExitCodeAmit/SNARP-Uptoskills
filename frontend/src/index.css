@@ -1952,7 +1952,7 @@ button {
 .profile-link-row { grid-template-columns: 1fr 2fr auto; align-items: center; }
 .profile-link-row input { height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
 
-.theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 160px)); gap: 12px; }
+.theme-options { display: grid; grid-template-columns: repeat(4, minmax(0, 160px)); gap: 12px; }
 .theme-option { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); text-align: left; font-weight: 500; }
 .theme-option > span:last-child { display: inline-flex; align-items: center; gap: 6px; }
 .theme-option:hover { background: var(--raised); }
@@ -2882,7 +2882,7 @@ button {
 
 @media (max-width: 520px) {
   .researcher-profile { padding: 16px; }
-  .theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profile-link-row { grid-template-columns: 1fr; }
   .comment-form { flex-wrap: wrap; }
   .comment-form input { flex-basis: 100%; }
@@ -4393,7 +4393,7 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 .desk-settings .form-row { gap: 12px; }
 .desk-settings .settings-save { padding-top: 0; border-top: 0; }
 .desk-settings .session-list li { padding: 8px 0; }
-.desk-settings .theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.desk-settings .theme-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1100px) { .desk-settings { grid-template-columns: minmax(0, 1fr); } }
 .desk-two-step .field input { width: 100%; height: 42px; }
 .desk-security-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
