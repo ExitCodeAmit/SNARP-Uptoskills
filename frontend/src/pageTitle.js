@@ -10,6 +10,8 @@ const ROUTE_TITLES = [
   ['/verify-email', 'Verify email'],
   ['/reset-password', 'Reset password'],
   ['/explore', 'Explore'],
+  ['/privacy', 'Privacy Policy'],
+  ['/terms', 'Terms of Service'],
   ['/articles/', 'Paper'],
   ['/articles', 'Papers'],
   ['/search', 'Search'],

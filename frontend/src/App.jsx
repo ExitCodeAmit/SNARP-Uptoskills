@@ -47,6 +47,7 @@ import { ConfirmHost } from './components/ConfirmDialog'
 import NotFound from './components/NotFound'
 import OfflineBanner from './components/OfflineBanner'
 import RouteTitle from './components/RouteTitle'
+import CookieNotice from './components/CookieNotice'
 
 const DocsHome = lazy(() => import('./docs/DocsHome'))
 const DocsEditor = lazy(() => import('./docs/DocsEditor'))
@@ -72,6 +73,7 @@ function RedirectToLogin() {
 }
 
 const Landing = lazy(() => import('./Landing'))
+const Legal = lazy(() => import('./Legal'))
 const Explore = lazy(() => import('./Explore'))
 const SharedPost = lazy(() => import('./SharedPost'))
 const AdminApp = lazy(() => import('./admin/AdminApp'))
@@ -148,12 +150,15 @@ function SiteApp() {
     <BrowserRouter>
       <RouteTitle />
       <OfflineBanner />
+      <CookieNotice />
       <ConfirmHost />
       <Routes>
         <Route path="/login" element={guest('login')} />
         <Route path="/signup" element={guest('signup')} />
         <Route path="/verify-email" element={<VerifyEmail onAuth={onAuth} />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/privacy" element={<Suspense fallback={null}><Legal doc="privacy" /></Suspense>} />
+        <Route path="/terms" element={<Suspense fallback={null}><Legal doc="terms" /></Suspense>} />
         <Route
           path="/welcome"
           element={

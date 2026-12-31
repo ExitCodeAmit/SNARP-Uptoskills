@@ -1175,3 +1175,8 @@
     transition: none;
   }
 }
+
+.l-copy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.l-legal { display: flex; gap: 18px; }
+.l-legal a { color: var(--text-3); text-decoration: none; }
+.l-legal a:hover { color: var(--text); }

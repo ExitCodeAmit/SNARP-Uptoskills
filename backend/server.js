@@ -6180,6 +6180,8 @@ app.get('/sitemap.xml', async (req, res) => {
     { path: '/welcome', priority: 1 },
     { path: '/explore', priority: 0.8 },
     { path: '/articles', priority: 0.8 },
+    { path: '/privacy', priority: 0.3 },
+    { path: '/terms', priority: 0.3 },
     ...papers.rows.map((row) => ({ path: `/articles/${row.id}`, lastmod: row.updated_at, priority: 0.7 })),
     ...people.rows.map((row) => ({ path: `/users/${row.id}`, lastmod: row.updated_at, priority: 0.5 })),
   ]

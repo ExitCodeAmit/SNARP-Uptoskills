@@ -459,7 +459,7 @@ export default function Auth({ mode, onAuth }) {
         </button>
 
         {isSignup && (
-          <p className="auth-fineprint">We&apos;ll email you a link to confirm your address. You can fill in your institution, research interests and photo after signing up. Moderator and admin roles are assigned by an administrator.</p>
+          <p className="auth-fineprint">By creating an account you agree to the <Link to="/terms">Terms</Link> and <Link to="/privacy">Privacy Policy</Link>. We&apos;ll email you a link to confirm your address. You can fill in your institution, research interests and photo after signing up. Moderator and admin roles are assigned by an administrator.</p>
         )}
       </form>
 

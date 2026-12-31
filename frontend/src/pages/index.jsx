@@ -2014,7 +2014,7 @@ function PrivacySection() {
       <section className="panel settings-section">
         <div className="settings-section-head">
           <h2>Your data</h2>
-          <p>A JSON copy of everything you've added.</p>
+          <p>A JSON copy of everything you've added. <Link to="/privacy">Privacy Policy</Link></p>
         </div>
         <div className="settings-fields">
           {exportError && <p className="alert" role="alert">{exportError}</p>}
