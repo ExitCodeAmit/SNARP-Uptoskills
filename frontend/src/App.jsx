@@ -9,6 +9,7 @@ import {
 } from 'react-router-dom'
 
 import { api, hasSession, markSignedIn, markSignedOut, isAdminArea } from './api'
+import { fetchMe, forgetMe } from './me'
 import { clearTheme, saveUiColors } from './theme'
 import Auth from './Auth'
 import { LoginGateProvider } from './components/LoginPrompt'
@@ -101,7 +102,7 @@ function SiteApp() {
   useEffect(() => {
     if (!hasSession()) return
 
-    api('/auth/me')
+    fetchMe()
       .then(setUser)
       .catch((err) => {
         clearTheme()
@@ -115,6 +116,7 @@ function SiteApp() {
   }, [])
 
   const onAuth = useCallback(({ user }) => {
+    forgetMe()
     markSignedIn()
     setUser(user)
   }, [])
@@ -132,6 +134,7 @@ function SiteApp() {
 
   const accountDeleted = () => {
     saveUiColors({})
+    forgetMe()
     markSignedOut()
     setUser(null)
   }

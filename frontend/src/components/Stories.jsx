@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useDialogFocus } from '../useDialogFocus'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowClockwise, ArrowCounterClockwise, ArrowsClockwise, At, CaretLeft, CaretRight, ChartBar, Check, Eye, FlipHorizontal, Globe, ImageSquare, MagicWand, MagnifyingGlass, Pause, PaperPlaneRight, Plus, ShareFat,
@@ -284,6 +285,7 @@ const AUDIENCES = [
 ]
 
 function StoryComposer({ me, onClose, onShared }) {
+  const composerRef = useDialogFocus()
   const [media, setMedia] = useState(null)
   const [background, setBackground] = useState(BACKGROUND_KEYS[0])
   const [layers, setLayers] = useState([])
@@ -573,7 +575,7 @@ function StoryComposer({ me, onClose, onShared }) {
   const taken = new Set(layers.filter((layer) => layer.type === 'mention').map((layer) => layer.user_id))
 
   return createPortal(
-    <div className="story-overlay" role="dialog" aria-modal="true" aria-label="New story">
+    <div ref={composerRef} tabIndex={-1} className="story-overlay" role="dialog" aria-modal="true" aria-label="New story">
       <div className={`story-compose ${state.busy ? 'is-busy' : ''}`}>
         <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime" hidden onChange={pick} />
         <div className="story-frame-box">
@@ -779,6 +781,7 @@ export function StoryViewer({ me, groups, start, onClose, onSeen, onDeleted, onA
   const [typing, setTyping] = useState(false)
   const [highlight, setHighlight] = useState(false)
   const [asking, setAsking] = useState(false)
+  const dialogRef = useDialogFocus()
   const [stopped, setStopped] = useState(false)
   const paused = held || sheet || typing || highlight || asking || stopped
   const [progress, setProgress] = useState(0)
@@ -907,7 +910,7 @@ export function StoryViewer({ me, groups, start, onClose, onSeen, onDeleted, onA
     : story.caption || `Story from ${group.user.name}`
 
   return createPortal(
-    <div className="story-overlay" role="dialog" aria-modal="true" aria-label={`${group.user.name}'s story`}>
+    <div ref={dialogRef} tabIndex={-1} className="story-overlay" role="dialog" aria-modal="true" aria-label={`${group.user.name}'s story`}>
       <div className={`story-view ${held ? 'is-held' : ''}`} onPointerDown={() => setHeld(true)} onPointerUp={() => setHeld(false)} onPointerLeave={() => setHeld(false)}>
         <div ref={frameRef} className={`story-frame has-${story.kind}`} style={story.kind === 'text' ? { background: BACKGROUNDS[story.background] ?? BACKGROUNDS.night } : undefined}>
           {story.kind === 'image' && <>
