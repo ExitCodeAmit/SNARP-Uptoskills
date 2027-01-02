@@ -26,7 +26,7 @@ import { analysePdf } from './pdf-analysis.js'
 import { rankRecommendations } from './recommendations.js'
 import { createSessionToken, REMEMBERED_SESSION_SECONDS, TEMPORARY_SESSION_SECONDS, verifySessionToken } from './session.js'
 import { FAILED_ALERT_THRESHOLD, isNewSignIn, LOGIN_EVENT_KINDS, networkOf, NEW_SIGNIN_LOOKBACK_DAYS, normalizeIp, TWO_STEP_ALERT_THRESHOLD } from './security.js'
-import { DESK_COOKIE, clientOf, cookieNameFor, cookieOptions, csrfProblem, readSessionToken } from './sessionCookie.js'
+import { clientOf, cookieNameFor, cookieOptions, csrfProblem, readSessionToken } from './sessionCookie.js'
 import { createTicket, decryptSecret, encryptSecret, generateBackupCodes, generateSecret, hashBackupCode, isBackupShape, isTotpShape, otpauthUrl, readTicket, ticketUser, verifyTotp } from './twofactor.js'
 import { runMigrations } from './migrate.js'
 import { validateProfileUpdate } from './profile.js'
@@ -599,13 +599,7 @@ app.post('/api/auth/login', loginLimiter, accountLoginLimiter, async (req, res) 
   }
   if (rows[0].blocked_at) return res.status(403).json({ error: blockedMessage(rows[0]), code: 'account_blocked' })
   const remember = req.body?.remember !== false
-  const session = await issue(rows[0], remember, req)
-  if (can(rows[0].role, 'admin.access')) {
-    const deskSession = await issue(rows[0], false, req, { mfa: true })
-    res.cookie(DESK_COOKIE, deskSession.token, cookieOptions({ secure: cookieSecure(req), maxAgeMs: deskSession.persistMs }))
-    await audit(pool, rows[0].id, 'admin.login', 'user', rows[0].id, { method: 'web_login' })
-  }
-  sendSession(req, res, session)
+  sendSession(req, res, await issue(rows[0], remember, req))
 })
 
 app.post('/api/admin/login', loginLimiter, accountLoginLimiter, async (req, res) => {

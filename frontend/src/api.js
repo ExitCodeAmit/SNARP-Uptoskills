@@ -20,7 +20,6 @@ export const hasSession = () => (isAdminArea()
   : localStorage.getItem(SITE_HINT) === '1') || !!legacyToken()
 
 export const markSignedIn = () => (isAdminArea() ? sessionStorage.setItem(DESK_HINT, '1') : localStorage.setItem(SITE_HINT, '1'))
-export const markDeskSignedIn = () => sessionStorage.setItem(DESK_HINT, '1')
 
 export function markSignedOut() {
   forgetLegacyToken()
