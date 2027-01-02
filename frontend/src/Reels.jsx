@@ -6,6 +6,7 @@ import {
   Trash, UserCircle, VideoCamera, VideoCameraSlash, X,
 } from '@phosphor-icons/react'
 import LikeHeart from './components/LikeHeart'
+import RollingNumber from './components/RollingNumber'
 import { hapticTick } from './haptics'
 import { api } from './api'
 import { Avatar } from './components/ui'
@@ -184,7 +185,7 @@ function ReelComments({ reel, viewer, onCount, onClose }) {
         </p>
         <p><Linkify text={comment.body} /></p>
         <div className="reel-comment-actions">
-          {comment.like_count > 0 && <span>{comment.like_count === 1 ? '1 like' : `${compact.format(comment.like_count)} likes`}</span>}
+          {comment.like_count > 0 && <span><RollingNumber value={comment.like_count} format={compact.format} /> {comment.like_count === 1 ? 'like' : 'likes'}</span>}
           {!(reel.comments_off && String(reel.user_id) !== String(viewer.id)) && (
             <button type="button" onClick={() => startReply(comment)}>Reply</button>
           )}
@@ -618,11 +619,11 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
       </div>
       <aside className="reel-rail" aria-label="Reel actions">
         <button type="button" className={reel.liked_by_me ? 'liked' : ''} onClick={() => { if (!reel.liked_by_me) hapticTick(); setLike(!reel.liked_by_me) }} aria-pressed={!!reel.liked_by_me} aria-label={reel.liked_by_me ? 'Unlike' : 'Like'}>
-          <LikeHeart liked={!!reel.liked_by_me} size={27} /><span>{reel.like_count == null ? 'Likes' : compact.format(reel.like_count)}</span>
+          <LikeHeart liked={!!reel.liked_by_me} size={27} /><span>{reel.like_count == null ? 'Likes' : <RollingNumber value={reel.like_count} format={compact.format} />}</span>
         </button>
         {(!reel.comments_off || mine) && (
           <button type="button" onClick={() => onComments(reel)} aria-haspopup="dialog" aria-label="Comments">
-            <ChatCircle size={27} /><span>{compact.format(reel.comment_count ?? 0)}</span>
+            <ChatCircle size={27} /><span><RollingNumber value={reel.comment_count ?? 0} format={compact.format} /></span>
           </button>
         )}
         <button type="button" onClick={() => onShare(reel)} aria-haspopup="dialog" aria-label="Share">

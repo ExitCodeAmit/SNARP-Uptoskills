@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Trash, PencilSimple, ThumbsUp, ChatCircle, ShareFat, Flag, BookmarkSimple, X, Eye, UsersThree, LinkSimple } from '@phosphor-icons/react'
 import LikeHeart from './LikeHeart'
+import RollingNumber from './RollingNumber'
 import { hapticTick } from '../haptics'
 import { api } from '../api'
 import { Avatar } from './ui'
@@ -189,7 +190,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
         </p>
         <p><Linkify text={comment.body} /></p>
         <div className="reel-comment-actions">
-          {comment.like_count > 0 && <span>{comment.like_count === 1 ? '1 like' : `${compactViews.format(comment.like_count)} likes`}</span>}
+          {comment.like_count > 0 && <span><RollingNumber value={comment.like_count} format={compactViews.format} /> {comment.like_count === 1 ? 'like' : 'likes'}</span>}
           <button type="button" onClick={() => startReply(comment)}>Reply</button>
           {canRemove(comment) && (
             <button type="button" className="link-danger" onClick={() => deleteComment(comment)}>{String(comment.user_id) === String(viewerId) ? 'Delete' : 'Remove'}</button>
@@ -209,7 +210,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
     <>
       <div className="post-actions">
         <button className={post.liked_by_me ? 'active' : ''} onClick={toggleLike} aria-pressed={!!post.liked_by_me} disabled={busy} title={post.liked_by_me ? 'Unlike' : 'Like'}>
-          <ThumbsUp size={16} weight={post.liked_by_me ? 'fill' : 'regular'} /> {likes} <span className="sr-only">{likes === 1 ? 'like' : 'likes'}</span>
+          <ThumbsUp size={16} weight={post.liked_by_me ? 'fill' : 'regular'} /> <RollingNumber value={likes} /> <span className="sr-only">{likes === 1 ? 'like' : 'likes'}</span>
         </button>
         {kind === 'post' && likes > 0 && (
           <button className={likers ? 'active-soft' : ''} onClick={openLikers} aria-haspopup="dialog" title="See who liked this">
@@ -217,7 +218,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
           </button>
         )}
         <button className={commentsOpen ? 'active-soft' : ''} onClick={openComments} aria-haspopup="dialog" title="Comments">
-          <ChatCircle size={16} /> {commentCount} <span className="sr-only">{commentCount === 1 ? 'comment' : 'comments'}</span>
+          <ChatCircle size={16} /> <RollingNumber value={commentCount} /> <span className="sr-only">{commentCount === 1 ? 'comment' : 'comments'}</span>
         </button>
         <button onClick={share} title="Share"><ShareFat size={16} /> {notice || 'Share'}</button>
         {kind === 'paper' && (askToLogin
