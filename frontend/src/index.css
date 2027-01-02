@@ -5641,7 +5641,7 @@ body:has(.acct-savebar.is-visible) .guide-fab { opacity: 0; pointer-events: none
 .flag-pill-muted { color: var(--k-meta); font-weight: 500; }
 .flag-reasons ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.88rem; }
 .flag-reasons code { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(100, 116, 139, 0.1); font-size: 0.78rem; }
-.flag-assist-box { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--k-rule); border-left: 3px solid var(--accent, #2563eb); border-radius: 6px; background: rgba(37, 99, 235, 0.04); font-size: 0.88rem; }
+.flag-assist-box { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--k-rule); border-radius: 6px; background: rgba(37, 99, 235, 0.04); font-size: 0.88rem; }
 .flag-assist-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .flag-assist-head span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.82rem; color: var(--accent, #2563eb); }
 .flag-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid var(--k-rule); }
@@ -5688,3 +5688,140 @@ body:has(.acct-savebar.is-visible) .guide-fab { opacity: 0; pointer-events: none
 
 .thread-more { align-self: center; flex: none; }
 .thread-loading { margin: auto; }
+
+.recs-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recs-tabs button {
+  white-space: nowrap;
+}
+
+.rec-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rec-sim-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--raised);
+  color: var(--text-2);
+}
+
+.rec-sim-badge.is-high {
+  background: color-mix(in srgb, var(--teal) 18%, transparent);
+  color: var(--teal-ink);
+}
+
+.rec-sim-badge.is-medium {
+  background: color-mix(in srgb, var(--blue) 18%, transparent);
+  color: var(--blue);
+}
+
+.rec-sim-badge.is-low {
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
+  color: var(--orange-ink);
+}
+
+.rec-sim-wrap {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.rec-sim-wrap .rec-reason {
+  margin: 0;
+  padding-top: 0;
+}
+
+.rec-sim-bar {
+  display: block;
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+.rec-sim-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--teal);
+  transition: width 0.25s var(--ease);
+}
+
+.rec-sim-bar span.is-medium {
+  background: var(--blue);
+}
+
+.rec-sim-bar span.is-low {
+  background: var(--orange);
+}
+
+.recommendation-sim {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.recommendation-sim-text {
+  font-size: 0.84rem;
+  color: var(--text-2);
+}
+
+.recommendation-sim-text strong {
+  color: var(--teal-ink);
+}
+
+.recommendation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rec-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 0 4px;
+}
+
+.paper-card-meta .rec-sim-badge {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .recs-controls {
+    width: 100%;
+  }
+
+  .recs-tabs {
+    flex: 1 1 100%;
+    display: flex;
+  }
+
+  .recs-tabs button {
+    flex: 1;
+  }
+
+  .recommendation-actions {
+    width: 100%;
+  }
+}

@@ -523,22 +523,41 @@ function PaperPdf({ paperId, label = 'View paper', title, filename }) {
 function PublishedPaperCard({ paper, onRemove }) {
   const authorNames = (paper.authors ?? []).map((author) => typeof author === 'string' ? author : author.name).filter(Boolean)
   const tags = paper.tags ?? []
-  return <article className="panel paper-card">
+  const hasSim = typeof paper.similarity === 'number' && Number.isFinite(paper.similarity)
+  const simPct = hasSim ? Math.max(0, Math.min(100, paper.similarity)) : 0
+  const simLabel = hasSim ? `${Math.round(simPct * 10) / 10}%` : ''
+  const simTier = simPct >= 60 ? 'high' : simPct >= 30 ? 'medium' : 'low'
+
+  return <article className={`panel paper-card ${hasSim ? 'paper-card-matched' : ''}`}>
     <div className="paper-card-meta">
       {paper.domain && <span className="paper-card-domain">{paper.domain}</span>}
       <time dateTime={paper.publication_date ?? paper.published_at ?? paper.created_at}>{(parseDate(paper.publication_date) ?? new Date(paper.published_at ?? paper.reviewed_at ?? paper.created_at)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</time>
+      {hasSim && (
+        <span className={`rec-sim-badge is-${simTier}`} title="Match with your research interests">
+          {simLabel} match
+        </span>
+      )}
     </div>
     <h3><Link to={`/articles/${paper.id}`}>{paper.title}</Link></h3>
     {authorNames.length > 0 && <p className="paper-card-authors">{authorNames.join(', ')}</p>}
     <p className="paper-card-abstract">{paper.abstract}</p>
     {tags.length > 0 && <div className="paper-card-tags">{tags.slice(0, 3).map((tag) => <Link key={tag} to={`/articles?tag=${encodeURIComponent(tag)}`}>#{tag}</Link>)}{tags.length > 3 && <span>+{tags.length - 3}</span>}</div>}
-    {paper.matched_interests?.length > 0 && <p className="recommendation-relevance">
-      <strong>Match score: {paper.score}</strong>
-      {' · '}
-      {paper.matched_interests.map(({ interest, signals }) => (
-        <span key={interest}>{interest} ({signals.map(({ field, points }) => `${field} +${points}`).join(', ')})</span>
-      ))}
-    </p>}
+    {hasSim ? (
+      <div className="recommendation-sim">
+        <div className="rec-sim-bar" aria-hidden="true">
+          <span className={`is-${simTier}`} style={{ width: `${simPct}%` }} />
+        </div>
+        <span className="recommendation-sim-text"><strong>{simLabel} similarity</strong> based on your research interests</span>
+      </div>
+    ) : paper.matched_interests?.length > 0 && (
+      <p className="recommendation-relevance">
+        <strong>Match score: {paper.score}</strong>
+        {' · '}
+        {paper.matched_interests.map(({ interest, signals }) => (
+          <span key={interest}>{interest} ({signals.map(({ field, points }) => `${field} +${points}`).join(', ')})</span>
+        ))}
+      </p>
+    )}
     <div className="paper-card-foot">
       <Link className="btn btn-secondary btn-sm" to={`/articles/${paper.id}`}><FilePdf size={15} /> Read paper</Link>
       {paper.doi && <a className="btn btn-ghost btn-sm" href={`https://doi.org/${encodeURIComponent(paper.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, ''))}`} target="_blank" rel="noreferrer">DOI</a>}
@@ -2282,6 +2301,7 @@ export function Search({ user, onLogout }) {
   const { papers = [], users = [], posts = [], communities = [], events = [], errors = [] } = found.key === query ? found : {}
   const setList = (name, update) => setFound((current) => ({ ...current, [name]: update(current[name] ?? []) }))
   const shownPapers = q ? papers : []
+  const visibleRecommendations = recommendations.items.filter((paper) => typeof paper.similarity !== 'number' || paper.similarity > 0)
   const total = communities.length + shownPapers.length + events.length + users.length + posts.length
   const updateCommunityMembership = async (community) => {
     try {
@@ -2308,7 +2328,7 @@ export function Search({ user, onLogout }) {
       {shownPapers.length > 0 && <><h2 className="section-title">Research papers</h2><div className="stack">{shownPapers.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div></>}
       {communities.length > 0 && <><h2 className="section-title">Communities</h2><div className="card-grid">{communities.map((community) => <CommunityCard key={community.id} community={community} onMembership={updateCommunityMembership} />)}</div></>}
       {events.length > 0 && <><h2 className="section-title">Events</h2><div className="stack">{events.map((event) => <EventCard key={event.id} event={event} onRegister={updateEventRegistration} />)}</div></>}
-      {user && !searching && recommendations.items.length > 0 && (
+      {user && !searching && visibleRecommendations.length > 0 && (
         <section className="recommendations" aria-labelledby="recommendations-title">
           <div className="recommendation-heading">
             <h2 className="section-title" id="recommendations-title">Recommended for you</h2>
@@ -2316,7 +2336,7 @@ export function Search({ user, onLogout }) {
               {recommendations.loading ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
-          <div className="stack">{recommendations.items.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div>
+          <div className="stack">{visibleRecommendations.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}</div>
         </section>
       )}
       <p className="muted-sm search-foot"><Link to="/">Back to feed</Link></p>
