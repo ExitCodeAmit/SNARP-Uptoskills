@@ -10,6 +10,7 @@ import { api } from '../api'
 import { Avatar } from './ui'
 import { timeAgo } from '../format'
 import { askConfirm, showNotice } from './confirm'
+import { hapticTick } from '../haptics'
 import { AddToHighlight, StickerChip, StickerEditor, StoryActivity, StoryReplyBar, StoryStickers } from './StoryExtras'
 import { attachSticker, BACKGROUNDS, emptySticker, stickerProblem } from './story-kit'
 
@@ -36,6 +37,8 @@ const IMAGE_TYPES = /^image\/(jpeg|png|gif|webp)$/
 const VIDEO_TYPES = /^video\/(mp4|webm|quicktime)$/
 
 const BACKGROUND_KEYS = Object.keys(BACKGROUNDS)
+const TEXT_SIZES = [0.04, 0.05, 0.06, 0.075, 0.09, 0.105, 0.12, 0.14]
+const sizeStep = (size) => TEXT_SIZES.reduce((best, value, index) => (Math.abs(value - size) < Math.abs(TEXT_SIZES[best] - size) ? index : best), 0)
 const TEXT_COLORS = ['#ffffff', '#111111', '#ffd60a', '#ff8a1f', '#ff3b6b', '#c084fc', '#3b82f6', '#10d6a0', '#9ca3af']
 const LIGHT_COLORS = new Set(['#ffffff', '#ffd60a', '#10d6a0', '#9ca3af', '#ff8a1f'])
 
@@ -637,7 +640,8 @@ function StoryComposer({ me, onClose, onShared }) {
               <>
                 <label className="story-size" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
                   <span className="sr-only">Text size</span>
-                  <input type="range" min="0.04" max="0.14" step="0.005" value={current.size} onChange={(e) => patch({ size: Number(e.target.value) })} />
+                  <input type="range" min="0" max={TEXT_SIZES.length - 1} step="1" value={sizeStep(current.size)}
+                    onChange={(e) => { const size = TEXT_SIZES[Number(e.target.value)]; if (size !== current.size) { hapticTick(); patch({ size }) } }} />
                 </label>
                 <div className="story-colors" role="radiogroup" aria-label="Colour" onPointerDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}>
                   {TEXT_COLORS.map((color) => (
