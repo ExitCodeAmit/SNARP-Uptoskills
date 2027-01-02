@@ -3951,14 +3951,6 @@ html.overlay-open {
   color: #ff3b5c;
 }
 
-.reel-rail > button.liked svg {
-  animation: reel-like 0.35s var(--ease);
-}
-
-@keyframes reel-like {
-  50% { transform: scale(1.3); }
-}
-
 .reel-rail > button.saved {
   color: var(--ink);
 }

@@ -272,7 +272,6 @@
 
 .reels-page .reel-rail > button.liked > svg {
   background: rgba(255, 59, 92, 0.12);
-  animation: reel-like-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reels-page .reel-rail > button.saved > svg {

@@ -4726,12 +4726,6 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 @keyframes dock-up { from { transform: translateY(100%); } }
 @keyframes dock-sheet { from { opacity: 0; transform: translateX(-50%) translateY(14px) scale(0.96); } }
 
-@keyframes reel-like-pop {
-  0% { transform: scale(0.6); }
-  55% { transform: scale(1.18); }
-  100% { transform: scale(1); }
-}
-
 .thread-comments-sheet .comments-sheet-list {
   gap: 14px;
 }
@@ -4792,10 +4786,6 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
 
 .reel-comment-like.liked {
   color: #ff3b5c;
-}
-
-.reel-comment-like.liked svg {
-  animation: reel-like-pop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reel-thread-toggle {
@@ -4883,8 +4873,7 @@ button.desk-login-back { padding: 0; border: 0; background: none; cursor: pointe
   }
 }
 
-:root[data-motion='reduce'] .reel-thread-replies,
-:root[data-motion='reduce'] .reel-comment-like.liked svg {
+:root[data-motion='reduce'] .reel-thread-replies {
   animation: none;
 }
 
@@ -5861,3 +5850,15 @@ time.sk-fill { width: fit-content; align-self: flex-start; }
 @keyframes xfade-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .xfade-ghost { display: none; } }
 :root[data-motion='reduce'] .xfade-ghost { display: none; }
+
+.like-heart { overflow: visible; }
+.like-heart-wave { transform: translate(0, 26px); }
+.like-heart.is-filling .like-heart-wave { animation: like-heart-rise 320ms cubic-bezier(0.37, 0, 0.63, 1) both; }
+.like-heart.is-filling { animation: like-heart-bounce 300ms 290ms backwards; }
+@keyframes like-heart-rise { from { transform: translate(-256px, 236px); } }
+@keyframes like-heart-bounce {
+  0% { transform: scale(1); animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
+  40% { transform: scale(1.18); animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  72% { transform: scale(0.95); animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
+  100% { transform: scale(1); }
+}

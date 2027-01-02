@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Trash, PencilSimple, ThumbsUp, ChatCircle, ShareFat, Flag, BookmarkSimple, X, Eye, UsersThree, Heart, LinkSimple } from '@phosphor-icons/react'
+import { Trash, PencilSimple, ThumbsUp, ChatCircle, ShareFat, Flag, BookmarkSimple, X, Eye, UsersThree, LinkSimple } from '@phosphor-icons/react'
+import LikeHeart from './LikeHeart'
 import { api } from '../api'
 import { Avatar } from './ui'
 import { Overlay } from './Overlay'
@@ -196,7 +197,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
       </div>
       <button type="button" className={`reel-comment-like ${comment.liked_by_me ? 'liked' : ''}`} onClick={() => likeComment(comment)}
         aria-pressed={!!comment.liked_by_me} aria-label={comment.liked_by_me ? 'Unlike comment' : 'Like comment'}>
-        <Heart size={15} weight={comment.liked_by_me ? 'fill' : 'regular'} key={comment.liked_by_me ? 'on' : 'off'} />
+        <LikeHeart liked={!!comment.liked_by_me} size={15} />
       </button>
     </div>
   )
