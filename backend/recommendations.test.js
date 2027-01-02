@@ -94,3 +94,12 @@ test('excludes unapproved papers and papers submitted by the logged-in user', ()
   ]
   assert.deepEqual(rankRecommendations(papers, ['Data science'], 1).map(({ id }) => id), [4])
 })
+
+test('published papers are recommended and unpublished ones are not', () => {
+  const papers = [
+    { id: 1, user_id: 2, status: 'published', title: 'Data science at scale' },
+    { id: 2, user_id: 2, status: 'pending', title: 'Data science draft' },
+    { id: 3, user_id: 2, status: 'rejected', title: 'Data science rejected' },
+  ]
+  assert.deepEqual(rankRecommendations(papers, ['Data science'], 1).map(({ id }) => id), [1])
+})

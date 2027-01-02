@@ -60,7 +60,7 @@ export function rankRecommendations(papers, researchInterests, userId, limit = 1
       }
     })
     .filter((paper) => (
-      paper.status === 'approved'
+      ['approved', 'published'].includes(paper.status)
       && String(paper.user_id) !== String(userId)
       && paper.score > 0
     ))
