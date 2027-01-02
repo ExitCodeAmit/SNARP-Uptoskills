@@ -127,15 +127,10 @@
   line-height: 1.35;
 }
 
-.an-empty,
-.an-loading {
+.an-empty {
   color: var(--text-3);
   font-size: 0.9rem;
   text-align: center;
-}
-
-.an-loading {
-  padding: 32px 18px;
 }
 
 .an-chart-scroll {
@@ -382,4 +377,10 @@
 .an-month-table th:nth-child(2) {
   text-align: left;
   white-space: normal;
+}
+
+.an-skel-chart {
+  height: 222px;
+  margin: 0;
+  border-radius: 8px;
 }

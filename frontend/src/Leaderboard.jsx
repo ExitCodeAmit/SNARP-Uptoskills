@@ -4,6 +4,8 @@ import { Article, ChatCircle, Crown, FileText, Medal, ThumbsUp, Trophy } from '@
 import { PageHeader, Avatar } from './components/ui'
 import { api } from './api'
 import './Leaderboard.css'
+import Crossfade from './components/Crossfade'
+import { LeaderboardSkeleton } from './components/Skeletons'
 
 const PERIODS = {
   weekly: { label: 'This week', endpoint: '/leaderboard', resets: 'Resets every Monday' },
@@ -105,17 +107,8 @@ export default function Leaderboard({ user: viewer = null }) {
         <main className="lb-main">
           {!loading && result.error && <p className="alert" role="alert">{result.error}</p>}
 
-          {loading ? (
-            <div className="panel lb-list" aria-busy="true" aria-label="Loading leaderboard">
-              {[1, 2, 3, 4, 5].map((key) => (
-                <div className="lb-row lb-row-skeleton" key={key}>
-                  <span className="skeleton lb-skel-badge" />
-                  <span className="skeleton avatar avatar-md" />
-                  <span className="lb-user"><span className="skeleton skeleton-line" /><span className="skeleton skeleton-line short" /></span>
-                </div>
-              ))}
-            </div>
-          ) : rows.length === 0 ? (
+          <Crossfade loading={loading} skeleton={<LeaderboardSkeleton />}>
+          {rows.length === 0 ? (
             !result.error && (
               <div className="panel lb-empty">
                 <span className="lb-empty-icon"><Trophy size={28} weight="duotone" /></span>
@@ -134,6 +127,7 @@ export default function Leaderboard({ user: viewer = null }) {
               )}
             </>
           )}
+          </Crossfade>
         </main>
 
         <aside className="lb-side">

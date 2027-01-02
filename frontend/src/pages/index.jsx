@@ -8,9 +8,11 @@ import {
   UserCircle, Palette, IdentificationCard, LockKey, ShareNetwork, EyeSlash, ArrowCounterClockwise, Question,
   Crown, UsersThree, ShieldCheck, BellSlash, DownloadSimple, UserCheck,
   Camera, Sparkle, Pulse, Article, Hash, SquaresFour, SortAscending, Flag, Checks, GearSix,
-  SlidersHorizontal, ArrowSquareOut, LinkSimple, ArrowsClockwise,
+  SlidersHorizontal, ArrowSquareOut, LinkSimple, ArrowsClockwise, ThumbsUp,
 } from '@phosphor-icons/react'
 import '../papers.css'
+import Crossfade from '../components/Crossfade'
+import { CommunityGridSkeleton, EventListSkeleton, Fill, InboxSkeleton, Line, Lines, MyPapersSkeleton, NotificationListSkeleton, PaperGridSkeleton, RecGridSkeleton } from '../components/Skeletons'
 import { Avatar, PageHeader } from '../components/ui'
 import PostCard, { PostActions } from '../components/PostCard'
 import { StoryViewer } from '../components/Stories'
@@ -258,7 +260,7 @@ export function Communities() {
           <button type="button" className="link-btn" onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'Back to my list' : 'Show them'}</button>
         </p>
       )}
-      {loading ? <p className="muted-sm">Loading communities…</p> : visible.length ? <div className="docs-grid community-grid">{visible.map((community) => <CommunityCard key={community.id} community={community} hidden={isHidden(community)} onMembership={membership} onShare={share} onHide={hide} onRestore={restore} />)}</div> : <div className="panel empty"><h3>{showHidden ? 'Nothing removed on this device' : query ? 'No communities match your search' : 'No communities yet'}</h3></div>}
+      <Crossfade loading={loading} skeleton={<CommunityGridSkeleton />}>{visible.length ? <div className="docs-grid community-grid">{visible.map((community) => <CommunityCard key={community.id} community={community} hidden={isHidden(community)} onMembership={membership} onShare={share} onHide={hide} onRestore={restore} />)}</div> : <div className="panel empty"><h3>{showHidden ? 'Nothing removed on this device' : query ? 'No communities match your search' : 'No communities yet'}</h3></div>}</Crossfade>
       {!loading && (communityPage > 1 || result.hasMore) && <div className="paper-pagination"><button className="btn btn-ghost" onClick={() => setCommunityPage((value) => Math.max(1, value - 1))} disabled={communityPage <= 1}>Previous</button><span className="muted-sm">Page {communityPage}</span><button className="btn btn-ghost" onClick={() => setCommunityPage((value) => value + 1)} disabled={!result.hasMore}>Next</button></div>}
     </div>
   )
@@ -398,31 +400,6 @@ export function Articles({ user = null }) {
 }
 
 const DEFAULT_SORT = 'newest'
-
-function PaperGridSkeleton({ count = 6 }) {
-  return (
-    <div className="paper-grid-redesign" aria-busy="true" aria-label="Loading papers">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="papers-skeleton-card">
-          <div className="papers-skeleton-row">
-            <span className="papers-skeleton-block papers-skeleton-pill" />
-            <span className="papers-skeleton-block papers-skeleton-date" />
-          </div>
-          <span className="papers-skeleton-block papers-skeleton-title" />
-          <span className="papers-skeleton-block papers-skeleton-title-short" />
-          <span className="papers-skeleton-block papers-skeleton-authors" />
-          <span className="papers-skeleton-block papers-skeleton-line" />
-          <span className="papers-skeleton-block papers-skeleton-line" />
-          <span className="papers-skeleton-block papers-skeleton-line-short" />
-          <div className="papers-skeleton-foot">
-            <span className="papers-skeleton-block" style={{ width: '84px', height: '14px' }} />
-            <span className="papers-skeleton-block" style={{ width: '48px', height: '14px' }} />
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
 
 function readFiltersFromParams(params) {
   return {
@@ -636,15 +613,14 @@ function ArticlesPage({ user, filtersOpen, setFiltersOpen }) {
         </div>
       )}
 
-      {loading && <PaperGridSkeleton count={6} />}
-
-      {!loading && (data?.items ?? []).length > 0 && (
+      <Crossfade loading={loading} skeleton={<PaperGridSkeleton count={6} />}>
+      {(data?.items ?? []).length > 0 && (
         <div className="paper-grid-redesign">
           {data.items.map((paper) => <PublishedPaperCard key={paper.id} paper={paper} />)}
         </div>
       )}
 
-      {!loading && !error && data?.total === 0 && (
+      {!error && data?.total === 0 && (
         <div className="papers-empty">
           <span className="papers-empty-icon" aria-hidden="true"><Article size={22} /></span>
           <h3>No papers found</h3>
@@ -655,6 +631,7 @@ function ArticlesPage({ user, filtersOpen, setFiltersOpen }) {
           )}
         </div>
       )}
+      </Crossfade>
 
       {!loading && data?.total > data?.limit && (
         <nav className="papers-pagination" aria-label="Papers pagination">
@@ -820,34 +797,99 @@ function CitationCard({ paper }) {
 
 function PaperDetailSkeleton() {
   return (
-    <div className="page pdt-page" aria-busy="true" aria-label="Loading paper">
+    <div className="page pdt-page sk-card" aria-hidden="true">
       <div className="pdt-topbar">
-        <span className="papers-skeleton-block" style={{ width: '120px', height: '16px' }} />
+        <Fill className="pdt-back"><ArrowLeft size={15} /> Back to papers</Fill>
+        <div className="pdt-topbar-actions">
+          <Fill className="btn btn-ghost btn-sm"><LinkSimple size={14} /> Copy link</Fill>
+          <Fill className="btn btn-ghost btn-sm"><ShareNetwork size={14} /> Share</Fill>
+        </div>
       </div>
       <div className="pdt-layout">
         <div className="pdt-main">
-          <div className="pdt-skeleton-card">
-            <span className="papers-skeleton-block papers-skeleton-pill" />
-            <span className="papers-skeleton-block" style={{ height: '32px', width: '92%' }} />
-            <span className="papers-skeleton-block" style={{ height: '32px', width: '68%' }} />
-            <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
-              <span className="papers-skeleton-block" style={{ width: '130px', height: '40px' }} />
-              <span className="papers-skeleton-block" style={{ width: '130px', height: '40px' }} />
+          <article className="pdt-article">
+            <header>
+              <div className="pdt-header-meta">
+                <Fill className="pdt-domain">Engineering</Fill>
+                <Fill as="time">Published 2 January 2027</Fill>
+              </div>
+              <h1 className="pdt-title"><Line w="94%" /><Line w="58%" /></h1>
+              <div className="pdt-authors">
+                <Fill className="pdt-author-chip"><span className="pdt-author-name">Researcher name</span></Fill>
+                <Fill className="pdt-author-chip"><span className="pdt-author-name">Co-author</span></Fill>
+              </div>
+            </header>
+            <section className="pdt-section">
+              <h2 className="pdt-section-title"><Fill>Abstract</Fill></h2>
+              <p className="pdt-abstract"><Lines count={4} /></p>
+            </section>
+            <section className="pdt-section">
+              <h2 className="pdt-section-title"><Fill>Keywords</Fill></h2>
+              <div className="pdt-tags">
+                <Fill className="pdt-tag"><Hash size={12} />research</Fill>
+                <Fill className="pdt-tag"><Hash size={12} />topic</Fill>
+                <Fill className="pdt-tag"><Hash size={12} />method</Fill>
+              </div>
+            </section>
+            <section className="pdt-section">
+              <h2 className="pdt-section-title"><Fill>Full paper</Fill></h2>
+              <div className="pdf-attach">
+                <div className="pdf-attach-row">
+                  <span className="pdf-attach-icon sk-fill"><FilePdf size={22} /></span>
+                  <span className="pdf-attach-info"><Line w="40%" /><Line w="28%" /></span>
+                  <span className="pdf-attach-actions">
+                    <Fill className="btn btn-primary btn-sm">Read PDF</Fill>
+                    <Fill className="btn btn-ghost btn-sm">Download</Fill>
+                  </span>
+                </div>
+              </div>
+            </section>
+          </article>
+          <section className="pdt-discussion">
+            <div className="pdt-discussion-head">
+              <h2><Fill>Discussion</Fill></h2>
+              <Fill className="pdt-discussion-count">0 comments</Fill>
             </div>
-            <span className="papers-skeleton-block papers-skeleton-line" style={{ marginTop: '14px' }} />
-            <span className="papers-skeleton-block papers-skeleton-line" />
-            <span className="papers-skeleton-block papers-skeleton-line" />
-            <span className="papers-skeleton-block papers-skeleton-line-short" />
-          </div>
+            <div className="post-actions">
+              <Fill as="button"><ThumbsUp size={16} /> 0</Fill>
+              <Fill as="button"><ChatCircle size={16} /> 0</Fill>
+              <Fill as="button">Share</Fill>
+              <Fill as="button">Save</Fill>
+            </div>
+          </section>
         </div>
-        <div className="pdt-aside">
-          <div className="pdt-skeleton-card">
-            <span className="papers-skeleton-block" style={{ height: '14px', width: '60%' }} />
-            <span className="papers-skeleton-block" style={{ height: '34px', width: '100%' }} />
-            <span className="papers-skeleton-block" style={{ height: '34px', width: '100%' }} />
-          </div>
-        </div>
+        <aside className="pdt-aside">
+          <section className="pdt-side-card">
+            <h3><Fill>Actions</Fill></h3>
+            <div className="pdt-side-actions"><Fill className="btn btn-secondary btn-sm">Ask about this paper</Fill></div>
+          </section>
+          <section className="pdt-side-card">
+            <h3><Fill>Details</Fill></h3>
+            <dl className="pdt-meta-list">
+              {['Research domain', 'Published', 'Submitted by'].map((label) => (
+                <div key={label} className="pdt-meta-row">
+                  <dt><Fill>{label}</Fill></dt>
+                  <dd><Line w="52%" /></dd>
+                </div>
+              ))}
+            </dl>
+            <div className="pdt-stats-row">
+              {['Views', 'Likes', 'Comments'].map((label) => (
+                <div key={label} className="pdt-stat"><strong><Fill>00</Fill></strong><span><Fill>{label}</Fill></span></div>
+              ))}
+            </div>
+          </section>
+          <section className="pdt-side-card">
+            <h3><Fill>Cite this paper</Fill></h3>
+            <div className="pdt-cite-tabs"><Fill as="button">APA</Fill><Fill as="button">BibTeX</Fill></div>
+            <pre className="pdt-cite-box"><Lines count={3} /></pre>
+          </section>
+        </aside>
       </div>
+      <section className="related-sec">
+        <header className="related-sec-head"><h2><Fill>Related papers</Fill></h2></header>
+        <RecGridSkeleton count={4} className="related-grid" />
+      </section>
     </div>
   )
 }
@@ -882,7 +924,7 @@ export function PaperDetail({ user, onLogout }) {
       </div>
     )
   }
-  if (!paper) return <PaperDetailSkeleton />
+  if (!paper) return <Crossfade loading skeleton={<PaperDetailSkeleton />} />
   const mine = Boolean(user) && (String(paper.user_id) === String(user.id) || (paper.authors ?? []).some((author) => author?.user_id != null && String(author.user_id) === String(user.id)))
   const publishedRaw = paper.publication_date ?? paper.published_at ?? paper.reviewed_at ?? paper.created_at
   const publishedLabel = formatDate(publishedRaw, { day: 'numeric', month: 'long', year: 'numeric' })
@@ -920,6 +962,7 @@ export function PaperDetail({ user, onLogout }) {
   }
 
   return (
+    <Crossfade loading={false} skeleton={<PaperDetailSkeleton />}>
     <div className="page pdt-page">
       <div className="pdt-topbar">
         <Link className="pdt-back" to="/articles">
@@ -1090,6 +1133,7 @@ export function PaperDetail({ user, onLogout }) {
 
       <RelatedPapers paperId={paper.id} />
     </div>
+    </Crossfade>
   )
 }
 
@@ -1174,11 +1218,12 @@ export function Events({ user }) {
       <div className="field"><label htmlFor="event-capacity">Capacity (optional)</label><input id="event-capacity" type="number" min="1" max="100000" value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })} placeholder="Unlimited" /></div><div className="form-actions"><button className="btn btn-primary" disabled={saving}>{saving ? 'Publishing…' : 'Publish event'}</button><button type="button" className="btn btn-ghost" onClick={() => setCreating(false)}>Cancel</button></div></form>}
       <div className="field event-search"><label htmlFor="event-search" className="sr-only">Search events</label><input id="event-search" maxLength={120} value={query} onChange={(e) => { setQuery(e.target.value); setPage(1) }} placeholder="Search events" /></div>
       {result.key === key && result.error && <p className="alert" role="alert">{result.error}</p>}
-      {isLoading && <p className="muted-sm">Loading events…</p>}
+      <Crossfade loading={isLoading} skeleton={<EventListSkeleton />}>
       {items.length > 0 && <div className="stack stack-list">
         {items.map((event) => <EventCard key={event.id} event={event} onRegister={register} busy={busyId === event.id} />)}
       </div>}
-      {!isLoading && data?.total === 0 && <div className="panel empty"><h3>{query ? 'No events match your search' : 'No upcoming events'}</h3></div>}
+      {data?.total === 0 && <div className="panel empty"><h3>{query ? 'No events match your search' : 'No upcoming events'}</h3></div>}
+      </Crossfade>
       {!isLoading && data?.total > data?.limit && <div className="paper-pagination"><span className="muted-sm">{data.total} upcoming event{data.total === 1 ? '' : 's'} · Page {page} of {Math.ceil(data.total / data.limit)}</span><div><button className="btn btn-ghost" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Previous</button><button className="btn btn-ghost" onClick={() => setPage((value) => value + 1)} disabled={!data.hasMore}>Next</button></div></div>}
     </div>
   )
@@ -1381,6 +1426,7 @@ export function Messages({ user }) {
             </span>
           </button>
         </div>
+        <Crossfade loading={loading} skeleton={<ul className="inbox-list"><InboxSkeleton /></ul>}>
         <ul className="inbox-list">
           {convos.map((c) => (
             <li key={c.id}>
@@ -1394,7 +1440,7 @@ export function Messages({ user }) {
               </button>
             </li>
           ))}
-        </ul>{loading && <p className="muted-sm">Loading conversations…</p>}{!loading && convos.length === 0 && <p className="muted-sm inbox-empty">No conversations yet.</p>}</aside>
+        </ul></Crossfade>{!loading && convos.length === 0 && <p className="muted-sm inbox-empty">No conversations yet.</p>}</aside>
         {aiOpen ? <PaperChatThread onBack={back} /> : <section className="thread">
           {active ? <><header className="thread-head">
             <button type="button" className="icon-btn thread-back" onClick={back} aria-label="Back to all messages" title="Back"><ArrowLeft size={20} /></button>
@@ -1494,6 +1540,7 @@ export function Notifications({ user }) {
         ))}
       </div>
       {state.error && <p className="alert" role="alert">{state.error}</p>}
+      <Crossfade loading={state.loading && state.items.length === 0} skeleton={<div className="panel notif-card"><NotificationListSkeleton /></div>}>
       {state.items.length === 0 && !state.loading ? (
         <div className="panel notif-empty">
           <span aria-hidden="true"><Bell size={26} /></span>
@@ -1515,6 +1562,7 @@ export function Notifications({ user }) {
           )}
         </div>
       )}
+      </Crossfade>
     </div>
   )
 }
@@ -2363,9 +2411,8 @@ export function MySubmissions() {
       {error && <p className="alert" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
 
-      {loading ? (
-        <PaperGridSkeleton count={3} />
-      ) : visible.length > 0 ? (
+      <Crossfade loading={loading} skeleton={<MyPapersSkeleton />}>
+      {visible.length > 0 ? (
         <div className="my-papers-grid">
           {visible.map((paper) => {
             const actionNeeded = isActionNeeded(paper)
@@ -2470,6 +2517,7 @@ export function MySubmissions() {
           )}
         </div>
       )}
+      </Crossfade>
     </div>
   )
 }

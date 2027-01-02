@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowsClockwise, Article, CaretDown, Compass, Hash, MagnifyingGlass, Sparkle, Tag } from '@phosphor-icons/react'
 import { api } from '../api'
+import Crossfade from './Crossfade'
+import { RecGridSkeleton, RecommendationsSkeleton } from './Skeletons'
 import { Avatar } from './ui'
 
 const topicLink = (item) => `/articles?${item.kind === 'domain' ? 'domain' : 'tag'}=${encodeURIComponent(item.topic)}`
@@ -239,16 +241,17 @@ export function Recommendations() {
   }, [wantInterest, refreshTick, interestState.key])
   const interestLoading = wantInterest && interestState.key !== refreshTick
 
-  if (state.loading) return <section className="panel recs" aria-busy="true"><p className="muted-sm">Finding papers for you…</p></section>
-  if (state.error || !state.data) return null
+  if (state.loading) return <Crossfade loading skeleton={<RecommendationsSkeleton />} />
+  if (state.error || !state.data) return <Crossfade loading={false} skeleton={<RecommendationsSkeleton />} />
   const { items, topics, basedOn, personalised, hasInterests } = state.data
-  if (!items.length && !topics.length && !hasInterests) return null
+  if (!items.length && !topics.length && !hasInterests) return <Crossfade loading={false} skeleton={<RecommendationsSkeleton />} />
 
   const activeCount = tab === 'interest'
     ? (interestState.key !== null ? interestState.items.length : 0)
     : items.length
 
   return (
+    <Crossfade loading={false} skeleton={<RecommendationsSkeleton />}>
     <section className={`panel recs recs-fold ${open ? 'open' : ''}`} aria-labelledby="recs-title">
       <header className="recs-head">
         <button type="button" className="recs-toggle" onClick={toggle} aria-expanded={open} aria-controls="recs-body">
@@ -302,9 +305,9 @@ export function Recommendations() {
               {items.length > 0 && <div className="rec-grid">{items.map((paper) => <RecommendedCard key={paper.id} paper={paper} />)}</div>}
               <TopicChips topics={topics} title={personalised ? 'Related topics you have not explored yet' : 'Topics on SNARP'} />
             </>
-          ) : interestLoading ? (
-            <p className="muted-sm" role="status">Ranking papers against your interests…</p>
-          ) : interestState.error ? (
+          ) : (
+            <Crossfade loading={interestLoading} skeleton={<RecGridSkeleton count={3} />}>
+            {interestState.error ? (
             <p className="alert" role="alert">{interestState.error}</p>
           ) : interestState.items.length > 0 ? (
             <div className="rec-grid">{interestState.items.map((paper) => <RecommendedCard key={paper.id} paper={paper} />)}</div>
@@ -313,29 +316,13 @@ export function Recommendations() {
               <p className="muted-sm">No published papers scored above 0% for your current interests yet.</p>
               <Link to="/settings" className="btn btn-secondary btn-sm">Update interests in Settings</Link>
             </div>
+            )}
+            </Crossfade>
           )}
         </div>
       )}
     </section>
-  )
-}
-
-function RelatedSkeleton({ count = 4 }) {
-  return (
-    <div className="related-grid" aria-busy="true" aria-label="Loading related papers">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="rec-card-v2">
-          <div className="papers-skeleton-row">
-            <span className="papers-skeleton-block papers-skeleton-pill" />
-            <span className="papers-skeleton-block papers-skeleton-date" />
-          </div>
-          <span className="papers-skeleton-block papers-skeleton-title" />
-          <span className="papers-skeleton-block papers-skeleton-authors" />
-          <span className="papers-skeleton-block papers-skeleton-line" />
-          <span className="papers-skeleton-block papers-skeleton-line-short" />
-        </div>
-      ))}
-    </div>
+    </Crossfade>
   )
 }
 
@@ -360,19 +347,20 @@ export function RelatedPapers({ paperId }) {
           <span className="related-sec-sub">{items.length} recommendation{items.length === 1 ? '' : 's'}</span>
         )}
       </header>
-      {loading && <RelatedSkeleton count={4} />}
-      {!loading && items.length > 0 && (
+      <Crossfade loading={loading} skeleton={<RecGridSkeleton count={4} className="related-grid" />}>
+      {items.length > 0 && (
         <div className="related-grid">
           {items.map((paper) => <RecommendedCard key={paper.id} paper={paper} />)}
         </div>
       )}
-      {!loading && items.length === 0 && (
+      {items.length === 0 && (
         <p className="related-empty">
           {result.error
             ? 'Related papers could not be loaded right now.'
             : 'No related papers yet'}
         </p>
       )}
+      </Crossfade>
     </section>
   )
 }

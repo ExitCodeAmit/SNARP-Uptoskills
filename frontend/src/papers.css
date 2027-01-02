@@ -467,75 +467,6 @@
   color: var(--orange-ink);
 }
 
-.papers-skeleton-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 12px);
-  background: var(--surface);
-}
-
-.papers-skeleton-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.papers-skeleton-block {
-  height: 12px;
-  border-radius: 5px;
-  background: linear-gradient(90deg, var(--raised) 25%, var(--border) 50%, var(--raised) 75%);
-  background-size: 200% 100%;
-  animation: papers-shimmer 1.35s ease-in-out infinite;
-}
-
-.papers-skeleton-pill {
-  width: 96px;
-  height: 20px;
-  border-radius: 5px;
-}
-
-.papers-skeleton-date {
-  width: 72px;
-  height: 14px;
-}
-
-.papers-skeleton-title {
-  height: 18px;
-  width: 92%;
-}
-
-.papers-skeleton-title-short {
-  height: 18px;
-  width: 64%;
-}
-
-.papers-skeleton-authors {
-  height: 12px;
-  width: 55%;
-  margin-top: 2px;
-}
-
-.papers-skeleton-line {
-  height: 11px;
-  width: 100%;
-}
-
-.papers-skeleton-line-short {
-  height: 11px;
-  width: 78%;
-}
-
-.papers-skeleton-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: space-between;
-}
-
 @keyframes papers-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
@@ -1015,16 +946,6 @@ a.pdt-author-chip:hover {
 .pdt-cite-box.bibtex {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.74rem;
-}
-
-.pdt-skeleton-card {
-  padding: 28px 32px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 12px);
-  background: var(--surface);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 
 .pdf-reader .overlay-panel.pdf-reader-fullscreen {

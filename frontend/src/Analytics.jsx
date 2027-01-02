@@ -4,6 +4,41 @@ import { ArrowClockwise, Books, Quotes, TrendUp, UsersThree } from '@phosphor-ic
 import { api } from './api'
 import { PageHeader } from './components/ui'
 import './Analytics.css'
+import Crossfade from './components/Crossfade'
+import { Fill, Line } from './components/Skeletons'
+
+function AnalyticsSkeleton() {
+  const panel = (title, kind) => (
+    <section className="panel an-panel">
+      <header className="an-panel-head"><div><h2><Fill>{title}</Fill></h2></div></header>
+      {kind === 'bars'
+        ? <div className="an-chart-scroll"><div className="an-bars sk-line an-skel-chart" /></div>
+        : <ol className="an-topic-list">{[0, 1, 2, 3, 4].map((i) => (
+          <li key={i} className="an-topic-row">
+            <div className="an-topic-main"><strong><Line w={`${70 - i * 8}%`} /></strong><Fill>0 papers</Fill></div>
+            <span className="an-topic-bar sk-fill" />
+          </li>
+        ))}</ol>}
+    </section>
+  )
+  return (
+    <div className="sk-card" aria-hidden="true">
+      <section className="an-stats">
+        {['Published papers', 'Citations received', 'Researchers', 'Avg. citations'].map((label) => (
+          <article key={label} className="panel an-stat">
+            <span className="an-stat-icon sk-fill" />
+            <div>
+              <Fill className="an-stat-label">{label}</Fill>
+              <strong className="an-stat-value"><Fill>00</Fill></strong>
+            </div>
+          </article>
+        ))}
+      </section>
+      <div className="an-grid">{panel('Publication trends', 'bars')}{panel('Popular topics', 'list')}</div>
+      <div className="an-grid">{panel('Monthly publication trends', 'bars')}{panel('Most-published topic by month', 'list')}</div>
+    </div>
+  )
+}
 
 const EMPTY_FILTERS = { years: [], topics: [], authors: [] }
 const numberFormat = new Intl.NumberFormat()
@@ -281,9 +316,8 @@ export default function Analytics() {
 
       {error && <p className="alert" role="alert">{error}</p>}
 
-      {loading ? (
-        <div className="panel an-loading" role="status" aria-busy="true">Loading…</div>
-      ) : data && (
+      <Crossfade loading={loading} skeleton={<AnalyticsSkeleton />}>
+      {data && (
         <>
           <section className="an-stats" aria-label="Research summary">
             <SummaryCard icon={Books} tone="blue" label="Published papers" value={summary.total_papers} />
@@ -325,6 +359,7 @@ export default function Analytics() {
 
         </>
       )}
+      </Crossfade>
     </div>
   )
 }

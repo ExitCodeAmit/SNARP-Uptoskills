@@ -4,6 +4,8 @@ import {
   Image as ImageIcon, X, UserPlus, Article, Star, ArrowUp, ArrowSquareOut, LinkSimple, PencilSimpleLine, Flag,
 } from '@phosphor-icons/react'
 import { api } from './api'
+import Crossfade from './components/Crossfade'
+import { PostListSkeleton } from './components/Skeletons'
 import { fetchMe } from './me'
 import { Avatar } from './components/ui'
 import PostCard, { PostActions } from './components/PostCard'
@@ -443,20 +445,8 @@ export default function Feed({ user, onLogout }) {
 
         {loadError && <p className="alert" role="alert">{loadError}</p>}
 
-        {loading ? (
-          <div className="post-stack" aria-busy="true" aria-label="Loading posts">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="post">
-                <div className="avatar skeleton" />
-                <div className="post-main">
-                  <div className="skeleton skeleton-line" style={{ width: '30%' }} />
-                  <div className="skeleton skeleton-line" />
-                  <div className="skeleton skeleton-line" style={{ width: '70%' }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : shown.length === 0 ? (
+        <Crossfade loading={loading} skeleton={<PostListSkeleton />}>
+        {shown.length === 0 ? (
           !loadError && (
             <div className="panel empty feed-empty">
               <span className="feed-empty-icon" aria-hidden="true">{scope === 'following' ? <UserPlus size={22} /> : filter === 'paper' ? <Article size={22} /> : <PencilSimpleLine size={22} />}</span>
@@ -478,6 +468,7 @@ export default function Feed({ user, onLogout }) {
               : <PostCard key={itemKey(item)} post={item} viewerId={me?.id ?? null} viewerRole={me?.role ?? null} onUpdate={updatePost} onRemove={removePost} onLogout={onLogout} />)}
           </ul>
         )}
+        </Crossfade>
 
         {!loading && hasMore && (
           <div ref={sentinelRef} className="feed-more">

@@ -10,6 +10,8 @@ import PostCard from './components/PostCard'
 import PublicHeader from './components/PublicHeader'
 import { LoginGateProvider } from './components/LoginPrompt'
 import './Explore.css'
+import Crossfade from './components/Crossfade'
+import { PostSkeleton } from './components/Skeletons'
 
 function PostView({ user, onLogout }) {
   const { id } = useParams()
@@ -31,17 +33,8 @@ function PostView({ user, onLogout }) {
   return (
     <div className="shared-post">
       <Link to={back} className="shared-post-back"><ArrowLeft size={16} /> {user ? 'Back to feed' : 'Explore more posts'}</Link>
-      {loading ? (
-        <div className="panel post" aria-busy="true" aria-label="Loading post">
-          <div className="avatar skeleton" />
-          <div className="post-main">
-            <div className="skeleton skeleton-line" style={{ width: '30%' }} />
-            <div className="skeleton skeleton-line" />
-            <div className="skeleton skeleton-line" style={{ width: '70%' }} />
-          </div>
-        </div>
-      ) : state.post ? (
-        // "feed" gives the card the same layout as in the feed (for example, action buttons wrap on phones).
+      <Crossfade loading={loading} skeleton={<div className="feed"><ul className="post-stack"><PostSkeleton /></ul></div>}>
+      {state.post ? (
         <div className="feed">
           <PostCard
             as="article"
@@ -60,6 +53,7 @@ function PostView({ user, onLogout }) {
           <Link to={back} className="btn btn-primary btn-sm"><Compass size={16} /> {user ? 'Go to your feed' : 'Explore SNARP'}</Link>
         </div>
       )}
+      </Crossfade>
     </div>
   )
 }

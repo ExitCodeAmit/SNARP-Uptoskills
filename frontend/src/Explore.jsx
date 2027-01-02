@@ -10,6 +10,8 @@ import { LoginGateProvider } from './components/LoginPrompt'
 import { useGuestNudges } from './login-gate'
 import PublicHeader from './components/PublicHeader'
 import './Explore.css'
+import Crossfade from './components/Crossfade'
+import { PostListSkeleton } from './components/Skeletons'
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -96,20 +98,8 @@ function ExploreFeed() {
 
             {state.error && <p className="alert" role="alert">{state.error}</p>}
 
-            {state.loading ? (
-              <div className="post-stack" aria-busy="true" aria-label="Loading posts">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="post">
-                    <div className="avatar skeleton" />
-                    <div className="post-main">
-                      <div className="skeleton skeleton-line" style={{ width: '30%' }} />
-                      <div className="skeleton skeleton-line" />
-                      <div className="skeleton skeleton-line" style={{ width: '70%' }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : shown.length === 0 ? (
+            <Crossfade loading={state.loading} skeleton={<PostListSkeleton />}>
+            {shown.length === 0 ? (
               !state.error && (
                 <div className="panel empty feed-empty">
                   <h3>{filter === 'paper' ? 'No published papers yet' : 'No posts yet'}</h3>
@@ -123,6 +113,7 @@ function ExploreFeed() {
                   : <PostCard key={itemKey(item)} post={item} viewerId={null} viewerRole={null} onUpdate={updatePost} onRemove={() => {}} />))}
               </ul>
             )}
+            </Crossfade>
 
             {!state.loading && hasMore && (
               <div className="feed-more">

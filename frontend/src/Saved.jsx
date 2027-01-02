@@ -15,6 +15,8 @@ import SavedDropdown from './components/SavedDropdown'
 import { timeAgo } from './format'
 import { useLoginGate } from './login-gate'
 import './Saved.css'
+import Crossfade from './components/Crossfade'
+import { SavedGridSkeleton } from './components/Skeletons'
 
 const LAST_FOLDER_KEY = 'snarp:last-save-folder'
 
@@ -366,9 +368,8 @@ export function Saved() {
       </div>
     )}
 
-    {loading
-      ? <div className="saved-grid" role="status" aria-label="Loading saved items">{[1, 2, 3].map((id) => <div className="panel saved-skeleton" key={id} />)}</div>
-      : loadFailed
+    <Crossfade loading={loading} skeleton={<SavedGridSkeleton />}>
+    {loadFailed
         ? (
           <div className="panel saved-empty">
             <div className="saved-empty-icon"><Warning size={30} weight="duotone" /></div>
@@ -387,6 +388,7 @@ export function Saved() {
             {!selectedFolder && !filtering && !inFolders && <Link className="btn btn-primary" to="/">Browse the feed <ArrowRight size={17} /></Link>}
           </div>
         )}
+    </Crossfade>
     {dialog && <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} onSaved={() => { notify(dialog.type === 'create' ? 'Folder created' : 'Folder renamed'); return load() }} />}
     {moving && <MoveDialog item={moving} folders={folders} onClose={() => setMoving(null)} onMoved={() => { notify('Moved'); return load() }} />}
     {removing && (

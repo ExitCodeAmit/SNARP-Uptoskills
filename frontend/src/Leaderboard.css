@@ -264,25 +264,6 @@
   font-weight: 700;
 }
 
-.lb-row-skeleton {
-  pointer-events: none;
-}
-
-.lb-skel-badge {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-}
-
-.lb-row-skeleton .skeleton-line {
-  width: 45%;
-}
-
-.lb-row-skeleton .skeleton-line.short {
-  width: 30%;
-  height: 9px;
-}
-
 .lb-card {
   padding: 16px;
 }
