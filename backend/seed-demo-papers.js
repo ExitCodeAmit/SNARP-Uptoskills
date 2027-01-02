@@ -1,7 +1,7 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import jwt from 'jsonwebtoken'
 import pg from 'pg'
+import { createSessionToken, REMEMBERED_SESSION_SECONDS } from './session.js'
 
 const database = process.env.PGDATABASE || 'snarp'
 const host = (process.env.PGHOST || 'localhost').toLowerCase()
@@ -171,6 +171,16 @@ async function ensureDemoUser(pool, { name, email, role }) {
   return rows[0].id
 }
 
+async function createDemoSession(pool, userId) {
+  const sessionId = randomUUID()
+  const expiresAt = new Date(Date.now() + REMEMBERED_SESSION_SECONDS * 1000)
+  await pool.query(
+    'INSERT INTO auth_sessions (id, user_id, expires_at, user_agent, remember, network) VALUES ($1, $2, $3, $4, true, $5)',
+    [sessionId, userId, expiresAt, 'SNARP demo data seeder', '']
+  )
+  return createSessionToken(userId, sessionId, process.env.JWT_SECRET).token
+}
+
 async function requestApi(baseUrl, path, token, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
@@ -186,7 +196,7 @@ async function requestApi(baseUrl, path, token, options = {}) {
   } catch {
     result = { error: text || response.statusText }
   }
-  if (!response.ok) {
+  if (!response.ok && !options.allowedStatuses?.includes(response.status)) {
     throw new Error(`${options.method ?? 'GET'} ${path} failed (${response.status}): ${result?.error ?? response.statusText}`)
   }
   return result
@@ -212,8 +222,8 @@ try {
   }
 
   const apiUrl = `http://localhost:${process.env.PORT || 5000}/api`
-  const authorToken = jwt.sign({ sub: authorId }, process.env.JWT_SECRET)
-  const moderatorToken = jwt.sign({ sub: moderatorId }, process.env.JWT_SECRET)
+  const authorToken = await createDemoSession(pool, authorId)
+  const moderatorToken = await createDemoSession(pool, moderatorId)
   for (const [index, paper] of papers.entries()) {
     const form = new FormData()
     form.set('title', paper.title)
@@ -222,22 +232,36 @@ try {
     form.set('publicationDate', paper.publicationDate)
     form.set('tags', JSON.stringify([...paper.tags, 'DEMO DATA']))
     form.set('authors', JSON.stringify([{
-      name: 'SNARP Demo Research Group',
+      user_id: authorId,
+      name: 'SNARP Demo Research Archive',
       affiliation: 'Fictional group; demonstration content only',
     }]))
     form.set('additionalNotes', 'DEMO DATA: Synthetic record and illustrative date for local testing only; not a real publication.')
     form.set('pdf', new Blob([createDemoPdf(paper)], { type: 'application/pdf' }), `DEMO-paper-${index + 1}.pdf`)
 
-    const submitted = await requestApi(apiUrl, '/papers/submit', authorToken, {
+    const submittedResult = await requestApi(apiUrl, '/papers/submit', authorToken, {
       method: 'POST',
       headers: { 'Idempotency-Key': paper.key },
       body: form,
+      allowedStatuses: [409],
     })
+    let submitted = submittedResult
+    if (submittedResult?.error === 'This research paper has already been submitted to SNARP.') {
+      const { rows } = await pool.query(
+        'SELECT id, status FROM papers WHERE title = $1 AND user_id = $2',
+        [paper.title, authorId]
+      )
+      submitted = rows[0]
+    }
     if (submitted.status === 'pending') {
       await requestApi(apiUrl, `/moderation/papers/${submitted.id}/approve`, moderatorToken, { method: 'PATCH' })
     } else if (submitted.status !== 'approved') {
       throw new Error(`Demo paper ${submitted.id} has unexpected status "${submitted.status}"`)
     }
+    await requestApi(apiUrl, `/papers/${submitted.id}/publish`, authorToken, {
+      method: 'POST',
+      allowedStatuses: [409],
+    })
     console.log(`Seeded demo paper ${index + 1}/10: ${paper.title}`)
   }
   console.log('Demo paper seeding completed through the existing submission and moderation APIs.')

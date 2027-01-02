@@ -77,6 +77,7 @@ const Landing = lazy(() => import('./Landing'))
 const Legal = lazy(() => import('./Legal'))
 const Unsubscribe = lazy(() => import('./Unsubscribe'))
 const Explore = lazy(() => import('./Explore'))
+const Analytics = lazy(() => import('./Analytics'))
 const SharedPost = lazy(() => import('./SharedPost'))
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
@@ -179,6 +180,7 @@ function SiteApp() {
             element={<Feed user={user} onLogout={logout} />}
           />
           <Route path="/articles" element={<Articles user={user} />} />
+          <Route path="/analytics" element={<Suspense fallback={null}><Analytics /></Suspense>} />
           <Route path="/articles/:id" element={<PaperDetail user={user} onLogout={logout} />} />
           <Route path="/search" element={<Search user={user} onLogout={logout} />} />
           <Route path="/users/:id" element={<UserProfile user={user} onLogout={logout} onUserUpdate={setUser} />} />
