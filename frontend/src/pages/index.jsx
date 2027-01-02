@@ -34,6 +34,7 @@ import { AccountOverview, ProfileForm } from '../components/ProfileSettings'
 import { ActivityGrid } from '../components/ProfileArt'
 import { MoreList } from '../components/ReadMore'
 import ProfileCardEditor from '../components/ProfileCardEditor'
+import ProgressButton from '../components/ProgressButton'
 import { cardPresentation, cleanCard } from '../profileCard'
 import { AboutCard, HeroActions, MemberCard, ProfileFeed, ProfileStats, PromoBanner, QuickLinks, RecentActivity } from '../components/ProfileDashboard'
 import { profileCompletion } from '../profileCompleteness'
@@ -277,6 +278,7 @@ export function CommunityDetail({ user }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [posted, setPosted] = useState(0)
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
   const [edit, setEdit] = useState(false)
@@ -317,7 +319,7 @@ export function CommunityDetail({ user }) {
   }
   const post = async (event) => {
     event.preventDefault(); setSaving(true); setError('')
-    try { await api(`/communities/${id}/posts`, { method: 'POST', body: { body } }); setBody(''); setPage(1); await load() }
+    try { await api(`/communities/${id}/posts`, { method: 'POST', body: { body } }); setPosted((count) => count + 1); setBody(''); setPage(1); await load() }
     catch (err) { setError(err.message) }
     finally { setSaving(false) }
   }
@@ -355,7 +357,7 @@ export function CommunityDetail({ user }) {
       {flash && <p className="notice" role="status">{flash}</p>}
       {edit && canEditCommunity && <form className="panel form-panel community-edit" onSubmit={update}><div className="form-row"><div className="field"><label htmlFor="ce-name">Name</label><input id="ce-name" maxLength={100} required value={community.name} onChange={(e) => setCommunity({ ...community, name: e.target.value })} /></div><div className="field"><label htmlFor="ce-topic">Topic</label><input id="ce-topic" maxLength={120} required value={community.category} onChange={(e) => setCommunity({ ...community, category: e.target.value })} /></div></div><div className="field"><label htmlFor="ce-desc">Description</label><textarea id="ce-desc" rows={3} maxLength={2000} value={community.description} onChange={(e) => setCommunity({ ...community, description: e.target.value })} /></div><div className="form-actions"><button className="btn btn-primary" disabled={saving}>Save changes</button></div></form>}
       {community.membership_role
-        ? <form className="panel composer community-post-form" onSubmit={post}><Avatar name={user.name} src={user.avatar_url} /><div className="composer-main"><label htmlFor="community-post-body" className="sr-only">Start a discussion</label><textarea id="community-post-body" rows={2} maxLength={5000} required value={body} onChange={(e) => setBody(e.target.value)} placeholder="Start a discussion: a question, an update or a collaboration idea" /><div className="composer-foot"><button className="btn btn-primary btn-sm" disabled={saving || !body.trim()}>{saving ? 'Posting…' : 'Post'}</button></div></div></form>
+        ? <form className="panel composer community-post-form" onSubmit={post}><Avatar name={user.name} src={user.avatar_url} /><div className="composer-main"><label htmlFor="community-post-body" className="sr-only">Start a discussion</label><textarea id="community-post-body" rows={2} maxLength={5000} required value={body} onChange={(e) => setBody(e.target.value)} placeholder="Start a discussion: a question, an update or a collaboration idea" /><div className="composer-foot"><ProgressButton className="btn btn-primary btn-sm" busy={saving} done={posted} doneLabel="Posted" disabled={!body.trim()}>Post</ProgressButton></div></div></form>
         : <p className="notice">Join this community to start discussions.</p>}
       {posts.length ? <ul className="post-stack">{posts.map((item) => <li className="panel post" key={item.id}>
         <Link to={`/users/${item.user_id}`} tabIndex={-1} aria-hidden="true"><Avatar name={item.author_name} src={item.author_avatar_url} /></Link>

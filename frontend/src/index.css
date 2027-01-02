@@ -5882,3 +5882,48 @@ time.sk-fill { width: fit-content; align-self: flex-start; }
 }
 :root[data-motion='reduce'] .roll-in { animation-name: roll-fade-in; }
 :root[data-motion='reduce'] .roll-out { animation-name: roll-fade-out; }
+
+button.btn.pbtn {
+  position: relative;
+  clip-path: inset(-6px round calc(var(--pb-r0, 0px) + 6px));
+  transition: clip-path 260ms var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.1s var(--ease);
+}
+button.btn.pbtn.is-busy, button.btn.pbtn.is-done {
+  clip-path: inset(0 var(--pb-x, 0px) round var(--pb-r, 999px));
+  opacity: 1;
+  cursor: default;
+}
+.pbtn-label { display: inline-flex; align-items: center; gap: inherit; transition: opacity 200ms var(--ease) 60ms; }
+.pbtn.is-busy .pbtn-label, .pbtn.is-done .pbtn-label { opacity: 0; transition: opacity 120ms var(--ease); }
+.pbtn-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.pbtn-spin {
+  stroke-dasharray: 36 100;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  transition: opacity 150ms var(--ease);
+}
+.pbtn.is-busy .pbtn-spin { opacity: 1; transition-delay: 120ms; animation: pbtn-rotate 700ms linear infinite; }
+.pbtn-check { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 120ms var(--ease); }
+.pbtn.is-done .pbtn-check { stroke-dashoffset: 0; transition: stroke-dashoffset 300ms var(--ease) 80ms; }
+@keyframes pbtn-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  button.btn.pbtn { transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease); }
+  .pbtn.is-busy .pbtn-spin { animation-duration: 1.4s; }
+  .pbtn-check, .pbtn.is-done .pbtn-check { transition: none; }
+}
+:root[data-motion='reduce'] button.btn.pbtn { transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease); }
+:root[data-motion='reduce'] .pbtn-check { transition: none; }

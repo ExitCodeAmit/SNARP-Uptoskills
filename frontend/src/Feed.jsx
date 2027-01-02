@@ -4,6 +4,7 @@ import {
   Image as ImageIcon, X, UserPlus, Article, Star, ArrowUp, ArrowSquareOut, LinkSimple, PencilSimpleLine, Flag,
 } from '@phosphor-icons/react'
 import { api } from './api'
+import ProgressButton from './components/ProgressButton'
 import Crossfade from './components/Crossfade'
 import { PostListSkeleton } from './components/Skeletons'
 import { fetchMe } from './me'
@@ -155,6 +156,7 @@ function Composer({ me, onPosted, onError }) {
   const [body, setBody] = useState('')
   const [image, setImage] = useState(null)
   const [posting, setPosting] = useState(false)
+  const [posted, setPosted] = useState(0)
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef(null)
@@ -192,6 +194,7 @@ function Composer({ me, onPosted, onError }) {
       if (image) form.append('image', image.file)
       const post = await api('/posts', { method: 'POST', body: form })
       onPosted({ ...post, type: 'post' })
+      setPosted((count) => count + 1)
       setBody('')
       clearImage()
     } catch (err) {
@@ -236,9 +239,9 @@ function Composer({ me, onPosted, onError }) {
           {remaining <= 500 && (
             <span className={`count ${remaining <= 200 ? 'count-warn' : ''}`} aria-live="polite">{remaining} left</span>
           )}
-          <button type="submit" className="btn btn-primary btn-sm" disabled={posting || (!body.trim() && !image)}>
-            {posting ? 'Posting…' : 'Post'}
-          </button>
+          <ProgressButton type="submit" className="btn btn-primary btn-sm" busy={posting} done={posted} doneLabel="Posted" disabled={!body.trim() && !image}>
+            Post
+          </ProgressButton>
         </div>
         {image && (
           <div className="composer-preview">

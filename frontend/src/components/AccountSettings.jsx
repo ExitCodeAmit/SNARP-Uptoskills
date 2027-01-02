@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, Desktop, DeviceMobile, Eye, EyeSlash, Feather, Moon, SignOut, Sun, TextAa } from '@phosphor-icons/react'
+import ProgressButton from './ProgressButton'
 import { api } from '../api'
 import { timeAgo } from '../format'
 import { passwordProblem } from '../password'
@@ -136,7 +137,7 @@ export function ButtonColorsSection() {
       saveUiColors(result.ui_colors)
       applyUiColors(result.ui_colors)
       setDraft(null)
-      setState({ busy: false, error: '', done })
+      setState((prev) => ({ busy: false, error: '', done, saves: (prev.saves ?? 0) + (done === 'Saved' ? 1 : 0) }))
     } catch (err) {
       setState({ busy: false, error: err.message, done: '' })
     }
@@ -177,7 +178,7 @@ export function ButtonColorsSection() {
         <div className="settings-actions ui-color-actions">
           <button type="button" className="btn btn-ghost" onClick={() => update({})} disabled={state.busy || !Object.keys(current).length}>Reset to default</button>
           <button type="button" className="btn btn-ghost" onClick={cancel} disabled={state.busy || !dirty}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={() => persist(current, 'Saved')} disabled={state.busy || !dirty}>{state.busy ? 'Saving…' : 'Save changes'}</button>
+          <ProgressButton type="button" className="btn btn-primary" onClick={() => persist(current, 'Saved')} busy={state.busy} done={state.saves} doneLabel="Saved" disabled={!dirty}>Save changes</ProgressButton>
           {state.done && <span className="ui-color-done" role="status">{state.done}</span>}
         </div>
       </div>
