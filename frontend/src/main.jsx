@@ -18,3 +18,5 @@ createRoot(document.getElementById('root')).render(
     </ErrorBoundary>
   </StrictMode>,
 )
+
+import './post-card-comments-polish.css'
