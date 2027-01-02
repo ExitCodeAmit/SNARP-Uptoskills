@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Trash, PencilSimple, ThumbsUp, ChatCircle, ShareFat, Flag, BookmarkSimple, X, Eye, UsersThree, LinkSimple } from '@phosphor-icons/react'
 import LikeHeart from './LikeHeart'
+import { hapticTick } from '../haptics'
 import { api } from '../api'
 import { Avatar } from './ui'
 import { Overlay } from './Overlay'
@@ -195,7 +196,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
           )}
         </div>
       </div>
-      <button type="button" className={`reel-comment-like ${comment.liked_by_me ? 'liked' : ''}`} onClick={() => likeComment(comment)}
+      <button type="button" className={`reel-comment-like ${comment.liked_by_me ? 'liked' : ''}`} onClick={() => { if (!comment.liked_by_me) hapticTick(); likeComment(comment) }}
         aria-pressed={!!comment.liked_by_me} aria-label={comment.liked_by_me ? 'Unlike comment' : 'Like comment'}>
         <LikeHeart liked={!!comment.liked_by_me} size={15} />
       </button>

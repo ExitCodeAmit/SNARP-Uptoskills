@@ -6,6 +6,7 @@ import {
   Trash, UserCircle, VideoCamera, VideoCameraSlash, X,
 } from '@phosphor-icons/react'
 import LikeHeart from './components/LikeHeart'
+import { hapticTick } from './haptics'
 import { api } from './api'
 import { Avatar } from './components/ui'
 import { Overlay } from './components/Overlay'
@@ -192,7 +193,7 @@ function ReelComments({ reel, viewer, onCount, onClose }) {
           )}
         </div>
       </div>
-      <button type="button" className={`reel-comment-like ${comment.liked_by_me ? 'liked' : ''}`} onClick={() => like(comment)}
+      <button type="button" className={`reel-comment-like ${comment.liked_by_me ? 'liked' : ''}`} onClick={() => { if (!comment.liked_by_me) hapticTick(); like(comment) }}
         aria-pressed={!!comment.liked_by_me} aria-label={comment.liked_by_me ? 'Unlike comment' : 'Like comment'}>
         <LikeHeart liked={!!comment.liked_by_me} size={15} />
       </button>
@@ -483,6 +484,7 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
     if (now - lastTap.current < 280) {
       lastTap.current = 0
       setBurst((value) => value + 1)
+      hapticTick()
       if (!reel.liked_by_me) setLike(true)
       return
     }
@@ -615,7 +617,7 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
         {error && <p className="reel-error" role="alert" onClick={() => setError('')}>{error}</p>}
       </div>
       <aside className="reel-rail" aria-label="Reel actions">
-        <button type="button" className={reel.liked_by_me ? 'liked' : ''} onClick={() => setLike(!reel.liked_by_me)} aria-pressed={!!reel.liked_by_me} aria-label={reel.liked_by_me ? 'Unlike' : 'Like'}>
+        <button type="button" className={reel.liked_by_me ? 'liked' : ''} onClick={() => { if (!reel.liked_by_me) hapticTick(); setLike(!reel.liked_by_me) }} aria-pressed={!!reel.liked_by_me} aria-label={reel.liked_by_me ? 'Unlike' : 'Like'}>
           <LikeHeart liked={!!reel.liked_by_me} size={27} /><span>{reel.like_count == null ? 'Likes' : compact.format(reel.like_count)}</span>
         </button>
         {(!reel.comments_off || mine) && (
