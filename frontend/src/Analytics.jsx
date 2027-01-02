@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowClockwise, Books, ChartBar, Quotes, TrendUp, UsersThree } from '@phosphor-icons/react'
+import { ArrowClockwise, Books, Quotes, TrendUp, UsersThree } from '@phosphor-icons/react'
 import { api } from './api'
 import { PageHeader } from './components/ui'
 import './Analytics.css'
@@ -8,26 +8,24 @@ import './Analytics.css'
 const EMPTY_FILTERS = { years: [], topics: [], authors: [] }
 const numberFormat = new Intl.NumberFormat()
 
-function SummaryCard({ icon: Icon, label, value, hint, tone }) {
+function SummaryCard({ icon: Icon, label, value, tone }) {
   return (
     <article className="panel an-stat">
       <span className={`an-stat-icon ${tone}`}><Icon size={20} weight="bold" /></span>
       <div>
         <span className="an-stat-label">{label}</span>
         <strong className="an-stat-value">{numberFormat.format(Number(value) || 0)}</strong>
-        <small className="an-stat-hint">{hint}</small>
       </div>
     </article>
   )
 }
 
-function Panel({ title, sub, children }) {
+function Panel({ title, children }) {
   return (
     <section className="panel an-panel">
       <header className="an-panel-head">
         <div>
           <h2>{title}</h2>
-          {sub && <p>{sub}</p>}
         </div>
       </header>
       {children}
@@ -89,7 +87,7 @@ function MonthlyTopTopics({ items }) {
 
   return (
     <div className="an-table-scroll">
-      <table className="an-table">
+      <table className="an-table an-month-table">
         <thead>
           <tr><th>Month</th><th>Most-published topic</th><th>Papers</th></tr>
         </thead>
@@ -100,7 +98,7 @@ function MonthlyTopTopics({ items }) {
               <tr key={`${item.year}-${item.month}`}>
                 <td>{monthNames[Number(item.month) - 1]} {item.year}</td>
                 <td>{topics.length ? topics.map((topic) => topic.topic).join(', ') : 'No topic data'}</td>
-                <td>{topics.length ? numberFormat.format(Number(topics[0].paper_count) || 0) : '—'}</td>
+                <td>{topics.length ? numberFormat.format(Number(topics[0].paper_count) || 0) : ''}</td>
               </tr>
             )
           })}
@@ -239,13 +237,13 @@ export default function Analytics() {
 
   return (
     <div className="page page-wide an-page">
-      <PageHeader title="Academic Research Analytics" sub="Explore publication activity, emerging topics and citation impact across SNARP.">
+      <PageHeader title="Analytics">
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRefreshVersion((value) => value + 1)} disabled={loading}>
           <ArrowClockwise size={16} /> Refresh
         </button>
       </PageHeader>
 
-      <section className="panel an-filters" aria-label="Filter Academic Research Analytics">
+      <section className="panel an-filters" aria-label="Filters">
         <label className="an-filter" htmlFor="analytics-year">
           <span>Year</span>
           <select id="analytics-year" name="year" value={filters.year} onChange={updateFilter}>
@@ -284,48 +282,47 @@ export default function Analytics() {
       {error && <p className="alert" role="alert">{error}</p>}
 
       {loading ? (
-        <div className="panel an-loading" role="status" aria-busy="true">Loading Academic Research Analytics…</div>
+        <div className="panel an-loading" role="status" aria-busy="true">Loading…</div>
       ) : data && (
         <>
           <section className="an-stats" aria-label="Research summary">
-            <SummaryCard icon={Books} tone="blue" label="Published papers" value={summary.total_papers} hint="Matching current filters" />
-            <SummaryCard icon={Quotes} tone="orange" label="Citations received" value={summary.total_citations} hint="Citations registered on SNARP" />
-            <SummaryCard icon={UsersThree} tone="teal" label="Researchers" value={summary.total_authors} hint="Authors of matching papers" />
-            <SummaryCard icon={TrendUp} tone="purple" label="Avg. citations" value={summary.avg_citations_per_paper} hint="Per matching paper" />
+            <SummaryCard icon={Books} tone="blue" label="Published papers" value={summary.total_papers} />
+            <SummaryCard icon={Quotes} tone="orange" label="Citations received" value={summary.total_citations} />
+            <SummaryCard icon={UsersThree} tone="teal" label="Researchers" value={summary.total_authors} />
+            <SummaryCard icon={TrendUp} tone="purple" label="Avg. citations" value={summary.avg_citations_per_paper} />
           </section>
 
           <div className="an-grid">
-            <Panel title="Publication trends" sub="Papers published by year; hover a bar for citation totals.">
+            <Panel title="Publication trends">
               <PublicationTrend items={data.publication_trends ?? []} />
             </Panel>
-            <Panel title="Popular topics" sub="Topics with the most matching papers.">
+            <Panel title="Popular topics">
               <TopicList items={data.popular_topics ?? []} />
             </Panel>
           </div>
 
           <div className="an-grid">
-            <Panel title="Monthly publication trends" sub="Papers published by month and year; hover a bar for citation totals.">
+            <Panel title="Monthly publication trends">
               <MonthlyPublicationTrend items={data.monthly_trends ?? []} />
             </Panel>
-            <Panel title="Most-published topic by month" sub="Topics tied for the most papers are shown together.">
+            <Panel title="Most-published topic by month">
               <MonthlyTopTopics items={data.monthly_trends ?? []} />
             </Panel>
           </div>
 
           <div className="an-grid">
-            <Panel title="Emerging topics" sub="Publication growth versus the previous year for the selected author/topic scope.">
+            <Panel title="Emerging topics">
               <TopicList items={data.emerging_topics ?? []} emerging />
             </Panel>
-            <Panel title="Top cited papers" sub="Papers with the most citations received on SNARP.">
+            <Panel title="Top cited papers">
               <PaperTable papers={data.papers ?? []} />
             </Panel>
           </div>
 
-          <Panel title="Author output and citations" sub="Publication counts and citations received by each author.">
+          <Panel title="Author output and citations">
             <AuthorTable authors={data.authors ?? []} />
           </Panel>
 
-          <p className="an-footnote"><ChartBar size={14} /> Citation totals include citations registered between published SNARP papers.</p>
         </>
       )}
     </div>

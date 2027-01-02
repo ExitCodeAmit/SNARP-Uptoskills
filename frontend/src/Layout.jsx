@@ -23,7 +23,7 @@ const MAIN_NAV = [
   { to: '/articles', label: 'Papers', icon: Books, also: ['/my-submissions'] },
   { to: '/docs', label: 'Docs', icon: FileText },
   { to: '/citation-network', label: 'Citation network', icon: Graph },
-  { to: '/analytics', label: 'Academic Research Analytics', icon: ChartBar },
+  { to: '/analytics', label: 'Analytics', icon: ChartBar },
   { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },
   { to: '/collections', label: 'Collections', icon: FolderOpen },
   { to: '/researchers', label: 'Researcher matching', icon: Handshake },
@@ -36,7 +36,7 @@ const SETTINGS_NAV = { to: '/settings', label: 'Settings', icon: GearSix }
 const GUEST_NAV = [
   { to: '/', label: 'Feed', icon: Rss, end: true },
   { to: '/articles', label: 'Papers', icon: Books },
-  { to: '/analytics', label: 'Academic Research Analytics', icon: ChartBar },
+  { to: '/analytics', label: 'Analytics', icon: ChartBar },
   { to: '/welcome', label: 'About SNARP', icon: Info },
 ]
 

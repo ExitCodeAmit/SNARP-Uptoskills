@@ -105,14 +105,6 @@
   line-height: 1.25;
 }
 
-.an-stat-hint {
-  overflow: hidden;
-  color: var(--text-3);
-  font-size: 0.74rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .an-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -133,13 +125,6 @@
   font-size: 1rem;
   font-weight: 650;
   line-height: 1.35;
-}
-
-.an-panel-head p {
-  margin-top: 3px;
-  color: var(--text-3);
-  font-size: 0.82rem;
-  line-height: 1.45;
 }
 
 .an-empty,
@@ -348,18 +333,6 @@
   white-space: nowrap;
 }
 
-.an-footnote {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-3);
-  font-size: 0.78rem;
-}
-
-.an-footnote svg {
-  flex: 0 0 auto;
-}
-
 @media (max-width: 960px) {
   .an-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -403,8 +376,10 @@
   .an-stat-value {
     font-size: 1.3rem;
   }
+}
 
-  .an-stat-hint {
-    white-space: normal;
-  }
+.an-month-table td:nth-child(2),
+.an-month-table th:nth-child(2) {
+  text-align: left;
+  white-space: normal;
 }
