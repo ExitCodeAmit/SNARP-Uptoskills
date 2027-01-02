@@ -8,8 +8,8 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 
-
 import { api, hasSession, markSignedIn, markDeskSignedIn, markSignedOut, isAdminArea } from './api'
+import { fetchMe, forgetMe } from './me'
 import { clearTheme, saveUiColors } from './theme'
 import Auth from './Auth'
 import { LoginGateProvider } from './components/LoginPrompt'
@@ -45,6 +45,10 @@ import {
 import { ReviewQueue, ReviewWorkspace, SubmissionFeedback } from './pages/review'
 import { AccessDenied, ModeratorDashboard } from './pages/admin'
 import { ConfirmHost } from './components/ConfirmDialog'
+import NotFound from './components/NotFound'
+import OfflineBanner from './components/OfflineBanner'
+import RouteTitle from './components/RouteTitle'
+import CookieNotice from './components/CookieNotice'
 
 const DocsHome = lazy(() => import('./docs/DocsHome'))
 const DocsEditor = lazy(() => import('./docs/DocsEditor'))
@@ -55,6 +59,14 @@ function GuestOnly({ user, children }) {
   return user ? <Navigate to={safeNext(params.get('next'))} replace /> : children
 }
 
+const MEMBER_PATHS = ['/reels', '/docs', '/communities', '/saved', '/events', '/messages', '/notifications', '/tools', '/submit', '/moderation', '/moderator', '/citation-network', '/leaderboard', '/collections', '/researchers', '/chat', '/my-submissions', '/reviews', '/settings', '/help']
+
+function UnknownRoute({ user }) {
+  const { pathname } = useLocation()
+  const memberOnly = MEMBER_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+  return !user && memberOnly ? <RedirectToLogin /> : <NotFound />
+}
+
 function RedirectToLogin() {
   const { pathname, search } = useLocation()
   const target = `${pathname}${search}`
@@ -62,6 +74,8 @@ function RedirectToLogin() {
 }
 
 const Landing = lazy(() => import('./Landing'))
+const Legal = lazy(() => import('./Legal'))
+const Unsubscribe = lazy(() => import('./Unsubscribe'))
 const Explore = lazy(() => import('./Explore'))
 const SharedPost = lazy(() => import('./SharedPost'))
 const AdminApp = lazy(() => import('./admin/AdminApp'))
@@ -88,7 +102,7 @@ function SiteApp() {
   useEffect(() => {
     if (!hasSession()) return
 
-    api('/auth/me')
+    fetchMe()
       .then(setUser)
       .catch((err) => {
         clearTheme()
@@ -102,6 +116,7 @@ function SiteApp() {
   }, [])
 
   const onAuth = useCallback(({ user }) => {
+    forgetMe()
     markSignedIn()
     if (user?.role === 'admin') {
       markDeskSignedIn()
@@ -124,6 +139,7 @@ function SiteApp() {
 
   const accountDeleted = () => {
     saveUiColors({})
+    forgetMe()
     markSignedOut()
     setUser(null)
   }
@@ -141,12 +157,18 @@ function SiteApp() {
   return (
     <ChatProvider user={user}>
     <BrowserRouter>
+      <RouteTitle />
+      <OfflineBanner />
+      <CookieNotice />
       <ConfirmHost />
       <Routes>
         <Route path="/login" element={guest('login')} />
         <Route path="/signup" element={guest('signup')} />
         <Route path="/verify-email" element={<VerifyEmail onAuth={onAuth} />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/privacy" element={<Suspense fallback={null}><Legal doc="privacy" /></Suspense>} />
+        <Route path="/terms" element={<Suspense fallback={null}><Legal doc="terms" /></Suspense>} />
+        <Route path="/unsubscribe" element={<Suspense fallback={null}><Unsubscribe /></Suspense>} />
         <Route
           path="/welcome"
           element={
@@ -210,6 +232,7 @@ function SiteApp() {
               <Route path="/help" element={<Help />} />
             </>
           )}
+          <Route path="*" element={<UnknownRoute user={user} />} />
         </Route>
 
         {!user && (
@@ -219,10 +242,6 @@ function SiteApp() {
           </>
         )}
 
-        <Route
-          path="*"
-          element={user ? <Navigate to="/" replace /> : <RedirectToLogin />}
-        />
       </Routes>
     </BrowserRouter>
     </ChatProvider>

@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test src/cite.test.js src/password.test.js src/format.test.js"
+    "test": "node --test src/cite.test.js src/password.test.js src/format.test.js src/pageTitle.test.js"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^6.0.0",

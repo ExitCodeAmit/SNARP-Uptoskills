@@ -77,7 +77,7 @@ test('rolls back a failed migration and releases the lock', async () => {
 })
 
 test('automated moderation migration is safe to rerun', async () => {
-  const sql = await readFile(new URL('./migrations/044_automated_moderation.sql', import.meta.url), 'utf8')
+  const sql = await readFile(new URL('./migrations/045_automated_moderation.sql', import.meta.url), 'utf8')
   assert.match(sql, /CREATE TABLE IF NOT EXISTS moderation_flags/)
   assert.match(sql, /CREATE INDEX IF NOT EXISTS moderation_flags_queue_idx/)
   assert.match(sql, /ALTER TABLE moderation_flags/)

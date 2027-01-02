@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validateCitationInput } from './citations.js'
@@ -48,8 +49,10 @@ import { extractPdfText as extractProfilePdfText } from './pdfExtractor.js'
 import { generateWithGemini } from './gemini.js'
 import { buildSessionAnswerMessages, buildStandaloneQueryMessages, normalizeChatTitle, parseChatQuestion } from './chatSession.js'
 import { buildPaperAnswerMessages, canAccessPaperForChat } from './paperChat.js'
-import { completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
+import { chatProvider, completeChat, indexPaper, indexPendingPapers, searchExcerpts } from './paper-chat.js'
 import { createMailer, createVerificationToken, failedSignInEmail, hashToken, newSignInEmail, isTokenShape, passwordResetEmail, postRemovedEmail, accountSuspendedEmail, RESET_TTL_MINUTES, settleWithin, twoStepOffEmail, VERIFICATION_TTL_HOURS, verificationEmail } from './mailer.js'
+import { OPTIONAL_CATEGORIES, SOFT_BOUNCE_DAYS, SOFT_BOUNCE_LIMIT, blocksMessage, checkUnsubscribe, parseProviderEvents, secretMatches, unsubscribeLinks } from './emailPolicy.js'
+import { buildRobots, buildSitemap, excerpt, headTags, injectTags, metaRoute } from './seo.js'
 import { fileHash, contentHash, extractPdfText, normalizeDoi, checkDuplicate, saveFingerprint, signatureSimilarity } from './dedup.js'
 
 const FRONTEND_DIST = process.env.FRONTEND_DIST || fileURLToPath(new URL('../frontend/dist/', import.meta.url))
@@ -73,7 +76,38 @@ const log = (level, event, fields = {}) => console.log(JSON.stringify({
 const REQUIRE_EMAIL_VERIFICATION = process.env.REQUIRE_EMAIL_VERIFICATION !== 'false'
 const APP_URL = (process.env.APP_URL || '').trim().replace(/\/$/, '')
 const TRUSTED_HOSTS = (() => { try { return APP_URL ? [new URL(APP_URL).host] : [] } catch { return [] } })()
-const mailer = createMailer({ log })
+const BREVO_WEBHOOK_SECRET = (process.env.BREVO_WEBHOOK_SECRET || '').trim()
+const mailer = createMailer({ log, guard: (message) => mailGuard(message) })
+
+async function mailGuard({ to, category }) {
+  const email = normalizeEmail(to)
+  const column = category ? OPTIONAL_CATEGORIES[category] : null
+  try {
+    const { rows } = await pool.query(
+      `SELECT (SELECT reason FROM email_suppressions WHERE email = $1) AS reason,
+        ${column ? `(SELECT ${column} FROM users WHERE lower(email) = $1 LIMIT 1)` : 'true'} AS wanted`,
+      [email],
+    )
+    const { reason, wanted } = rows[0] ?? {}
+    if (blocksMessage(reason, category)) return `suppressed_${reason}`
+    if (wanted === false) return 'unsubscribed'
+    return null
+  } catch (err) {
+    log('error', 'mail_guard_failed', { message: err.message })
+    return null
+  }
+}
+
+function optionalMail(userId, category, req) {
+  const links = unsubscribeLinks(appBase(req), JWT_SECRET, userId, category)
+  return {
+    category,
+    unsubscribe: links.page,
+    headers: { 'List-Unsubscribe': `<${links.oneClick}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+  }
+}
+
+const clearSuppression = (email, db = pool) => db.query("DELETE FROM email_suppressions WHERE email = $1 AND reason <> 'spam'", [normalizeEmail(email)])
 const configuredMaxPdfBytes = Number(process.env.PAPER_MAX_PDF_BYTES || '')
 const MAX_PDF_BYTES = Number.isSafeInteger(configuredMaxPdfBytes) && configuredMaxPdfBytes > 0
   ? Math.min(configuredMaxPdfBytes, DEFAULT_MAX_PDF_BYTES)
@@ -339,9 +373,12 @@ async function watchSignIn(user, req, desk) {
   if (!isNewSignIn(current, rows.map((row) => ({ device: row.device, network: networkOf(row.ip) })))) return
   await recordLogin(user.id, 'new_sign_in', req)
   const when = new Date().toUTCString()
+  const optional = desk ? {} : optionalMail(user.id, 'sign_in_alerts', req)
   const { delivered } = await mailer.send({
     to: user.email,
-    ...newSignInEmail({ name: user.name, device: current.device, ip: normalizeIp(req.ip) || 'Unknown', when, link: `${appBase(req)}/settings?tab=security`, desk }),
+    category: optional.category,
+    headers: optional.headers,
+    ...newSignInEmail({ name: user.name, device: current.device, ip: normalizeIp(req.ip) || 'Unknown', when, link: `${appBase(req)}/settings?tab=security`, desk, unsubscribe: optional.unsubscribe }),
   })
   if (delivered) log('info', 'new_sign_in_alert_sent', { userId: user.id })
 }
@@ -362,7 +399,13 @@ async function failedAttempt(user, kind, req) {
     [user.id],
   )
   if (!claimed.rowCount) return
-  await mailer.send({ to: user.email, ...failedSignInEmail({ name: user.name, count: rows[0].n, link: `${appBase(req)}/settings?tab=security`, twoStep }) })
+  const optional = optionalMail(user.id, 'sign_in_alerts', req)
+  await mailer.send({
+    to: user.email,
+    category: optional.category,
+    headers: optional.headers,
+    ...failedSignInEmail({ name: user.name, count: rows[0].n, link: `${appBase(req)}/settings?tab=security`, twoStep, unsubscribe: optional.unsubscribe }),
+  })
   log('info', 'failed_sign_in_alert_sent', { userId: user.id, kind })
 }
 
@@ -815,6 +858,7 @@ app.post('/api/auth/verify-email', verifyLimiter, async (req, res) => {
     [rows[0].user_id]
   )
   await pool.query('DELETE FROM email_verifications WHERE user_id = $1 AND used_at IS NULL', [rows[0].user_id])
+  await clearSuppression(users[0].email)
   sendSession(req, res, await issue(users[0], true, req))
 })
 
@@ -871,6 +915,7 @@ app.post('/api/auth/reset-password', verifyLimiter, async (req, res) => {
       [reset.user_id, await bcrypt.hash(password, 10)]
     )
     await client.query('UPDATE password_resets SET used_at = now() WHERE token_hash = $1', [hashToken(token)])
+    await client.query("DELETE FROM email_suppressions WHERE email = (SELECT lower(email) FROM users WHERE id = $1) AND reason <> 'spam'", [reset.user_id])
     await client.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [reset.user_id])
     await client.query('UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [reset.user_id])
     await client.query(
@@ -1943,6 +1988,10 @@ const ownSession = async (sessionId, userId) => (isUuid(sessionId)
   ? (await pool.query(`SELECT ${CHAT_SESSION_COLUMNS} FROM chat_sessions s LEFT JOIN papers p ON p.id = s.paper_id WHERE s.id = $1 AND s.user_id = $2`, [sessionId, userId])).rows[0]
   : null)
 
+app.get('/api/chat/status', auth, (_req, res) => {
+  res.json({ enabled: Boolean(chatProvider()) })
+})
+
 app.get('/api/chat/sessions', auth, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT ${CHAT_SESSION_COLUMNS} FROM chat_sessions s LEFT JOIN papers p ON p.id = s.paper_id
@@ -2146,6 +2195,24 @@ app.put('/api/me/customization', auth, async (req, res) => {
     [req.userId, uiColors && JSON.stringify(uiColors), profileCard && JSON.stringify(profileCard)]
   )
   res.json(rows[0])
+})
+
+app.get('/api/users/:id/posts', optionalAuth, async (req, res) => {
+  if (!isPgId(req.params.id)) return res.status(404).json({ error: 'User not found' })
+  const before = isPgId(req.query.before) ? req.query.before : null
+  const limit = 20
+  const { rows } = await pool.query(
+    `SELECT p.id, p.user_id, p.body, p.image_id, p.created_at, p.updated_at,
+      (SELECT count(*)::int FROM likes l WHERE l.post_id = p.id) AS like_count, (SELECT count(*)::int FROM post_views pv WHERE pv.post_id = p.id) AS view_count,
+      EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = $2) AS liked_by_me,
+      (SELECT count(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count
+     FROM posts p JOIN users u ON u.id = p.user_id
+     WHERE p.user_id = $1 AND ($2::integer IS NOT NULL OR u.blocked_at IS NULL)
+       AND ($3::bigint IS NULL OR (p.created_at, p.id) < (SELECT b.created_at, b.id FROM posts b WHERE b.id = $3 AND b.user_id = $1))
+     ORDER BY p.created_at DESC, p.id DESC LIMIT $4`,
+    [req.params.id, req.userId ?? null, before, limit + 1]
+  )
+  res.json({ items: rows.slice(0, limit), hasMore: rows.length > limit })
 })
 
 app.get('/api/users/:id', optionalAuth, async (req, res) => {
@@ -6407,6 +6474,103 @@ app.delete('/api/citations/:id', auth, async (req, res, next) => {
 const storyExtrasLimit = (req, res, next) => (req.method === 'GET' ? next() : auth(req, res, () => writeLimiter(req, res, next)))
 app.use('/api/stories', storyExtrasLimit, createStoryRouter({ pool, auth, isPgId }))
 
+app.post('/api/webhooks/brevo', async (req, res) => {
+  if (!BREVO_WEBHOOK_SECRET) return res.status(404).json({ error: 'Not found' })
+  if (!secretMatches(BREVO_WEBHOOK_SECRET, req.query.token ?? req.get('x-webhook-token'))) return res.status(401).json({ error: 'Unauthorized' })
+  const events = parseProviderEvents(req.body)
+  for (const { event, email, detail } of events) {
+    await pool.query('INSERT INTO email_events (email, event, detail) VALUES ($1, $2, $3)', [email, event, detail])
+    if (['hard_bounce', 'invalid_email', 'blocked'].includes(event)) {
+      await pool.query(
+        `INSERT INTO email_suppressions (email, reason, detail) VALUES ($1, $2, $3)
+         ON CONFLICT (email) DO UPDATE SET reason = EXCLUDED.reason, detail = EXCLUDED.detail, updated_at = now()`,
+        [email, event, detail],
+      )
+    } else if (event === 'soft_bounce') {
+      const { rows } = await pool.query(
+        `SELECT count(*)::int AS n FROM email_events WHERE email = $1 AND event = 'soft_bounce' AND created_at > now() - make_interval(days => $2)`,
+        [email, SOFT_BOUNCE_DAYS],
+      )
+      if (rows[0].n >= SOFT_BOUNCE_LIMIT) {
+        await pool.query("INSERT INTO email_suppressions (email, reason, detail) VALUES ($1, 'soft_bounce', $2) ON CONFLICT (email) DO NOTHING", [email, detail])
+      }
+    } else if (event === 'spam') {
+      await pool.query("INSERT INTO email_suppressions (email, reason, detail) VALUES ($1, 'spam', $2) ON CONFLICT (email) DO NOTHING", [email, detail])
+    } else if (event === 'unsubscribed') {
+      await pool.query(`UPDATE users SET ${Object.values(OPTIONAL_CATEGORIES).map((column) => `${column} = false`).join(', ')} WHERE lower(email) = $1`, [email])
+    }
+  }
+  if (events.length) log('info', 'email_events_recorded', { count: events.length, kinds: [...new Set(events.map((e) => e.event))] })
+  res.json({ ok: true, recorded: events.length })
+})
+
+const unsubscribeParams = (req) => ({ ...req.query, ...(req.body && typeof req.body === 'object' ? req.body : {}) })
+
+app.get('/api/email/unsubscribe', async (req, res) => {
+  const target = checkUnsubscribe(JWT_SECRET, req.query)
+  if (!target) return res.status(400).json({ error: 'This unsubscribe link is not valid.', code: 'invalid' })
+  const { rows } = await pool.query(`SELECT ${target.column} AS subscribed FROM users WHERE id = $1`, [target.userId])
+  if (!rows[0]) return res.status(404).json({ error: 'This account no longer exists.', code: 'missing' })
+  res.json({ category: target.category, subscribed: rows[0].subscribed })
+})
+
+app.post('/api/email/unsubscribe', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+  const params = unsubscribeParams(req)
+  const target = checkUnsubscribe(JWT_SECRET, params)
+  if (!target) return res.status(400).json({ error: 'This unsubscribe link is not valid.', code: 'invalid' })
+  const subscribe = params.subscribe === true || params.subscribe === 'true'
+  const { rows } = await pool.query(`UPDATE users SET ${target.column} = $2 WHERE id = $1 RETURNING ${target.column} AS subscribed`, [target.userId, subscribe])
+  if (!rows[0]) return res.status(404).json({ error: 'This account no longer exists.', code: 'missing' })
+  log('info', subscribe ? 'email_resubscribed' : 'email_unsubscribed', { userId: target.userId, category: target.category })
+  res.json({ category: target.category, subscribed: rows[0].subscribed })
+})
+
+const siteBase = (req) => (APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '')
+
+async function pageMeta(pathname, base) {
+  const meta = { url: `${base}${pathname}`, image: `${base}/og-image.png` }
+  const route = metaRoute(pathname)
+  if (!route || !isPgId(route.id)) return meta
+  if (route.kind === 'paper') {
+    const { rows } = await pool.query("SELECT title, abstract FROM papers WHERE id = $1 AND status = 'published'", [route.id])
+    if (rows[0]) Object.assign(meta, { title: rows[0].title, description: excerpt(rows[0].abstract), type: 'article' })
+  } else if (route.kind === 'user') {
+    const { rows } = await pool.query(
+      `SELECT u.name, u.profile_image_id, COALESCE(up.bio, '') AS bio, COALESCE(up.institution, '') AS institution
+       FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id WHERE u.id = $1 AND u.blocked_at IS NULL`,
+      [route.id],
+    )
+    const user = rows[0]
+    if (user) {
+      Object.assign(meta, { title: user.name, description: excerpt(user.bio || user.institution || `${user.name} on SNARP`), type: 'profile' })
+      if (user.profile_image_id) Object.assign(meta, { image: `${base}/api/images/${user.profile_image_id}`, smallImage: true })
+    }
+  } else if (route.kind === 'post') {
+    const { rows } = await pool.query(
+      'SELECT p.body, p.image_id, u.name FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = $1 AND u.blocked_at IS NULL',
+      [route.id],
+    )
+    const post = rows[0]
+    if (post) {
+      Object.assign(meta, { title: `Post by ${post.name}`, description: excerpt(post.body) || `A post by ${post.name} on SNARP`, type: 'article' })
+      if (post.image_id) meta.image = `${base}/api/images/${post.image_id}`
+    }
+  }
+  return meta
+}
+
+const metaTagsFor = (pathname, base) => pageMeta(pathname, base)
+  .catch((err) => {
+    log('error', 'page_meta_failed', { message: err.message })
+    return { url: `${base}${pathname}`, image: `${base}/og-image.png` }
+  })
+  .then(headTags)
+
+app.get('/api/meta', async (req, res) => {
+  const path = typeof req.query.path === 'string' && req.query.path.startsWith('/') ? req.query.path.slice(0, 300) : '/'
+  res.set('Cache-Control', 'public, max-age=300').json({ tags: await metaTagsFor(path, siteBase(req)) })
+})
+
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }))
 
 // Older local emails may still point at the API origin. Forward those links to Vite so
@@ -6424,12 +6588,41 @@ if (!IS_PRODUCTION && !SERVE_FRONTEND) {
   })
 }
 
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(buildRobots(siteBase(req)))
+})
+
+app.get('/sitemap.xml', async (req, res) => {
+  const [papers, people] = await Promise.all([
+    pool.query("SELECT id, updated_at FROM papers WHERE status = 'published' ORDER BY updated_at DESC LIMIT 20000"),
+    pool.query(
+      `SELECT u.id, GREATEST(u.created_at, max(p.created_at), max(pa.updated_at)) AS updated_at
+       FROM users u LEFT JOIN posts p ON p.user_id = u.id LEFT JOIN papers pa ON pa.user_id = u.id AND pa.status = 'published'
+       WHERE u.blocked_at IS NULL AND u.role <> 'admin' AND (p.id IS NOT NULL OR pa.id IS NOT NULL)
+       GROUP BY u.id ORDER BY u.id LIMIT 20000`,
+    ),
+  ])
+  const entries = [
+    { path: '/welcome', priority: 1 },
+    { path: '/explore', priority: 0.8 },
+    { path: '/articles', priority: 0.8 },
+    { path: '/privacy', priority: 0.3 },
+    { path: '/terms', priority: 0.3 },
+    ...papers.rows.map((row) => ({ path: `/articles/${row.id}`, lastmod: row.updated_at, priority: 0.7 })),
+    ...people.rows.map((row) => ({ path: `/users/${row.id}`, lastmod: row.updated_at, priority: 0.5 })),
+  ]
+  res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(buildSitemap(siteBase(req), entries))
+})
+
 if (SERVE_FRONTEND) {
   app.use(express.static(FRONTEND_DIST, {
     index: false,
     setHeaders: (res, path) => res.set('Cache-Control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'),
   }))
-  app.get('/{*splat}', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile('index.html', { root: FRONTEND_DIST }))
+  app.get('/{*splat}', async (req, res) => {
+    const [html, tags] = await Promise.all([readFile(join(FRONTEND_DIST, 'index.html'), 'utf8'), metaTagsFor(req.path, siteBase(req))])
+    res.set('Cache-Control', 'no-cache').type('html').send(injectTags(html, tags))
+  })
 }
 
 // Express only treats 4-arg middleware as an error handler

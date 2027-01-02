@@ -402,7 +402,7 @@ const reviewToForm = (review) => review ? ({
 function ReviewForm({ paper, existing, onSaved }) {
   const [form, setForm] = useState(() => reviewToForm(existing))
   const [state, setState] = useState({ saving: false, error: '', field: '', saved: false })
-  const set = (patch) => { setForm((current) => ({ ...current, ...patch })); setState((s) => ({ ...s, saved: false, field: '' })) }
+  const set = (patch) => { setForm((current) => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) })); setState((s) => ({ ...s, saved: false, field: '' })) }
   const setSuggestion = (index, key, value) => set({ suggestions: form.suggestions.map((s, i) => (i === index ? { ...s, [key]: value } : s)) })
 
   const submit = async (event) => {
@@ -434,7 +434,7 @@ function ReviewForm({ paper, existing, onSaved }) {
         <legend>Scores <span className="muted-sm">(1 = poor, 5 = excellent)</span></legend>
         {CRITERIA.map(([key, label, hint]) => (
           <ScoreInput key={key} name={key} label={label} hint={hint} value={form.scores[key]} invalid={invalid(key)}
-            onChange={(name, n) => set({ scores: { ...form.scores, [name]: n } })} />
+            onChange={(name, n) => set((current) => ({ scores: { ...current.scores, [name]: n } }))} />
         ))}
       </fieldset>
 

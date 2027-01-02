@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm'
 import { ArrowClockwise, ArrowLeft, Copy, PencilSimple, PaperPlaneRight, Plus, Sparkle, Trash } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
 import useChat from '../useChat'
+import { api } from '../api'
 import { askConfirm } from '../components/confirm'
 import './ChatPage.css'
 
@@ -77,7 +78,14 @@ export default function PaperChatThread({ onBack }) {
     retryMessage,
   } = useChat()
   const [draft, setDraft] = useState('')
+  const [available, setAvailable] = useState(true)
   const bodyRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    api('/chat/status').then((status) => { if (active) setAvailable(status.enabled !== false) }).catch(() => {})
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
@@ -150,7 +158,13 @@ export default function PaperChatThread({ onBack }) {
 
       <div className="thread-body pchat-transcript" ref={bodyRef} aria-live="polite" aria-busy={loadingMessages || sending}>
         {loadingMessages && <p className="muted-sm pchat-state">Loading conversation…</p>}
-        {!loadingMessages && messages.length === 0 && (
+        {!available && (
+          <div className="pchat-welcome">
+            <AiMark size={44} />
+            <strong>Paper chat is unavailable right now</strong>
+          </div>
+        )}
+        {available && !loadingMessages && messages.length === 0 && (
           <div className="pchat-welcome">
             <AiMark size={44} />
             <strong>Ask anything about research papers</strong>
@@ -170,12 +184,12 @@ export default function PaperChatThread({ onBack }) {
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Ask about a paper…"
+          placeholder={available ? 'Ask about a paper…' : 'Paper chat is unavailable'}
           maxLength={500}
           rows={1}
-          disabled={sending}
+          disabled={sending || !available}
         />
-        <button type="submit" className="btn btn-primary" disabled={!draft.trim() || sending} aria-label="Send">
+        <button type="submit" className="btn btn-primary" disabled={!draft.trim() || sending || !available} aria-label="Send">
           <PaperPlaneRight size={18} />
         </button>
       </form>

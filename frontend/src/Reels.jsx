@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowsDownUp, BookmarkSimple, CaretDown, CaretUp, ChatCircle, ChatCircleSlash, Check, DotsThree, Eye, EyeSlash, FilmReel, Flag, Heart,
   Link as LinkIcon, MagnifyingGlass, MapPin, Pause, PaperPlaneTilt, PencilSimple, Play, Plus, SpeakerHigh, SpeakerSlash,
-  Trash, UserCircle, VideoCamera, X,
+  Trash, UserCircle, VideoCamera, VideoCameraSlash, X,
 } from '@phosphor-icons/react'
 import { api } from './api'
 import { Avatar } from './components/ui'
@@ -353,6 +353,7 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
   const [reported, setReported] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [broken, setBroken] = useState(false)
   const lastTap = useRef(0)
   const mine = String(reel.user_id) === String(viewer.id)
   const start = reel.trim_start ?? 0
@@ -408,6 +409,12 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
     advanceRef.current = autoNext && index < total - 1 ? () => onStep(1) : null
     if (videoRef.current) videoRef.current.loop = !advanceRef.current
   }, [autoNext, index, total, onStep, near])
+
+  useEffect(() => {
+    if (!active || !broken || !autoNext || index >= total - 1) return undefined
+    const timer = setTimeout(() => onStep(1), 1500)
+    return () => clearTimeout(timer)
+  }, [active, broken, autoNext, index, total, onStep])
 
   useEffect(() => {
     if (!active || viewedRef.current) return undefined
@@ -544,19 +551,23 @@ function Reel({ reel, index, viewer, active, near, muted, onMute, onUpdate, onRe
               preload={active ? 'auto' : 'metadata'}
               aria-label={reel.alt_text || `Reel by ${reel.author_name}`}
               onPlay={() => setPaused(false)}
-              onPlaying={() => setStarted(true)}
+              onPlaying={() => { setStarted(true); setBroken(false) }}
+              onError={() => setBroken(true)}
             />
           </ReelFrame>
         )}
         <button type="button" className="reel-tap" onPointerUp={tap} onKeyDown={(event) => { if (event.key === 'Enter') tap(event) }} aria-label={paused ? 'Play' : 'Pause'} />
-        {paused && <span className="reel-paused" aria-hidden="true"><Play size={34} weight="fill" /></span>}
-        <div className="reel-controls">
-          <button type="button" className="reel-speed" onClick={() => onSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
-            aria-label={`Playback speed ${speed} times. Change speed`} title="Playback speed">{speed}×</button>
-          <button type="button" className="reel-playpause" onClick={togglePlay} aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'}>
-            {paused ? <Play size={16} weight="fill" /> : <Pause size={16} weight="fill" />}
-          </button>
-        </div>
+        {broken ? <span className="reel-broken" role="status"><VideoCameraSlash size={30} /> Video unavailable</span>
+          : paused && <span className="reel-paused" aria-hidden="true"><Play size={34} weight="fill" /></span>}
+        {!broken && (
+          <div className="reel-controls">
+            <button type="button" className="reel-speed" onClick={() => onSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
+              aria-label={`Playback speed ${speed} times. Change speed`} title="Playback speed">{speed}×</button>
+            <button type="button" className="reel-playpause" onClick={togglePlay} aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'}>
+              {paused ? <Play size={16} weight="fill" /> : <Pause size={16} weight="fill" />}
+            </button>
+          </div>
+        )}
         {burst > 0 && <span key={burst} className="reel-burst" aria-hidden="true"><Heart size={96} weight="fill" /></span>}
         {reel.audio_muted ? (
           <span className="reel-mute reel-no-sound" title="This reel has no sound" aria-label="This reel has no sound"><SpeakerSlash size={18} weight="fill" /></span>

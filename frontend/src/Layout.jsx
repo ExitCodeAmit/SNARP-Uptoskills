@@ -13,6 +13,8 @@ import Assistant from './components/Assistant'
 import NotificationPanel from './components/NotificationPanel'
 import { saveUiColors, useApplyTheme } from './theme'
 import Logo from './components/Logo'
+import ErrorBoundary from './components/ErrorBoundary'
+import { fetchMe, forgetMe } from './me'
 
 // Main navigation
 const MAIN_NAV = [
@@ -160,13 +162,24 @@ function SideProfile({ user, onNavigate, onChanged }) {
 export default function Layout({ user, onLogout }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchRef = useRef(null)
   const [unread, setUnread] = useState({ notifications: 0, messages: 0 })
   const [me, setMe] = useState(user)
   const [meTick, setMeTick] = useState(0)
-  const refreshMe = useCallback(() => setMeTick((value) => value + 1), [])
+  const refreshMe = useCallback(() => {
+    forgetMe()
+    setMeTick((value) => value + 1)
+  }, [])
   const navigate = useNavigate()
   const { pathname, search: locationSearch } = useLocation()
   const next = encodeURIComponent(`${pathname}${locationSearch}`)
+  const [searchPath, setSearchPath] = useState(pathname)
+  if (searchPath !== pathname) {
+    setSearchPath(pathname)
+    setSearchOpen(false)
+    setQuery('')
+  }
   useApplyTheme({ ui: Boolean(user) })
   const close = () => setOpen(false)
 
@@ -206,7 +219,7 @@ export default function Layout({ user, onLogout }) {
   useEffect(() => {
     if (!user) return undefined
     let active = true
-    api('/auth/me').then((fresh) => {
+    fetchMe().then((fresh) => {
       if (!active) return
       setMe(fresh)
       if (fresh.ui_colors) saveUiColors(fresh.ui_colors)
@@ -218,12 +231,38 @@ export default function Layout({ user, onLogout }) {
   const itemClass = (also) => ({ isActive }) => `nav-item ${isActive || also?.some((path) => pathname === path || pathname.startsWith(`${path}/`)) ? 'active' : ''}`
 
   const runSearch = () => {
-    if (query.trim()) navigate(`/search?q=${encodeURIComponent(query.trim())}`)
+    if (!query.trim()) return
+    navigate(`/search?q=${encodeURIComponent(query.trim())}`)
+    setSearchOpen(false)
+    setQuery('')
   }
   const search = (e) => {
     e.preventDefault()
     runSearch()
   }
+  const openSearch = useCallback(() => {
+    setSearchOpen(true)
+    requestAnimationFrame(() => searchRef.current?.querySelector('input')?.select())
+  }, [])
+
+  useEffect(() => {
+    if (!searchOpen) return undefined
+    const outside = (event) => { if (!searchRef.current?.contains(event.target)) setSearchOpen(false) }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [searchOpen])
+
+  useEffect(() => {
+    const shortcut = (event) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      const tag = event.target.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target.isContentEditable) return
+      event.preventDefault()
+      openSearch()
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [openSearch])
 
   return (
     <div className="shell">
@@ -294,23 +333,27 @@ export default function Layout({ user, onLogout }) {
             <List size={22} />
           </button>
 
-          {/* Search bar */}
-          <form
-            className="search"
-            role="search"
-            onSubmit={search}
-          >
-            <MagnifyingGlass size={18} />
-            <SuggestBox
-              value={query}
-              onChange={setQuery}
-              onSubmit={runSearch}
-              placeholder="Search"
-              inputProps={{ 'aria-label': 'Search papers, topics and people' }}
-            />
-          </form>
-
           <div className="topbar-actions">
+            <form
+              ref={searchRef}
+              className={`search search-pop ${searchOpen ? 'open' : ''}`}
+              role="search"
+              onSubmit={search}
+              onKeyDown={(e) => { if (e.key === 'Escape') setSearchOpen(false) }}
+            >
+              {searchOpen && (
+                <SuggestBox
+                  value={query}
+                  onChange={setQuery}
+                  onSubmit={runSearch}
+                  placeholder="Search papers, topics and people"
+                  inputProps={{ 'aria-label': 'Search papers, topics and people' }}
+                />
+              )}
+              <button type={searchOpen ? 'submit' : 'button'} className="search-pop-toggle" onClick={searchOpen ? undefined : openSearch} aria-label="Search" aria-expanded={searchOpen}>
+                <MagnifyingGlass size={19} />
+              </button>
+            </form>
             {user ? (
               <>
                 <NotificationPanel userId={user.id} unread={unread.notifications ?? 0} />
@@ -333,7 +376,7 @@ export default function Layout({ user, onLogout }) {
 
         {/* Page content */}
         <div className="content">
-          <Outlet />
+          <ErrorBoundary resetKey={pathname}><Outlet /></ErrorBoundary>
         </div>
       </div>
 

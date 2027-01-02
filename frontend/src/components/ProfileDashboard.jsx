@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Article, ArrowRight, ArrowUpRight, BookmarkSimple, BookOpenText, Buildings, CalendarBlank, CaretRight, ChatCircle, Check,
@@ -96,8 +96,13 @@ export function QuickLinks() {
 
 const SORTS = [['recent', 'Recent'], ['oldest', 'Oldest'], ['liked', 'Most liked']]
 
-export function ProfileFeed({ isMe, tab, onTab, postCount, paperCount, posts, papers, renderPost, emptyPosts, emptyPapers }) {
+export function ProfileFeed({ isMe, tab, onTab, postCount, paperCount, posts, papers, renderPost, emptyPosts, emptyPapers, hasMorePosts = false, morePostsBusy = false, onMorePosts }) {
   const [sort, setSort] = useState('recent')
+  const feedRef = useRef(null)
+  const toFeedTop = () => {
+    const feed = feedRef.current
+    if (feed && feed.getBoundingClientRect().top < 0) feed.scrollIntoView({ block: 'start' })
+  }
   const [saved, setSaved] = useState({ loaded: false, items: [], error: '' })
   useEffect(() => {
     if (tab !== 'saved' || saved.loaded) return undefined
@@ -112,11 +117,11 @@ export function ProfileFeed({ isMe, tab, onTab, postCount, paperCount, posts, pa
     : (new Date(a[dateKey]) - new Date(b[dateKey])) * (sort === 'oldest' ? 1 : -1))
   const tabs = [['posts', isMe ? 'My posts' : 'Posts', postCount], ['papers', 'Papers', paperCount], ...(isMe ? [['saved', 'Saved']] : [])]
   return (
-    <section className="pd-feed" aria-label="Posts and papers">
+    <section className="pd-feed" aria-label="Posts and papers" ref={feedRef}>
       <div className="pd-card pd-feed-bar">
         <div className="pd-tabs" role="tablist" aria-label="Profile content">
           {tabs.map(([key, label, count]) => (
-            <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-active' : ''} onClick={() => onTab(key)}>
+            <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-active' : ''} onClick={() => { onTab(key); toFeedTop() }}>
               {label}{count > 0 && <span>{count}</span>}
             </button>
           ))}
@@ -124,13 +129,18 @@ export function ProfileFeed({ isMe, tab, onTab, postCount, paperCount, posts, pa
         {tab !== 'saved' && (
           <label className="pd-sort">
             <span className="sr-only">Sort</span>
-            <select value={sort} onChange={(event) => setSort(event.target.value)}>
+            <select value={sort} onChange={(event) => { setSort(event.target.value); toFeedTop() }}>
               {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
         )}
       </div>
       {tab === 'posts' && (posts.length ? <ul className="post-stack pd-posts">{order(posts, 'created_at').map(renderPost)}</ul> : emptyPosts)}
+      {tab === 'posts' && hasMorePosts && (
+        <button type="button" className="btn btn-ghost pd-more" onClick={onMorePosts} disabled={morePostsBusy}>
+          {morePostsBusy ? 'Loading…' : 'Show more posts'}
+        </button>
+      )}
       {tab === 'papers' && (papers.length ? (
         <ul className="pd-card pd-papers">
           {order(papers, 'published_at').map((paper) => (

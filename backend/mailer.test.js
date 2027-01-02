@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BREVO_SEND_URL, createMailer, createVerificationToken, hashToken, isTokenShape, isTransientMailError, mailProvider, parseAddress, passwordResetEmail, settleWithin, verificationEmail } from './mailer.js'
+import { BREVO_SEND_URL, createMailer, createVerificationToken, hashToken, isTokenShape, failedSignInEmail, isTransientMailError, mailProvider, newSignInEmail, parseAddress, passwordResetEmail, settleWithin, verificationEmail } from './mailer.js'
 
 test('verification tokens are random, url-safe and stored only as a hash', () => {
   const a = createVerificationToken()
@@ -124,4 +124,30 @@ test('parseAddress reads "Name <email>" and bare addresses', () => {
   assert.deepEqual(parseAddress('SNARP <no-reply@snarp.example>'), { name: 'SNARP', email: 'no-reply@snarp.example' })
   assert.deepEqual(parseAddress('no-reply@snarp.example'), { email: 'no-reply@snarp.example' })
   assert.equal(parseAddress(''), null)
+})
+
+test('a guarded address is skipped without calling the provider', async () => {
+  const calls = []
+  const seen = []
+  const mailer = createMailer({ env: brevoEnv, log: () => {}, fetchImpl: fakeFetch([], calls), sleep: noSleep, guard: async (message) => { seen.push(message); return 'suppressed_hard_bounce' } })
+  const result = await mailer.send({ to: 'gone@b.org', subject: 'Hi', text: 't', html: '', category: 'sign_in_alerts' })
+  assert.deepEqual(result, { delivered: false, skipped: 'suppressed_hard_bounce' })
+  assert.equal(calls.length, 0)
+  assert.deepEqual(seen, [{ to: 'gone@b.org', category: 'sign_in_alerts' }])
+})
+
+test('unsubscribe headers are passed to Brevo and the link is in the email', async () => {
+  const calls = []
+  const mailer = createMailer({ env: brevoEnv, log: () => {}, fetchImpl: fakeFetch([{ status: 201, body: { messageId: '<m2>' } }], calls), sleep: noSleep, guard: async () => null })
+  const mail = newSignInEmail({ name: 'Ana', device: 'Edge on Windows', ip: '1.2.3.0/24', when: 'now', link: 'https://snarp.example/settings', unsubscribe: 'https://snarp.example/unsubscribe?u=1' })
+  assert.ok(mail.text.includes('Unsubscribe: https://snarp.example/unsubscribe?u=1'))
+  assert.ok(mail.html.includes('href="https://snarp.example/unsubscribe?u=1"'))
+  const headers = { 'List-Unsubscribe': '<https://snarp.example/api/email/unsubscribe?u=1>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+  await mailer.send({ to: 'a@b.org', ...mail, category: 'sign_in_alerts', headers })
+  assert.deepEqual(JSON.parse(calls[0].init.body).headers, headers)
+})
+
+test('essential security emails have no unsubscribe link', () => {
+  const mail = failedSignInEmail({ name: 'Ana', count: 5, link: 'https://snarp.example/settings' })
+  assert.ok(!mail.text.includes('Unsubscribe'))
 })
