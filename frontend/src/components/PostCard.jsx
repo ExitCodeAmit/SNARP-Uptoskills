@@ -49,6 +49,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   const [likers, setLikers] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const liking = useRef(false)
   // On public pages, guests can read but are asked to log in before they like, comment, share, save or report.
   const askToLogin = useLoginGate()
 
@@ -117,12 +118,17 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
 
   const toggleLike = async () => {
     if (askToLogin) return askToLogin('like')
-    setBusy(true)
+    if (liking.current) return
+    liking.current = true
+    const liked = !post.liked_by_me
     setError('')
+    onUpdate({ ...post, liked_by_me: liked, like_count: Math.max(0, (post.like_count ?? 0) + (liked ? 1 : -1)) })
     try {
-      onUpdate({ ...post, ...await api(`${endpoints.base(post.id)}/like`, { method: 'PUT', body: { liked: !post.liked_by_me } }) })
-    } catch (err) { handleError(err) }
-    finally { setBusy(false) }
+      onUpdate({ ...post, ...await api(`${endpoints.base(post.id)}/like`, { method: 'PUT', body: { liked } }) })
+    } catch (err) {
+      onUpdate(post)
+      handleError(err)
+    } finally { liking.current = false }
   }
 
   const addComment = async (event) => {
@@ -209,7 +215,7 @@ export function PostActions({ post, kind = 'post', viewerId, canModerate, onUpda
   return (
     <>
       <div className="post-actions">
-        <button className={post.liked_by_me ? 'active' : ''} onClick={toggleLike} aria-pressed={!!post.liked_by_me} disabled={busy} title={post.liked_by_me ? 'Unlike' : 'Like'}>
+        <button className={post.liked_by_me ? 'active' : ''} onClick={toggleLike} aria-pressed={!!post.liked_by_me} title={post.liked_by_me ? 'Unlike' : 'Like'}>
           <ThumbsUp size={16} weight={post.liked_by_me ? 'fill' : 'regular'} /> <RollingNumber value={likes} /> <span className="sr-only">{likes === 1 ? 'like' : 'likes'}</span>
         </button>
         {kind === 'post' && likes > 0 && (
