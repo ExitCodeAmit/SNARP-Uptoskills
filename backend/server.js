@@ -16,12 +16,17 @@ import {
 } from './story.js'
 import { DEFAULT_MAX_PDF_BYTES, isPdf, validatePaperSubmission } from './paper.js'
 import { checkSuspension, EVIDENCE_LIMITS, evidenceKind, notify, REPORT_STATUSES, reportAction, reportActionProblem, SUSPENSION_MESSAGE, SUSPENSION_THRESHOLD, validateReport, WARNING_MESSAGE } from './contentReports.js'
+import {
+  analyzeContent, analyzeContentWithAI, FLAG_CATEGORIES, FLAG_SEVERITIES, FLAG_STATUSES, FLAG_TARGET_TYPES, FLAG_WARNING_MESSAGE,
+  flagAction, flagActionProblem, generateModeratorBrief, persistModerationFlag,
+} from './contentModeration.js'
+import { chat as aiChat } from './services/ai.js'
 import { createStoryRouter, storyAudienceSql } from './stories/routes.js'
 import { analysePdf } from './pdf-analysis.js'
 import { rankRecommendations } from './recommendations.js'
 import { createSessionToken, REMEMBERED_SESSION_SECONDS, TEMPORARY_SESSION_SECONDS, verifySessionToken } from './session.js'
 import { FAILED_ALERT_THRESHOLD, isNewSignIn, LOGIN_EVENT_KINDS, networkOf, NEW_SIGNIN_LOOKBACK_DAYS, normalizeIp, TWO_STEP_ALERT_THRESHOLD } from './security.js'
-import { clientOf, cookieNameFor, cookieOptions, csrfProblem, readSessionToken } from './sessionCookie.js'
+import { DESK_COOKIE, clientOf, cookieNameFor, cookieOptions, csrfProblem, readSessionToken } from './sessionCookie.js'
 import { createTicket, decryptSecret, encryptSecret, generateBackupCodes, generateSecret, hashBackupCode, isBackupShape, isTotpShape, otpauthUrl, readTicket, ticketUser, verifyTotp } from './twofactor.js'
 import { runMigrations } from './migrate.js'
 import { validateProfileUpdate } from './profile.js'
@@ -200,6 +205,8 @@ if (trustProxyConfig) {
   app.set('trust proxy', Number.isSafeInteger(hopCount) && hopCount >= 0
     ? hopCount
     : trustProxyConfig.split(',').map((proxy) => proxy.trim()).filter(Boolean))
+} else if (!IS_PRODUCTION) {
+  app.set('trust proxy', 'loopback')
 }
 app.disable('x-powered-by')
 const IMAGEKIT = imagekitConfig()
@@ -592,7 +599,13 @@ app.post('/api/auth/login', loginLimiter, accountLoginLimiter, async (req, res) 
   }
   if (rows[0].blocked_at) return res.status(403).json({ error: blockedMessage(rows[0]), code: 'account_blocked' })
   const remember = req.body?.remember !== false
-  sendSession(req, res, await issue(rows[0], remember, req))
+  const session = await issue(rows[0], remember, req)
+  if (can(rows[0].role, 'admin.access')) {
+    const deskSession = await issue(rows[0], false, req, { mfa: true })
+    res.cookie(DESK_COOKIE, deskSession.token, cookieOptions({ secure: cookieSecure(req), maxAgeMs: deskSession.persistMs }))
+    await audit(pool, rows[0].id, 'admin.login', 'user', rows[0].id, { method: 'web_login' })
+  }
+  sendSession(req, res, session)
 })
 
 app.post('/api/admin/login', loginLimiter, accountLoginLimiter, async (req, res) => {
@@ -3070,6 +3083,7 @@ app.post('/api/papers/:id/comments', auth, writeLimiter, async (req, res) => {
     `SELECT ${PAPER_COMMENT_COLUMNS} FROM paper_comments c JOIN users u ON u.id = c.user_id WHERE c.id = $1`,
     [rows[0].id]
   )
+  watchInBackground(scanContentForModeration({ targetType: 'paper_comment', targetId: rows[0].id, authorId: req.userId, text: body }), 'moderation_scan_failed')
   res.status(201).json(comment.rows[0])
 })
 
@@ -3105,6 +3119,16 @@ app.post('/api/posts', auth, writeLimiter, upload.single('image'), async (req, r
     [req.userId, body, mime ?? null, req.file?.buffer ?? null]
   )
   const created = await pool.query(`${POST_SELECT} WHERE p.id = $1`, [rows[0].id, req.userId])
+  if (body || req.file) {
+    watchInBackground(scanContentForModeration({
+      targetType: 'post',
+      targetId: rows[0].id,
+      authorId: req.userId,
+      text: body,
+      imageBuffer: req.file?.buffer ?? null,
+      imageMime: mime ?? null,
+    }), 'moderation_scan_failed')
+  }
   res.status(201).json(created.rows[0])
 })
 
@@ -3121,6 +3145,7 @@ app.patch('/api/posts/:id', auth, async (req, res) => {
     [req.params.id, req.userId, body]
   )
   const result = await pool.query(`${POST_SELECT} WHERE p.id = $1`, [updated.rows[0].id, req.userId])
+  if (body) watchInBackground(scanContentForModeration({ targetType: 'post', targetId: updated.rows[0].id, authorId: req.userId, text: body }), 'moderation_scan_failed')
   res.json(result.rows[0])
 })
 
@@ -3613,6 +3638,7 @@ app.post('/api/reels/:id/comments', auth, writeLimiter, async (req, res) => {
     ) SELECT id FROM inserted`, [req.params.id, req.userId, body, parentId, parentAuthor])
   if (!rows[0]) return res.status(404).json({ error: 'Reel not found' })
   const comment = await pool.query(`SELECT ${REEL_COMMENT_COLUMNS} FROM reel_comments c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, [rows[0].id, req.userId])
+  watchInBackground(scanContentForModeration({ targetType: 'reel_comment', targetId: rows[0].id, authorId: req.userId, text: body }), 'moderation_scan_failed')
   res.status(201).json(comment.rows[0])
 })
 
@@ -3892,6 +3918,7 @@ app.post('/api/posts/:id/comments', auth, writeLimiter, async (req, res) => {
     ) SELECT id FROM inserted`, [req.params.id, req.userId, body, parentId, parentAuthor])
   if (!rows[0]) return res.status(404).json({ error: 'Post not found' })
   const comment = await pool.query(`SELECT ${POST_COMMENT_COLUMNS} FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, [rows[0].id, req.userId])
+  watchInBackground(scanContentForModeration({ targetType: 'comment', targetId: rows[0].id, authorId: req.userId, text: body }), 'moderation_scan_failed')
   res.status(201).json(comment.rows[0])
 })
 
@@ -4219,7 +4246,17 @@ app.post('/api/papers/submit', auth, requireAuthor, writeLimiter, paperUpload.si
 
   let result = inserted.rows[0]
   let statusCode = 201
-  if (result) watchInBackground(saveFingerprint(pool, result.id, pdfText), 'paper_fingerprint_failed')
+  if (result) {
+    watchInBackground(saveFingerprint(pool, result.id, pdfText), 'paper_fingerprint_failed')
+    watchInBackground(scanContentForModeration({
+      targetType: 'paper',
+      targetId: result.id,
+      authorId: req.userId,
+      title: paper.title,
+      text: paper.abstract,
+      doi: paper.doi,
+    }), 'moderation_scan_failed')
+  }
   if (!result && idempotencyKey) {
     const existing = await pool.query(
       'SELECT id, title, status, created_at FROM papers WHERE user_id = $1 AND idempotency_key = $2',
@@ -4470,7 +4507,8 @@ app.get('/api/moderation/summary', auth, requireModerator, async (req, res) => {
       count(*) FILTER (WHERE status = 'revision_requested')::int AS revision_requested,
       count(*) FILTER (WHERE status = 'approved')::int AS approved,
       (SELECT count(*)::int FROM paper_reviews WHERE reviewer_id = $1 AND decision IN ('approved', 'rejected', 'revision_requested')) AS my_decisions,
-      (SELECT count(*)::int FROM reports WHERE status IN ('pending', 'under_review')) AS post_reports
+      (SELECT count(*)::int FROM reports WHERE status IN ('pending', 'under_review')) AS post_reports,
+      (SELECT count(*)::int FROM moderation_flags WHERE status = 'pending') AS auto_flags
     FROM papers p`, [req.userId])
   res.json(rows[0])
 })
@@ -4713,6 +4751,278 @@ app.get('/api/moderation/users/:id/report-history', auth, reportModerator, async
       WHERE s.user_id = $1 ORDER BY s.suspended_at DESC`, [user.id]),
   ])
   res.json({ user, threshold: SUSPENSION_THRESHOLD, reports: reports.rows, warnings: warnings.rows, suspensions: suspensions.rows })
+})
+
+async function authorBurstSignals(targetType, authorId, text, excludeId = null) {
+  if (!authorId) return { recentPostCount: 0, duplicateRecent: false }
+  const tableMap = {
+    post: { table: 'posts', col: 'body' },
+    comment: { table: 'comments', col: 'body' },
+    paper_comment: { table: 'paper_comments', col: 'body' },
+    reel_comment: { table: 'reel_comments', col: 'body' },
+    paper: { table: 'papers', col: 'abstract' },
+  }
+  const spec = tableMap[targetType]
+  if (!spec) return { recentPostCount: 0, duplicateRecent: false }
+  const normalized = String(text ?? '').trim().toLowerCase()
+  const { rows: [counts] } = await pool.query(
+    `SELECT count(*)::int AS recent_count,
+            bool_or(lower(trim(${spec.col})) = $3 AND length($3) >= 12) AS dup
+     FROM ${spec.table}
+     WHERE user_id = $1 AND created_at > now() - interval '15 minutes'
+       AND ($2::bigint IS NULL OR id <> $2::bigint)`,
+    [authorId, excludeId, normalized],
+  )
+  return {
+    recentPostCount: counts?.recent_count ?? 0,
+    duplicateRecent: Boolean(counts?.dup),
+  }
+}
+
+async function scanContentForModeration({ targetType, targetId, authorId, title = '', text = '', doi = '', similarityScore = 0, imageBuffer = null, imageMime = null }) {
+  const burst = await authorBurstSignals(targetType, authorId, text, targetId)
+  const analysis = await analyzeContentWithAI({
+    targetType,
+    title,
+    text,
+    doi,
+    recentPostCount: burst.recentPostCount,
+    duplicateRecent: burst.duplicateRecent,
+    similarityScore,
+    imageBuffer,
+    imageMime,
+    chatFn: aiChat,
+    visionFn: generateWithGemini,
+  })
+  return persistModerationFlag(pool, {
+    targetType,
+    targetId,
+    authorId,
+    analysis,
+    source: analysis.source || 'auto',
+    recordClear: true,
+  })
+}
+
+app.get('/api/moderation/flags/summary', auth, reportModerator, async (_req, res) => {
+  const [{ rows: [counts] }, { rows: repeatAuthors }] = await Promise.all([
+    pool.query(`SELECT
+        count(*)::int AS total_scanned,
+        count(*) FILTER (WHERE status <> 'clear')::int AS total_flagged,
+        count(*) FILTER (WHERE status <> 'clear' AND severity IN ('high', 'critical'))::int AS high_risk,
+        count(*) FILTER (WHERE resolution = 'approved')::int AS approved,
+        count(*) FILTER (WHERE resolution IN ('rejected', 'removed'))::int AS rejected,
+        count(*) FILTER (WHERE status = 'pending')::int AS pending,
+        count(*) FILTER (WHERE status = 'escalated')::int AS escalated,
+        count(*) FILTER (WHERE status IN ('pending', 'escalated') AND severity IN ('high', 'critical'))::int AS urgent,
+        count(*) FILTER (WHERE status = 'pending' AND category = 'spam')::int AS spam,
+        count(*) FILTER (WHERE status = 'pending' AND category = 'abusive')::int AS abusive,
+        count(*) FILTER (WHERE status = 'pending' AND category = 'suspicious_submission')::int AS suspicious_submission,
+        count(*) FILTER (WHERE status = 'pending' AND category = 'inappropriate_comment')::int AS inappropriate_comment,
+        count(*) FILTER (WHERE status = 'reviewed')::int AS reviewed,
+        count(*) FILTER (WHERE status = 'actioned')::int AS actioned,
+        count(*) FILTER (WHERE status = 'dismissed')::int AS dismissed,
+        count(*) FILTER (WHERE status <> 'clear')::int AS total
+      FROM moderation_flags`),
+    pool.query(`SELECT u.id, u.name, u.email, u.role, count(f.id)::int AS flag_count, max(f.score)::int AS max_score
+      FROM moderation_flags f JOIN users u ON u.id = f.author_id
+      WHERE f.status IN ('pending', 'actioned', 'escalated')
+      GROUP BY u.id, u.name, u.email, u.role
+      HAVING count(f.id) >= 2
+      ORDER BY flag_count DESC, max_score DESC LIMIT 10`),
+  ])
+  res.json({ ...counts, repeat_authors: repeatAuthors })
+})
+
+app.get('/api/moderation/flags', auth, reportModerator, async (req, res) => {
+  const status = String(req.query.status ?? 'pending')
+  if (![...FLAG_STATUSES, 'all'].includes(status)) return res.status(400).json({ error: 'Unknown flag status' })
+  const category = String(req.query.category ?? 'all')
+  if (category !== 'all' && !Object.hasOwn(FLAG_CATEGORIES, category)) return res.status(400).json({ error: 'Unknown flag category' })
+  const severity = String(req.query.severity ?? 'all')
+  if (severity !== 'all' && !FLAG_SEVERITIES.includes(severity)) return res.status(400).json({ error: 'Unknown severity' })
+  const targetType = String(req.query.targetType ?? 'all')
+  if (targetType !== 'all' && !FLAG_TARGET_TYPES.includes(targetType)) return res.status(400).json({ error: 'Unknown content type' })
+  const { page, limit, offset } = pageParams(req.query)
+  const where = `WHERE (($1 = 'all' AND f.status <> 'clear') OR f.status = $1)
+    AND ($2 = 'all' OR f.category = $2)
+    AND ($3 = 'all' OR f.severity = $3)
+    AND ($4 = 'all' OR f.target_type = $4)`
+  const params = [status, category, severity, targetType]
+  const [{ rows }, count] = await Promise.all([
+    pool.query(
+      `SELECT f.id, f.target_type, f.target_id, f.author_id, f.category, f.severity, f.score,
+              f.spam_score, f.abuse_score, f.confidence_score, f.model_version, f.reasons,
+              f.content_excerpt, f.ai_summary, f.recommendation, f.source, f.status, f.resolution, f.decision_note,
+              f.reviewed_at, f.escalated_at, f.created_at, f.updated_at,
+              author.name AS author_name, author.email AS author_email, author.role AS author_role,
+              author.blocked_at AS author_blocked_at,
+              reviewer.name AS reviewed_by_name,
+              escalator.name AS escalated_by_name,
+              (SELECT count(*)::int FROM moderation_flags o WHERE o.author_id = f.author_id AND o.id <> f.id AND o.status <> 'clear') AS author_prior_flags
+       FROM moderation_flags f
+       LEFT JOIN users author ON author.id = f.author_id
+       LEFT JOIN users reviewer ON reviewer.id = f.reviewed_by
+       LEFT JOIN users escalator ON escalator.id = f.escalated_by
+       ${where}
+       ORDER BY CASE f.status WHEN 'escalated' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, f.score DESC, f.created_at DESC
+       LIMIT $5 OFFSET $6`,
+      [...params, limit, offset],
+    ),
+    pool.query(`SELECT count(*)::int AS total FROM moderation_flags f ${where}`, params),
+  ])
+  res.json({ flags: rows, page, limit, total: count.rows[0].total })
+})
+
+app.post('/api/moderation/flags/scan', auth, reportModerator, writeLimiter, async (req, res) => {
+  const [posts, comments, paperComments, reelComments, papers] = await Promise.all([
+    pool.query('SELECT id, user_id, body FROM posts WHERE length(trim(body)) > 0 ORDER BY created_at DESC LIMIT 100'),
+    pool.query('SELECT id, user_id, body FROM comments WHERE length(trim(body)) > 0 ORDER BY created_at DESC LIMIT 100'),
+    pool.query('SELECT id, user_id, body FROM paper_comments WHERE length(trim(body)) > 0 ORDER BY created_at DESC LIMIT 100'),
+    pool.query('SELECT id, user_id, body FROM reel_comments WHERE length(trim(body)) > 0 ORDER BY created_at DESC LIMIT 100'),
+    pool.query(`SELECT p.id, p.user_id, p.title, p.abstract, p.doi,
+                  coalesce((SELECT max(s.score) FROM paper_similarities s WHERE s.paper_id = p.id), 0) AS max_sim
+                FROM papers p ORDER BY p.created_at DESC LIMIT 100`),
+  ])
+  let scanned = 0
+  let flagged = 0
+  const check = async (targetType, row, extra = {}) => {
+    scanned += 1
+    const analysis = analyzeContent({ targetType, ...extra })
+    await persistModerationFlag(pool, { targetType, targetId: row.id, authorId: row.user_id, analysis, source: 'auto', recordClear: true })
+    if (analysis.flagged) flagged += 1
+  }
+  for (const r of posts.rows) await check('post', r, { text: r.body })
+  for (const r of comments.rows) await check('comment', r, { text: r.body })
+  for (const r of paperComments.rows) await check('paper_comment', r, { text: r.body })
+  for (const r of reelComments.rows) await check('reel_comment', r, { text: r.body })
+  for (const r of papers.rows) await check('paper', r, { title: r.title, text: r.abstract, doi: r.doi, similarityScore: Number(r.max_sim ?? 0) })
+  await audit(pool, req.userId, 'moderation_flag.scan', 'moderation', 'batch', { scanned, flagged })
+  res.json({ scanned, flagged })
+})
+
+app.post('/api/moderation/flags/:id/assist', auth, reportModerator, writeLimiter, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Flag not found' })
+  const { rows: [flag] } = await pool.query(
+    `SELECT f.*, (SELECT count(*)::int FROM moderation_flags o WHERE o.author_id = f.author_id AND o.id <> f.id AND o.status <> 'clear') AS prior_flags
+     FROM moderation_flags f WHERE f.id = $1`,
+    [req.params.id],
+  )
+  if (!flag) return res.status(404).json({ error: 'Flag not found' })
+  const brief = await generateModeratorBrief(flag, { chatFn: aiChat, priorFlags: flag.prior_flags ?? 0 })
+  await pool.query(
+    `UPDATE moderation_flags SET ai_summary = $2, recommendation = $3, updated_at = now() WHERE id = $1`,
+    [flag.id, brief.summary, brief.recommendation?.recommendedAction ?? null],
+  )
+  res.json(brief)
+})
+
+const FLAG_AUDIT_ACTION = {
+  approve: 'moderation_flag.approved',
+  reject: 'moderation_flag.rejected',
+  escalate: 'moderation_flag.escalated',
+  dismiss: 'moderation_flag.dismissed',
+  warn: 'moderation_flag.warned',
+  remove: 'moderation_flag.removed',
+}
+
+app.post('/api/moderation/flags/:id/:action', auth, reportModerator, writeLimiter, async (req, res) => {
+  if (!isPgBigId(req.params.id)) return res.status(404).json({ error: 'Flag not found' })
+  const action = req.params.action
+  const rule = flagAction(action)
+  if (!rule) return res.status(404).json({ error: 'Unknown moderation action' })
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : ''
+  if (note.length > 1000) return res.status(400).json({ error: 'Keep the note under 1,000 characters', field: 'note' })
+
+  let reelFile = null
+  const result = await inTransaction(async (db) => {
+    const { rows: [flag] } = await db.query(
+      `SELECT f.*, u.role AS owner_role, u.name AS owner_name, u.email AS owner_email
+       FROM moderation_flags f LEFT JOIN users u ON u.id = f.author_id WHERE f.id = $1 FOR UPDATE OF f`,
+      [req.params.id],
+    )
+    const problem = flagActionProblem({ flag, action, actorId: req.userId, actorRole: req.userRole, ownerRole: flag?.owner_role })
+    if (problem) return fail(problem)
+
+    let removed = false
+    if (action === 'remove' || (action === 'reject' && flag.target_type !== 'paper')) {
+      if (flag.target_type === 'post') {
+        const { rows: [post] } = await db.query('DELETE FROM posts WHERE id = $1 RETURNING image_id', [flag.target_id])
+        if (post?.image_id) await db.query('DELETE FROM images WHERE id = $1', [post.image_id])
+        removed = Boolean(post)
+      } else if (flag.target_type === 'comment') {
+        const { rowCount } = await db.query('DELETE FROM comments WHERE id = $1', [flag.target_id])
+        removed = rowCount > 0
+      } else if (flag.target_type === 'paper_comment') {
+        const { rowCount } = await db.query('DELETE FROM paper_comments WHERE id = $1', [flag.target_id])
+        removed = rowCount > 0
+      } else if (flag.target_type === 'reel_comment') {
+        const { rowCount } = await db.query('DELETE FROM reel_comments WHERE id = $1', [flag.target_id])
+        removed = rowCount > 0
+      } else if (flag.target_type === 'reel') {
+        const { rows: [reel] } = await db.query('DELETE FROM reels WHERE id = $1 RETURNING file_id, cover_image_id', [flag.target_id])
+        if (reel?.cover_image_id) await db.query('DELETE FROM images WHERE id = $1', [reel.cover_image_id])
+        reelFile = reel?.file_id ?? null
+        removed = Boolean(reel)
+      } else if (flag.target_type === 'paper') {
+        return fail({ status: 400, error: 'Review and reject suspicious papers from the Research papers queue instead of deleting them here.' })
+      }
+      if (flag.author_id) {
+        const msg = note ? `${FLAG_WARNING_MESSAGE}\n\nModerator note: ${note}` : FLAG_WARNING_MESSAGE
+        await db.query(
+          `INSERT INTO user_warnings (user_id, issued_by, content_type, content_id, content_removed, message)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [flag.author_id, req.userId, ['post', 'reel'].includes(flag.target_type) ? flag.target_type : null, flag.target_id, removed, msg],
+        )
+        await notify(db, flag.author_id, 'content_warning', flag.target_type, flag.target_id, FLAG_WARNING_MESSAGE)
+      }
+    } else if (action === 'warn') {
+      if (!flag.author_id) return fail({ status: 409, error: 'The author account no longer exists' })
+      const msg = note ? `${FLAG_WARNING_MESSAGE}\n\nModerator note: ${note}` : FLAG_WARNING_MESSAGE
+      await db.query(
+        `INSERT INTO user_warnings (user_id, issued_by, content_type, content_id, content_removed, message)
+         VALUES ($1, $2, $3, $4, false, $5)`,
+        [flag.author_id, req.userId, ['post', 'reel'].includes(flag.target_type) ? flag.target_type : null, flag.target_id, msg],
+      )
+      await notify(db, flag.author_id, 'content_warning', flag.target_type, flag.target_id, FLAG_WARNING_MESSAGE)
+    } else if (action === 'escalate') {
+      await db.query(
+        `INSERT INTO notifications (user_id, actor_id, kind, entity_type, entity_id, text)
+         SELECT id, $2, 'moderation_alert', 'moderation_flag', $1, $3
+         FROM users WHERE role = 'admin' AND blocked_at IS NULL`,
+        [flag.id, req.userId, `Escalated ${flag.target_type.replace('_', ' ')} flag (${flag.severity}, ${flag.score}/100)${note ? `: ${note.slice(0, 180)}` : '.'}`.slice(0, 500)],
+      )
+    }
+
+    const { rows: [updated] } = action === 'escalate'
+      ? await db.query(
+          `UPDATE moderation_flags
+           SET status = $2, resolution = $3, decision_note = nullif($4::text, ''), escalated_by = $5, escalated_at = now(), updated_at = now()
+           WHERE id = $1
+           RETURNING id, status, resolution`,
+          [flag.id, rule.to, rule.resolution, note, req.userId],
+        )
+      : await db.query(
+          `UPDATE moderation_flags
+           SET status = $2, resolution = $3, decision_note = nullif($4::text, ''), reviewed_by = $5, reviewed_at = now(), updated_at = now()
+           WHERE id = $1
+           RETURNING id, status, resolution`,
+          [flag.id, rule.to, rule.resolution, note, req.userId],
+        )
+    await audit(db, req.userId, FLAG_AUDIT_ACTION[action], 'moderation_flag', flag.id, {
+      targetType: flag.target_type,
+      targetId: String(flag.target_id),
+      category: flag.category,
+      severity: flag.severity,
+      score: flag.score,
+      removed,
+      ...(note && { note }),
+    })
+    return { flag: updated, removed }
+  })
+  if (result.problem) return sendProblem(res, result.problem)
+  if (reelFile) await removeReelFile(reelFile)
+  res.json({ id: String(result.flag.id), status: result.flag.status, resolution: result.flag.resolution, contentRemoved: result.removed })
 })
 
 app.get('/api/admin/suspensions', auth, requireAdmin, async (_req, res) => {

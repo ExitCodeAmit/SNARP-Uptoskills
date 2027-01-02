@@ -1,8 +1,18 @@
-export async function generateWithGemini(prompt) {
+export async function generateWithGemini(prompt, { imageBuffer = null, mimeType = null } = {}) {
   const apiKey = process.env.GEMINI_API_KEY
 
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is missing from backend/.env')
+  }
+
+  const parts = [{ text: prompt }]
+  if (imageBuffer && mimeType) {
+    parts.push({
+      inlineData: {
+        mimeType,
+        data: Buffer.from(imageBuffer).toString('base64'),
+      },
+    })
   }
 
   const response = await fetch(
@@ -17,7 +27,7 @@ export async function generateWithGemini(prompt) {
         contents: [
           {
             role: 'user',
-            parts: [{ text: prompt }]
+            parts
           }
         ],
         generationConfig: {

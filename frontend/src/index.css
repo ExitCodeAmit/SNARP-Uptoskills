@@ -5627,6 +5627,26 @@ body:has(.acct-savebar.is-visible) .guide-fab { opacity: 0; pointer-events: none
   .acct-savebar-text { justify-content: center; }
 }
 
+/* Automated moderation / flagged content queue */
+.flag-filter-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.flag-filter-controls select { min-height: 34px; padding: 4px 10px; border: 1px solid var(--k-rule); border-radius: 6px; background: var(--k-surface, var(--surface)); color: var(--k-fg, var(--ink)); font-size: 0.85rem; }
+.flag-list { display: grid; gap: 12px; }
+.flag-card { gap: 12px; }
+.flag-severity { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-family: var(--k-mono); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+.flag-severity-low { background: rgba(100, 116, 139, 0.14); color: var(--k-fg2, #475569); }
+.flag-severity-medium { background: rgba(217, 119, 6, 0.14); color: #b45309; }
+.flag-severity-high { background: rgba(234, 88, 12, 0.16); color: #c2410c; }
+.flag-severity-critical { background: rgba(220, 38, 38, 0.16); color: #b91c1c; }
+.flag-pill { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid var(--k-rule); border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+.flag-pill-muted { color: var(--k-meta); font-weight: 500; }
+.flag-reasons ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.88rem; }
+.flag-reasons code { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(100, 116, 139, 0.1); font-size: 0.78rem; }
+.flag-assist-box { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--k-rule); border-left: 3px solid var(--accent, #2563eb); border-radius: 6px; background: rgba(37, 99, 235, 0.04); font-size: 0.88rem; }
+.flag-assist-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.flag-assist-head span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.82rem; color: var(--accent, #2563eb); }
+.flag-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid var(--k-rule); }
+.flag-paper-hint { display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; }
+
 .status-page { display: grid; place-items: center; min-height: min(70vh, 640px); }
 .status-full { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: var(--bg); color: var(--text); font-family: 'Geist Variable', system-ui, sans-serif; }
 .status-card { display: grid; justify-items: center; gap: 10px; width: min(100%, 440px); padding: 36px 28px; text-align: center; }
